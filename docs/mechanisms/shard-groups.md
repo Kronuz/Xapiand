@@ -106,7 +106,7 @@ reads them beside the node records:
 
 Reads answer only at the root leader, after its read barrier. `ShardMap` (`src/cluster/shard_map.*`) is
 the `ShardMapView` every node reads: `shards(index)` gives each shard's data members (witnesses left out, the
-preferred leader first), `indexes(prefix)` the paths, and `up` comes from membership.
+preferred leader first), `paths(prefix)` the paths (nullopt when the root did not answer), and `up` comes from membership.
 
 ### The shard map from any node
 
@@ -263,13 +263,14 @@ from the body, which may outlast one budget. Every cluster wait takes a required
 The in-place serve at a leader (no forward) has no request deadline: a
 cut-off leader is bounded by CheckQuorum stepping it down within `election_max`.
 
-**Where a wait's bound comes from.** `cluster::WaitBound` (src/cluster/deadline.h) has private constructors and four
+**Where a wait's bound comes from.** `cluster::WaitBound` (src/cluster/deadline.h) has private constructors and five
 makers, so the compiler, not a grep, rejects a bound a site makes itself:
 
 | Maker | Bound | Where |
 |---|---|---|
 | `bound_of(request)` | the request's deadline, `request_budget` from its arrival | an HTTP view; a relayed part at its serving node (it is one request) |
-| `WaitBound::rpc_entry(call)` | `request_budget` from the RPC's arrival; takes the served call, so only an RPC handler makes one | `found` served by RPC (`serve_replicas`): `found_step` -> `found_replica` -> `read_index` |
+| `WaitBound::rpc_entry(call)` | the caller's deadline the call carries (`ServerCall::deadline`, consensus's `Incoming::deadline`: its timeout from receipt); takes the served call, so only an RPC handler makes one | `found` served by RPC (`serve_replicas`): `found_step` -> `found_replica` -> `read_index`; a placement RPC at the root leader (`ShardMap::serve` -> `answer`'s root read) |
+| `WaitBound::control_entry()` | `request_budget` from a control request's arrival at the control socket | `ControlRequest::bound`: a control route's wait for a root leader and its mint retries (server.cc `route`) |
 | `part_of(request)` | `request_budget` from where the part starts, made once | a RESTORE's batch at its relayer: the id reads, and each shard's relay |
 | `cluster::unrequested` | 30 s from each wait's own start (a private mode: no time point can hold it) | work no request waits on |
 

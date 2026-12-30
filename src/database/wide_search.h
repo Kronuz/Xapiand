@@ -82,7 +82,7 @@ public:
 	explicit Pins(std::size_t capacity) noexcept;
 
 	// Takes n indexes' count, waiting while it does not fit; a batch wider than the capacity takes all of it. Throws
-	// task::cancelled when `token` is requested while it waits for its place in line.
+	// task::cancelled when `token` is requested while it waits, for its place in line or for room at its head.
 	task::task<Hold> take(std::size_t n, task::cancel_token token);
 
 	std::size_t capacity() const noexcept { return capacity_; }

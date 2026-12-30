@@ -78,10 +78,6 @@ public:
 	// The index's shards: present, absent, or unknown when the root did not answer by `deadline`.
 	virtual task::task<IndexShards> shards(std::string_view index, std::chrono::steady_clock::time_point deadline) const = 0;
 
-	// The index paths that start with `prefix` (every one for an empty prefix), sorted: an index
-	// pattern's candidates, from the root's records by prefix scan, nested paths included.
-	virtual task::task<std::vector<std::string>> indexes(std::string_view prefix, WaitBound bound) const = 0;
-
 	// False for a node the directory holds `down` (cluster-membership); a search asks it last.
 	virtual bool up(NodeId node) const = 0;
 };
@@ -159,7 +155,6 @@ public:
 	NodeId self() const override { return self_; }
 	// Present when set, absent otherwise; an index set unknown answers unknown.
 	task::task<IndexShards> shards(std::string_view index, std::chrono::steady_clock::time_point deadline) const override;
-	task::task<std::vector<std::string>> indexes(std::string_view prefix, WaitBound bound) const override;
 	bool up(NodeId node) const override { return !down_.contains(node); }
 	void set_unknown(std::string index);
 

@@ -203,7 +203,7 @@ int run_late_open() {
 		}
 		std::optional<Shard> shard;
 		try {
-			shard.emplace(pin_index(node.pool, path, flags), flags);
+			shard.emplace(pin_index(node.pool, path, flags), flags, task::cancel_token{}, cluster::unrequested);
 		} catch (const engine::Error& exc) {
 			CHECK_EQ(static_cast<int>(exc.kind), static_cast<int>(engine::errc::not_available));
 			std::fprintf(stderr, "  late_open: refused: %s\n", exc.description().c_str());
@@ -242,7 +242,7 @@ int run_arm(const std::string& arm) {
 	std::vector<std::size_t> b_keys;
 	{
 		Node node(*fs, journal);
-		Shard shard(pin_index(node.pool, path, flags), flags);
+		Shard shard(pin_index(node.pool, path, flags), flags, {}, cluster::unrequested);
 		engine::sync_wait(shard.ready());
 		std::vector<SliceWrite> a(CHECKPOINTED);
 		for (std::size_t i = 0; i < CHECKPOINTED; ++i) {
@@ -285,7 +285,7 @@ int run_arm(const std::string& arm) {
 	std::size_t survived = 0;
 	{
 		Node node(*fs, journal);
-		Shard shard(pin_index(node.pool, path, DB_OPEN), DB_OPEN);
+		Shard shard(pin_index(node.pool, path, DB_OPEN), DB_OPEN, {}, cluster::unrequested);
 		const auto read = [&](std::size_t i) -> std::optional<std::pair<std::string, unsigned>> {
 			const auto did = engine::sync_wait(shard.written_key(key_of(i)));
 			if (did == 0) {

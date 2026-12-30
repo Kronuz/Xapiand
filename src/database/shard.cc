@@ -630,7 +630,7 @@ ShardEndpoint::open_blocking(kronuz::journal::IO& directory, prospect::index& in
 			owe_autocommit(database_pool, *this, now);
 		};
 		group_->on_checkpoint = [eng] { eng->checkpointed(); };
-		group_->checkpoint_in_turn = [this] { return checkpoint_in_turn(); };
+		group_->checkpoint_in_turn = [this](task::cancel_token cancel) { return checkpoint_in_turn(std::move(cancel)); };
 		try {
 			group_->group.open_blocking();
 			group_chores_on();
@@ -780,7 +780,7 @@ ShardEndpoint::close_for_shutdown(task::cancel_token cancel)
 	}
 	Turn turn;
 	try {
-		turn = co_await take_turn(DB_WRITABLE, std::move(cancel), TurnUse::shutdown);
+		turn = co_await take_turn(DB_WRITABLE, cluster::unrequested, std::move(cancel), TurnUse::shutdown);
 	} catch (const task::cancelled&) {
 	} catch (const engine::Error& exc) {
 		if (exc.kind != engine::errc::busy) {
@@ -885,10 +885,12 @@ ShardEndpoint::commit_blocking()
  * Commit: one at a time, coalesced by position.
  */
 
+// A joiner awaits its own wake, which the flight's end or the joiner's bound or token sets, whichever comes first.
 struct ShardEndpoint::CommitFlight {
 	std::uint64_t covers = 0;  // the writes applied when the commit started
 	bool skipped = false;      // its turn skipped the ack=none barrier (the autocommit's, D1): no `any` commit joins it
-	task::event done;
+	std::vector<std::shared_ptr<task::event>> wakes;   // the joiners waiting, under the endpoint's mtx
+	bool ended = false;        // under the endpoint's mtx, after error and changed
 	std::exception_ptr error;
 	bool changed = false;
 };
@@ -920,7 +922,7 @@ skipped_flight_hold()
 
 
 task::task<bool>
-ShardEndpoint::commit(int flags, task::cancel_token cancel, TurnUse use)
+ShardEndpoint::commit(int flags, cluster::WaitBound bound, task::cancel_token cancel, TurnUse use)
 {
 	L_CALL("ShardEndpoint::commit(({}))", readable_flags(flags));
 
@@ -933,21 +935,48 @@ ShardEndpoint::commit(int flags, task::cancel_token cancel, TurnUse use)
 	// not finished, covers them. One that began earlier may not, so the caller waits for its own turn.
 	const auto mine = applied_.load();
 	std::shared_ptr<CommitFlight> joined;
+	auto wake = std::make_shared<task::event>();
 	{
 		std::lock_guard<std::mutex> lk(this->mtx);
 		if (commit_flight_ && commit_flight_->covers >= mine && (use == TurnUse::chore || !commit_flight_->skipped)) {
 			joined = commit_flight_;
+			joined->wakes.push_back(wake);
 		}
 	}
 	if (joined) {
-		co_await joined->done;
+		// The flight is another holder's (the autocommit's, `unrequested`): this call waits for it as it would for the
+		// turn, by turn_deadline(bound) or `cancel`, and the flight goes on without it.
+		{
+			std::optional<task::deadline<engine::Host>> expiry;
+			task::cancel_token token = cancel;
+			if (auto* host = engine::Host::current()) {
+				expiry.emplace(*host, turn_deadline(bound), cancel);
+				token = expiry->token();
+			}
+			task::cancel_callback leave(token, [w = wake.get()] { w->set(); });
+			co_await *wake;
+		}
+		bool ended = false;
+		{
+			std::lock_guard<std::mutex> lk(this->mtx);
+			ended = joined->ended;
+			if (!ended) {
+				std::erase(joined->wakes, wake);
+			}
+		}
+		if (!ended) {
+			if (cancel.requested()) {
+				throw task::cancelled{};
+			}
+			throw engine::Error(engine::errc::busy, "The index is busy: the commit it joined did not end in time");
+		}
 		if (joined->error) {
 			std::rethrow_exception(joined->error);
 		}
 		co_return joined->changed;
 	}
 
-	auto turn_ = co_await take_turn(flags, std::move(cancel), use);
+	auto turn_ = co_await take_turn(flags, bound, std::move(cancel), use);
 	if (group_ && group_->owed.load() && owed_checkpoint_fails()) {
 		throw std::runtime_error("The owed checkpoint fails once (XAPIAND_OWED_CHECKPOINT_FAILS_ONCE)");
 	}
@@ -977,13 +1006,18 @@ ShardEndpoint::commit(int flags, task::cancel_token cancel, TurnUse use)
 	} catch (...) {
 		error = std::current_exception();
 	}
+	std::vector<std::shared_ptr<task::event>> wakes;
 	{
 		std::lock_guard<std::mutex> lk(this->mtx);
 		commit_flight_.reset();
+		flight->error = error;
+		flight->changed = changed;
+		flight->ended = true;
+		wakes.swap(flight->wakes);
 	}
-	flight->error = error;
-	flight->changed = changed;
-	flight->done.set();
+	for (auto& joiner : wakes) {
+		joiner->set();
+	}
 	if (error) {
 		std::rethrow_exception(error);
 	}
@@ -1020,9 +1054,9 @@ ShardEndpoint::commit_group()
 
 
 task::task<void>
-ShardEndpoint::checkpoint_in_turn()
+ShardEndpoint::checkpoint_in_turn(task::cancel_token cancel)
 {
-	auto turn_ = co_await take_turn(DB_WRITABLE, {});
+	auto turn_ = co_await take_turn(DB_WRITABLE, cluster::unrequested, std::move(cancel));
 	co_await checkpoint(*group_);
 }
 
@@ -1032,7 +1066,7 @@ ShardEndpoint::settle_merges(int flags)
 {
 	L_CALL("ShardEndpoint::settle_merges(({}))", readable_flags(flags));
 
-	auto turn_ = co_await take_turn(flags, {}, TurnUse::chore);
+	auto turn_ = co_await take_turn(flags, cluster::unrequested, {}, TurnUse::chore);
 	// A merge's output commits alone (no revision, C25) only where nothing else is uncommitted: under an open group, at
 	// the head its last checkpoint published. The group's chore runs no apply meanwhile.
 	const auto settle = [this] {
@@ -1104,23 +1138,23 @@ ack_of(bool at_placement) noexcept
 // A command through the shard's group (D3), chunked past the entry limit (D12) with an id of the term the loop sees
 // now; each entry proposed on the group's loop, the answer on the caller's scheduler.
 task::task<strata::group::answer>
-propose(ShardGroup& shard_group, const Command& command, strata::group::ack level = strata::group::ack::quorum)
+propose(ShardGroup& shard_group, const Command& command, strata::group::ack level, task::cancel_token cancel)
 {
 	const auto id = co_await next_chunked_id(shard_group);
-	const auto entries = group_proposer(shard_group, Proposer::in_turn);
+	const auto entries = group_proposer(shard_group, Proposer::in_turn, std::move(cancel));
 	co_return co_await propose_command(entries, command, id, level);
 }
 
 // An upload's final entry (D12): the command of the document that names its blob, proposed once. A second raises
 // errc::not_available: the first ended the upload's id whatever it applied.
 task::task<strata::group::answer>
-propose_upload_command(ShardGroup& shard_group, ChunkedUpload& upload, const Command& command, strata::group::ack level)
+propose_upload_command(ShardGroup& shard_group, ChunkedUpload& upload, const Command& command, strata::group::ack level, task::cancel_token cancel)
 {
 	if (upload.finished()) {
 		throw engine::Error(engine::errc::not_available, "The blob's upload ended: send it again");
 	}
 	upload.finish();
-	const auto entries = group_proposer(shard_group, Proposer::in_turn);
+	const auto entries = group_proposer(shard_group, Proposer::in_turn, std::move(cancel));
 	co_return co_await propose_upload_final(entries, upload, command, level);
 }
 
@@ -1209,6 +1243,32 @@ stage_blobs(const engine::Document& doc, const ChunkedUpload* upload, engine::Wr
 }  // namespace
 
 
+task::task<strata::group::answer>
+ShardEndpoint::placed_in_turn(task::task<strata::group::answer> proposing)
+{
+	try {
+		co_return co_await std::move(proposing);
+	} catch (const task::cancelled&) {
+		unapplied_ = true;
+		throw;
+	}
+}
+
+
+task::task<strata::group::answer>
+ShardEndpoint::propose_in_turn(const Command& command, strata::group::ack level, ChunkedUpload* upload)
+{
+	return placed_in_turn(upload != nullptr ? propose_upload_command(*group_, *upload, command, level, turn_cancel_) : propose(*group_, command, level, turn_cancel_));
+}
+
+
+task::task<strata::group::answer>
+ShardEndpoint::propose_in_turn(std::string entry, strata::group::ack level)
+{
+	return placed_in_turn(propose_entry(*group_, std::move(entry), level, Proposer::in_turn, turn_cancel_));
+}
+
+
 task::task<engine::WriteResult>
 ShardEndpoint::write_document(engine::Shard& eng, engine::WriteOp op, engine::docid did, std::string key, engine::Document* doc, engine::WriteArgs args, ChunkedUpload* upload, DeferredWrite* deferred, bool at_placement)
 {
@@ -1240,7 +1300,7 @@ ShardEndpoint::write_document(engine::Shard& eng, engine::WriteOp op, engine::do
 		command.writes.push_back(id_high_write(high));
 	}
 	const auto level = ack_of(at_placement);
-	const auto answer = upload != nullptr ? co_await propose_upload_command(*group_, *upload, command, level) : co_await propose(*group_, command, level);
+	const auto answer = co_await propose_in_turn(command, level, upload);
 	id_high_logged_ = std::max(id_high_logged_, high);
 	if (at_placement) {
 		unapplied_ = true;   // the turn's next holder waits for its apply
@@ -1415,7 +1475,7 @@ ShardEndpoint::do_set_metadata(engine::Shard& eng, const std::string& key, const
 			write.document.bytes = value;
 			Command command;
 			command.writes.push_back(std::move(write));
-			landed(eng, engine::PreparedWrite{}, co_await propose(*group_, command));
+			landed(eng, engine::PreparedWrite{}, co_await propose_in_turn(command, strata::group::ack::quorum));
 		} else {
 			co_await eng.set_metadata(key, value);
 		}
@@ -1565,9 +1625,9 @@ Shard::engine_for_read()
 {
 	co_await ready();
 	if (has_db_linearizable(flags)) {
-		co_await endpoint().caught_up();   // read=linearizable (D4): every write committed before the read is applied
+		co_await endpoint().caught_up(bound, cancel);   // read=linearizable (D4): every write committed before the read is applied
 	}
-	co_await endpoint().fresh(flags, cancel);
+	co_await endpoint().fresh(flags, bound, cancel);
 	co_return &endpoint().engine();
 }
 
@@ -1576,7 +1636,7 @@ task::task<engine::docid>
 Shard::written_key(const std::string& term)
 {
 	co_await ready();
-	auto turn = co_await endpoint().take_turn(flags, cancel);
+	auto turn = co_await endpoint().take_turn(flags, bound, cancel);
 	co_await endpoint().ensure_ready();
 	co_return co_await endpoint().engine().written_key(term);
 }
@@ -1586,7 +1646,7 @@ task::task<std::pair<engine::doccount, std::uint64_t>>
 Shard::written_load()
 {
 	co_await ready();
-	auto turn = co_await endpoint().take_turn(flags, cancel);
+	auto turn = co_await endpoint().take_turn(flags, bound, cancel);
 	auto& entry = endpoint();
 	co_await entry.ensure_ready();
 	co_return std::make_pair(co_await entry.engine().written_count(), entry.id_high_);
@@ -1597,7 +1657,7 @@ task::task<std::vector<engine::docid>>
 Shard::written_keys(const std::vector<std::string>& terms)
 {
 	co_await ready();
-	auto turn = co_await endpoint().take_turn(flags, cancel);
+	auto turn = co_await endpoint().take_turn(flags, bound, cancel);
 	co_await endpoint().ensure_ready();
 	auto& eng = endpoint().engine();
 	std::vector<engine::docid> dids;
@@ -1632,7 +1692,7 @@ Shard::apply_slice(engine::Chores& chores, std::vector<SliceWrite>& writes, std:
 	}
 
 	{
-		auto turn = co_await endpoint().take_turn(flags, cancel);
+		auto turn = co_await endpoint().take_turn(flags, bound, cancel);
 		auto& entry = endpoint();
 		co_await chores.run(engine::ChoreClass::flush, [&] {
 			ShardEndpoint::InlineEngine inline_engine(entry, "a RESTORE's apply slice writes on a worker in the index's turn");
@@ -1705,7 +1765,7 @@ encode_chore(engine::Chores& chores, std::function<void()> fn, std::exception_pt
 task::task<void>
 Shard::restore_slice(engine::Chores& chores, std::vector<SliceWrite>& writes, std::size_t& at, std::chrono::nanoseconds slice, std::unordered_set<std::string>& missed_terms)
 {
-	auto turn = co_await endpoint().take_turn(flags, cancel);
+	auto turn = co_await endpoint().take_turn(flags, bound, cancel);
 	auto& entry = endpoint();
 	co_await entry.ensure_ready();   // the chores' prepares and written reads run only where the writes prepare
 	entry.ready_in_turn_ = true;   // once per turn: the term is compared again before the slice proposes
@@ -1914,8 +1974,8 @@ Shard::restore_slice(engine::Chores& chores, std::vector<SliceWrite>& writes, st
 			if (moved) {
 				std::rethrow_exception(moved);
 			}
-			auto proposing = batch.entry.empty() ? propose(*entry.group(), batch.command, level)
-				: propose_entry(*entry.group(), std::move(batch.entry), level, Proposer::in_turn);
+			auto proposing = batch.entry.empty() ? entry.propose_in_turn(batch.command, level)
+				: entry.propose_in_turn(std::move(batch.entry), level);
 			const auto answer = co_await std::move(proposing);
 			if (at_placement) {
 				entry.unapplied_ = true;
@@ -1949,7 +2009,7 @@ Shard::restore_slice(engine::Chores& chores, std::vector<SliceWrite>& writes, st
 		Command command;
 		command.writes.push_back(id_high_write(high));
 		try {
-			const auto answer = co_await propose(*entry.group(), command, level);
+			const auto answer = co_await entry.propose_in_turn(command, level);
 			if (at_placement) {
 				entry.unapplied_ = true;
 			} else {
@@ -2035,7 +2095,7 @@ Shard::commit()
 	assert(is_writable());
 	assert(is_write_active());
 
-	const auto changed = co_await endpoint().commit(flags);
+	const auto changed = co_await endpoint().commit(flags, bound, cancel);
 	if (changed) {
 		ShardEndpoint::requested_checkpoints.fetch_add(1, std::memory_order_relaxed);
 	}
@@ -2067,10 +2127,10 @@ Shard::finish_write(bool commit_)
 {
 	if (has_db_refresh(flags) || has_db_refresh_wait_for(flags)) {
 		if (has_db_ack_none(flags)) {
-			co_await endpoint().caught_up();
+			co_await endpoint().caught_up(bound, cancel);
 		}
 		if (has_db_refresh(flags)) {
-			co_await endpoint().fresh(flags, cancel);
+			co_await endpoint().fresh(flags, bound, cancel);
 		}
 	}
 	if (!commit_) {
@@ -2098,7 +2158,7 @@ Shard::delete_document(engine::docid shard_did, bool commit_, std::optional<engi
 	assert(is_write_active());
 
 	{
-		auto turn = co_await endpoint().take_turn(flags, cancel);
+		auto turn = co_await endpoint().take_turn(flags, bound, cancel);
 		auto* eng = &endpoint().engine();
 		co_await endpoint().do_delete(*eng, shard_did, expected_, has_db_ack_none(flags));
 	}
@@ -2115,7 +2175,7 @@ Shard::delete_document_term(const std::string& term, bool commit_, std::optional
 	assert(is_write_active());
 
 	{
-		auto turn = co_await endpoint().take_turn(flags, cancel);
+		auto turn = co_await endpoint().take_turn(flags, bound, cancel);
 		auto* eng = &endpoint().engine();
 		co_await endpoint().do_delete_term(*eng, term, expected_, has_db_ack_none(flags));
 	}
@@ -2133,7 +2193,7 @@ Shard::add_document(engine::Document&& doc, bool commit_, bool version_)
 
 	engine::WriteResult info;
 	{
-		auto turn = co_await endpoint().take_turn(flags, cancel);
+		auto turn = co_await endpoint().take_turn(flags, bound, cancel);
 		auto* eng = &endpoint().engine();
 		info = co_await endpoint().do_add(*eng, std::move(doc), version_, has_db_ack_none(flags));
 	}
@@ -2152,7 +2212,7 @@ Shard::replace_document(engine::docid shard_did, engine::Document&& doc, bool co
 
 	engine::WriteResult info;
 	{
-		auto turn = co_await endpoint().take_turn(flags, cancel);
+		auto turn = co_await endpoint().take_turn(flags, bound, cancel);
 		auto* eng = &endpoint().engine();
 		info = co_await endpoint().do_replace(*eng, shard_did, std::move(doc), version_, must_exist, upload, has_db_ack_none(flags));
 	}
@@ -2171,7 +2231,7 @@ Shard::replace_document_term(const std::string& term, engine::Document&& doc, bo
 
 	engine::WriteResult info;
 	{
-		auto turn = co_await endpoint().take_turn(flags, cancel);
+		auto turn = co_await endpoint().take_turn(flags, bound, cancel);
 		auto* eng = &endpoint().engine();
 		info = co_await endpoint().do_replace_term(*eng, term, std::move(doc), version_, upload, nullptr, has_db_ack_none(flags), placement);
 	}
@@ -2196,7 +2256,7 @@ Shard::add_spelling(const std::string& word, engine::termcount freqinc, bool com
 	assert(is_write_active());
 
 	{
-		auto turn = co_await endpoint().take_turn(flags, cancel);
+		auto turn = co_await endpoint().take_turn(flags, bound, cancel);
 		auto* eng = &endpoint().engine();
 		co_await endpoint().do_add_spelling(*eng, word, freqinc);
 	}
@@ -2214,7 +2274,7 @@ Shard::remove_spelling(const std::string& word, engine::termcount freqdec, bool 
 
 	engine::termcount result;
 	{
-		auto turn = co_await endpoint().take_turn(flags, cancel);
+		auto turn = co_await endpoint().take_turn(flags, bound, cancel);
 		auto* eng = &endpoint().engine();
 		result = co_await endpoint().do_remove_spelling(*eng, word, freqdec);
 	}
@@ -2232,7 +2292,7 @@ Shard::set_metadata(const std::string& key, const std::string& value, bool commi
 	assert(is_write_active());
 
 	{
-		auto turn = co_await endpoint().take_turn(flags, cancel);
+		auto turn = co_await endpoint().take_turn(flags, bound, cancel);
 		auto* eng = &endpoint().engine();
 		co_await endpoint().do_set_metadata(*eng, key, value);   // a schema's or a setting's: at quorum, whatever the write's level
 	}
@@ -2246,7 +2306,7 @@ Shard::check()
 	L_CALL("Shard::check()");
 
 	co_await ready();
-	auto turn = co_await endpoint().take_turn(flags, cancel);
+	auto turn = co_await endpoint().take_turn(flags, bound, cancel);
 	co_return co_await endpoint().engine().check();
 }
 
@@ -2436,7 +2496,7 @@ autocommit(DatabasePool& pool, Endpoint endpoint)
 	std::string error;
 	bool pending = false;
 	try {
-		co_await entry->commit(DB_OPEN | DB_WRITABLE, {}, ShardEndpoint::TurnUse::chore);
+		co_await entry->commit(DB_OPEN | DB_WRITABLE, cluster::unrequested, {}, ShardEndpoint::TurnUse::chore);
 		pending = co_await entry->settle_merges(DB_OPEN | DB_WRITABLE);
 	} catch (const engine::Error& exc) {
 		pending = exc.kind == engine::errc::busy;   // the turn did not come: try again later

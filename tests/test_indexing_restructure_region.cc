@@ -139,7 +139,7 @@ constexpr int DB_FLAGS = DB_CREATE_OR_OPEN | DB_WRITABLE | DB_RESTORE | DB_DISAB
 constexpr std::size_t TEXT_BYTES = 60 * 1024;   // the count cell's update text: its document holds P / 8 to P / 7
 
 Endpoints endpoints_of(const std::string& index, const MsgPack* settings = nullptr) {
-	return engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(index), true, settings, settings != nullptr));
+	return engine::sync_wait(XapiandManager::resolve_index_endpoints(Endpoint(index), cluster::unrequested, true, settings, settings != nullptr));
 }
 
 void open_indexer(std::optional<DocIndexer>& indexer, const std::string& index) {

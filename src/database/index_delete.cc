@@ -56,11 +56,45 @@
 #include "log.h"                           // for L_CALL, L_INFO, L_EXC
 #include "manager.h"                       // for XapiandManager
 #include "repr.hh"                         // for repr
+#include "single_flight.h"                 // for SingleFlight
 #include "xapiand_exception.h"             // for THROW, ClientError
 #include "xapiand_strings.hh"              // for strings::format
 
 
 // ---- the gates ----
+
+namespace {
+
+// What a gate's waiter ends by: its bound's deadline, armed on `timers`, and its own token; an `unrequested` bound arms
+// no deadline (a detached leave waits out the writes, which end by their own bounds).
+class Expiry {
+public:
+	Expiry(engine::Host& timers, const cluster::WaitBound& bound, task::cancel_token cancel) {
+		if (bound.requested()) {
+			deadline_.emplace(timers, bound.deadline(), cancel);
+			token_ = deadline_->token();
+		} else {
+			token_ = std::move(cancel);
+		}
+	}
+
+	const task::cancel_token& token() const noexcept { return token_; }
+
+	// The waiter's answer once its token ended the wait: busy (a 503 with Retry-After) past the deadline, else cancelled.
+	[[noreturn]] void raise(const std::string& path) const {
+		if (token_.reason() == task::cancel_reason::deadline) {
+			throw engine::Error(engine::errc::busy, strings::format("Index {} is being deleted: the request's deadline passed at its gate", repr(path)));
+		}
+		throw task::cancelled{};
+	}
+
+private:
+	std::optional<task::deadline<engine::Host>> deadline_;
+	task::cancel_token token_;
+};
+
+}  // namespace
+
 
 IndexGates::hold::hold(IndexGates* gates, std::string path, bool exclusive) noexcept
 	: gates_(gates), path_(std::move(path)), exclusive_(exclusive)
@@ -113,9 +147,32 @@ IndexGates::changed(entry& e) noexcept
 }
 
 
-task::task<IndexGates::hold>
-IndexGates::write(std::string path)
+task::task<void>
+IndexGates::await(std::string_view path, std::shared_ptr<task::event> wait, const task::cancel_token& token)
 {
+	task::cancel_callback leave(token, [this, path, w = wait.get()] {
+		std::shared_ptr<task::event> wake;
+		{
+			std::lock_guard<std::mutex> lk(mtx_);
+			const auto it = entries_.find(path);
+			if (it != entries_.end() && it->second.changed.get() == w) {
+				wake = changed(it->second);
+			}
+		}
+		if (wake) {
+			wake->set();   // else whoever took it sets it
+		}
+	});
+	co_await *wait;
+}
+
+
+// A waiting write or pass changed no count before it acquires: past its token it only stops waiting, and the entry
+// stays, held by the delete it waited behind.
+task::task<IndexGates::hold>
+IndexGates::write(std::string path, cluster::WaitBound bound, task::cancel_token cancel)
+{
+	const Expiry expiry(timers_, bound, std::move(cancel));
 	for (;;) {
 		std::shared_ptr<task::event> wait;
 		{
@@ -125,16 +182,21 @@ IndexGates::write(std::string path)
 				++e.writers;
 				co_return hold(this, std::move(path), false);
 			}
+			if (expiry.token().requested()) {
+				break;
+			}
 			wait = waiting(e);
 		}
-		co_await *wait;
+		co_await await(path, std::move(wait), expiry.token());
 	}
+	expiry.raise(path);
 }
 
 
 task::task<IndexGates::hold>
-IndexGates::enter(std::string path)
+IndexGates::enter(std::string path, cluster::WaitBound bound, task::cancel_token cancel)
 {
+	const Expiry expiry(timers_, bound, std::move(cancel));
 	for (;;) {
 		std::shared_ptr<task::event> wait;
 		{
@@ -144,10 +206,14 @@ IndexGates::enter(std::string path)
 				++e.writers;
 				co_return hold(this, std::move(path), false);
 			}
+			if (expiry.token().requested()) {
+				break;
+			}
 			wait = waiting(e);
 		}
-		co_await *wait;
+		co_await await(path, std::move(wait), expiry.token());
 	}
+	expiry.raise(path);
 }
 
 
@@ -160,28 +226,47 @@ IndexGates::deleting(std::string_view path) const
 }
 
 
+// A waiting delete leaves as `release` does: under mtx_ it lowers `removers` and `removes_`, takes the entry's event to
+// set unlocked (the writes and passes behind it wait on `removers == 0`), and erases the entry once idle.
 task::task<IndexGates::hold>
-IndexGates::remove(std::string path)
+IndexGates::remove(std::string path, cluster::WaitBound bound, task::cancel_token cancel)
 {
+	const Expiry expiry(timers_, bound, std::move(cancel));
 	{
 		std::lock_guard<std::mutex> lk(mtx_);
 		++entries_[path].removers;
 		removes_.fetch_add(1, std::memory_order_acq_rel);
 	}
+	co_await index_delete::counted(path);
+	std::shared_ptr<task::event> wake;
 	for (;;) {
 		std::shared_ptr<task::event> wait;
 		{
 			std::lock_guard<std::mutex> lk(mtx_);
-			auto& e = entries_.find(path)->second;   // its removers keep it
+			const auto it = entries_.find(path);   // its removers keep it
+			auto& e = it->second;
 			if (!e.removing && e.writers == 0) {
 				--e.removers;
 				e.removing = true;
 				co_return hold(this, std::move(path), true);
 			}
+			if (expiry.token().requested()) {
+				--e.removers;
+				removes_.fetch_sub(1, std::memory_order_acq_rel);
+				wake = changed(e);
+				if (e.idle()) {
+					entries_.erase(it);
+				}
+				break;
+			}
 			wait = waiting(e);
 		}
-		co_await *wait;
+		co_await await(path, std::move(wait), expiry.token());
 	}
+	if (wake) {
+		wake->set();
+	}
+	expiry.raise(path);
 }
 
 
@@ -197,8 +282,12 @@ IndexGates::claim(std::string path)
 
 
 task::task<void>
-IndexGates::pass(std::string_view path)
+IndexGates::pass(std::string_view path, cluster::WaitBound bound, task::cancel_token cancel)
 {
+	if (quiet()) {
+		co_return;
+	}
+	const Expiry expiry(timers_, bound, std::move(cancel));
 	while (!quiet()) {
 		std::shared_ptr<task::event> wait;
 		{
@@ -207,9 +296,15 @@ IndexGates::pass(std::string_view path)
 			if (it == entries_.end() || (!it->second.removing && it->second.removers == 0)) {
 				co_return;
 			}
+			if (expiry.token().requested()) {
+				break;
+			}
 			wait = waiting(it->second);
 		}
-		co_await *wait;
+		co_await await(path, std::move(wait), expiry.token());
+	}
+	if (!quiet()) {
+		expiry.raise(std::string(path));
 	}
 }
 
@@ -478,7 +573,7 @@ namespace {
 
 using NodeId = std::uint64_t;
 
-constexpr auto nudge_deadline = std::chrono::seconds(5);
+constexpr auto nudge_deadline = std::chrono::seconds(5);   // a peer's ask past a request's bound: `unrequested`'s
 
 cluster::Server*
 cluster_of(const std::string& path)
@@ -550,7 +645,7 @@ drop_rest(DatabasePool& pool, const index_delete::Intent& intent, bool first)
 		ids.insert(ids.end(), intent.keys.begin(), intent.keys.end());
 	}
 	// `.xapiand/indexes` is node-local: its schema never asks the root, so no wait takes this bound.
-	DatabaseHandler db_handler(co_await XapiandManager::resolve_index_endpoints(Endpoint{".xapiand/indexes"}, true), cluster::unrequested, DB_OPEN | DB_WRITABLE);
+	DatabaseHandler db_handler(co_await XapiandManager::resolve_index_endpoints(Endpoint{".xapiand/indexes"}, cluster::unrequested, true), cluster::unrequested, DB_OPEN | DB_WRITABLE);
 	for (const auto& id : ids) {
 		try {
 			co_await db_handler.delete_document(id, UNKNOWN_REVISION, false);
@@ -647,7 +742,7 @@ leave(DatabasePool& pool, cluster::Server& server, const std::string& path, clus
 		std::vector<NodeId> holders;
 		bool mine = false;
 		{
-			auto gate = co_await pool.gates().remove(path);
+			auto gate = co_await pool.gates().remove(path, bound, {});
 			read = co_await server.read(path, bound);
 			if (read.outcome == cluster::membership::RootRead::Outcome::unknown) {
 				unanswered(path, unknowns != 0 ? "the leave's ack" : "the leave");
@@ -693,39 +788,69 @@ leave(DatabasePool& pool, cluster::Server& server, const std::string& path, clus
 	throw engine::Error(engine::errc::not_available, strings::format("The leave of index {} kept conflicting at the root", repr(path)));
 }
 
-// Each holder asked to leave at once, this node inline, no gate held; each answers or passes the deadline.
+std::mutex leaving_mtx;
+std::set<std::string, std::less<>> leaving;   // the paths a leave of this node runs for, under leaving_mtx: met joins none
+SingleFlight<std::string, bool> leaves;       // this node's leave of a path: one runs, the others join it
+
+// This node's leave of `path`, one per path: a caller while one runs joins it until `token`, and its answer is that
+// leave's.
+task::task<bool>
+leave_once(DatabasePool& pool, cluster::Server& server, const std::string& path, cluster::WaitBound bound, task::cancel_token token)
+{
+	co_return co_await leaves.run(path, [&]() -> task::task<bool> {
+		{
+			std::lock_guard<std::mutex> lk(leaving_mtx);
+			leaving.insert(path);
+		}
+		struct Unmark {
+			const std::string& path;
+			~Unmark() {
+				std::lock_guard<std::mutex> lk(leaving_mtx);
+				leaving.erase(path);
+			}
+		} unmark{path};
+		co_return co_await leave(pool, server, path, bound);
+	}, [] { return std::optional<bool>(); }, std::move(token));
+}
+
+// Each holder asked to leave at once, this node inline, no gate held; each answers by `bound`, a peer's ask by 5 s at
+// most. This node's leave runs once per path: while one runs (met's, another request's) the nudge joins it by `bound`.
 task::task<void>
 nudge(DatabasePool& pool, cluster::Server& server, const std::string& path, const std::vector<NodeId>& holders, cluster::WaitBound bound)
 {
 	std::vector<task::task<void>> asks;
+	const auto deadline = std::min(bound.deadline(), std::chrono::steady_clock::now() + nudge_deadline);
 	for (const auto node : holders) {
 		if (node == server.node()) {
 			asks.push_back([](DatabasePool& pool, cluster::Server& server, std::string path, cluster::WaitBound bound) -> task::task<void> {
+				const Expiry expiry(pool.gates().timers(), bound, {});
 				try {
-					co_await leave(pool, server, path, bound);
+					co_await leave_once(pool, server, path, bound, expiry.token());
 				} catch (...) {
 					L_INFO("This node's leave of index {} did not finish: {}", repr(path), failure_text());
 				}
 			}(pool, server, path, bound));
-		} else if (server.up(node)) {
-			asks.push_back([](cluster::Server& server, NodeId node, std::string path) -> task::task<void> {
+			continue;
+		}
+		if (index_delete::asking) {
+			index_delete::asking(node, deadline);
+		}
+		if (server.up(node)) {
+			asks.push_back([](cluster::Server& server, NodeId node, std::string path, std::chrono::steady_clock::time_point deadline) -> task::task<void> {
 				cluster::rpc::Relayed relay;
 				relay.verb = "DELETE";
 				relay.path = "/" + path + "/";
 				const auto home = task::current();
-				auto asked = co_await server.ask(node, cluster::rpc::Method::forward_write, relay.encode(), cluster::rpc::Clock::now() + nudge_deadline);
+				auto asked = co_await server.ask(node, cluster::rpc::Method::forward_write, relay.encode(), deadline);
 				co_await task::schedule_on{home};
 				if (asked.failure) {
 					L_INFO("Node {} did not leave index {} when asked ({}): it leaves at its next start or request", node, repr(path), asked.failure->message());
 				}
-			}(server, node, path));
+			}(server, node, path, deadline));
 		}
 	}
 	co_await task::when_all(std::move(asks));
 }
-
-std::mutex leaving_mtx;
-std::set<std::string, std::less<>> leaving;   // the paths a detached leave runs for, under leaving_mtx
 
 }  // namespace
 
@@ -764,7 +889,7 @@ index_delete::run(DatabasePool& pool, const std::string& path, cluster::WaitBoun
 				unanswered(path, sends != 0 ? unknown_outcome : "the delete: nothing is deleted");   // the first: before any step
 			}
 			if (!coordinator) {
-				co_return co_await leave(pool, *server, path, bound);
+				co_return co_await leave(pool, *server, path, bound);   // a peer's ask: its own leave, the stamp orders the two (R6)
 			}
 			if (read.outcome == Outcome::absent) {
 				co_await at("absent");
@@ -807,14 +932,14 @@ index_delete::run(DatabasePool& pool, const std::string& path, cluster::WaitBoun
 
 	// A node-local index (or a pool with no cluster server): no record, the delete by path, inline under its gate.
 	std::vector<std::string> keys;
-	const auto endpoints = co_await XapiandManager::resolve_index_endpoints(Endpoint(path), false);
+	const auto endpoints = co_await XapiandManager::resolve_index_endpoints(Endpoint(path), bound);
 	for (const auto& endpoint : endpoints) {
 		if (!endpoint.is_local()) {
 			THROW(ClientError, "Index {} has a shard on another node: only a node's own indexes are deleted", repr(path));
 		}
 		keys.push_back(endpoint.path);
 	}
-	auto gate = co_await pool.gates().remove(path);
+	auto gate = co_await pool.gates().remove(path, bound, cancel);
 	// The intent names each key's live group, and only keys with one: a resume drops what was there when the delete
 	// began, never an index created after a failed finish released the gate. This delete's own work takes every key; a
 	// key with no group yet (an open in flight) is dropped by its pin, keyed by none.
@@ -847,18 +972,16 @@ index_delete::met(DatabasePool& pool, const std::string& path, const std::vector
 	}
 	{
 		std::lock_guard<std::mutex> lk(leaving_mtx);
-		if (!leaving.insert(path).second) {
+		if (leaving.contains(path)) {
 			return;
 		}
 	}
 	pool.run_detached([](DatabasePool& pool, cluster::Server& server, std::string path) -> task::task<void> {
 		try {
-			co_await leave(pool, server, path, cluster::unrequested);   // detached: the request has its answer
+			co_await leave_once(pool, server, path, cluster::unrequested, {});   // detached: the request has its answer
 		} catch (...) {
 			L_INFO("This node's leave of index {} did not finish: {}", repr(path), failure_text());
 		}
-		std::lock_guard<std::mutex> lk(leaving_mtx);
-		leaving.erase(path);
 	}(pool, *server, path));
 }
 
@@ -896,7 +1019,7 @@ index_delete::reconcile(DatabasePool& pool)
 		bool all = true;
 		for (const auto& path : *paths) {
 			try {
-				co_await leave(pool, *server, path, cluster::unrequested);
+				co_await leave_once(pool, *server, path, cluster::unrequested, {});
 				L_INFO("Left the deleted index {}", repr(path));
 			} catch (...) {
 				all = false;

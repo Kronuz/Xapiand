@@ -117,14 +117,13 @@ struct ShardReplicas { GroupId group; std::uint64_t incarnation; std::vector<Nod
 class ShardMapView {
 	virtual NodeId self() const = 0;
 	virtual task::task<std::vector<ShardReplicas>> shards(std::string_view index) const = 0;
-	virtual task::task<std::vector<std::string>> indexes(std::string_view prefix) const = 0;
 	virtual bool up(NodeId node) const = 0;
 };
 ```
 
-`replicas` are a record's members less its witnesses, the preferred leader first; `indexes` is
-the root's prefix scan; `up` is false for a node the directory holds `down`. `StaticShardMap`
-stands in for tests that lay out a placement.
+`replicas` are a record's members less its witnesses, the preferred leader first; `up` is
+false for a node the directory holds `down`. `StaticShardMap` stands in for tests that lay out a
+placement.
 
 ## Patterns from the root
 

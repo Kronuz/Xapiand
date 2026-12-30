@@ -702,8 +702,19 @@ struct RootRecords::Group {
 			cs::voting(cs::find_member(state->membership, incarnation)->role);
 	}
 
-	// The leader the root's Driver knows, by node, and at the leader its records once applied.
-	task::task<RootSnapshot> read(bool local = false) {
+	// The loop's stop, which ends this group's reads no request waits on.
+	task::cancel_token stopping() const { return groups.stopping(id); }
+
+	// A held read (RootRecords::held_read, a test's), then `read_applied` by `token`.
+	template <class F> task::task<std::invoke_result_t<F&, index_type&>> read_by(F fn, task::cancel_token token) {
+		if (const auto held = held_read.get()) {
+			co_await (*held)(token);
+		}
+		co_return co_await group->read_applied(std::move(fn), std::move(token));
+	}
+
+	// The leader the root's Driver knows, by node, and at the leader its records once applied, read by `token`.
+	task::task<RootSnapshot> read(task::cancel_token token, bool local = false) {
 		co_await task::schedule_on{loop->scheduler()};
 		RootSnapshot s;
 		const auto state = loop->driver().state(id);
@@ -748,10 +759,10 @@ struct RootRecords::Group {
 			co_return s;
 		}
 		try {
-			auto records = co_await group->read_applied([this](index_type& ix) {
+			auto records = co_await read_by([this](index_type& ix) {
 				++scans;
 				return collect(sp::view(ix));
-			});
+			}, std::move(token));
 			records.leader = s.leader;
 			records.epoch = group->applied();
 			records.peers = std::move(s.peers);
@@ -800,21 +811,28 @@ struct RootRecords::Group {
 		if (o != Outcome::applied && o != Outcome::skipped) {
 			co_return std::nullopt;
 		}
-		co_return (co_await read()).version;
+		co_return (co_await read(stopping())).version;   // a node's record: no request waits on it
 	}
 
-	// Reads the applied records at this leader; nullopt when it does not lead or cannot answer yet.
-	template <class F> task::task<std::optional<std::invoke_result_t<F&, const sp::view&>>> applied(F fn) {
+	// Reads the applied records at this leader by `token`; nullopt when it does not lead, cannot answer yet, or the
+	// token ended the read.
+	template <class F> task::task<std::optional<std::invoke_result_t<F&, const sp::view&>>> applied(F fn, task::cancel_token token) {
 		co_await task::schedule_on{loop->scheduler()};
 		const auto state = loop->driver().state(id);
 		if (!state || state->role != cs::Role::Leader) {
 			co_return std::nullopt;
 		}
 		try {
-			co_return co_await group->read_applied([&](index_type& ix) { return fn(sp::view(ix)); });
+			co_return co_await read_by([&](index_type& ix) { return fn(sp::view(ix)); }, std::move(token));
 		} catch (const std::exception&) {
 			co_return std::nullopt;
 		}
+	}
+
+	// As applied, ended at `until` (its asker's deadline) or by the loop's stop.
+	template <class F> task::task<std::optional<std::invoke_result_t<F&, const sp::view&>>> applied_until(F fn, Clock::time_point until) {
+		task::deadline<task::asio_scheduler> expiry(groups.scheduler_of(id), until, stopping());
+		co_return co_await applied(std::move(fn), expiry.token());
 	}
 
 	// Reads this replica's own applied records on the chore, between two entries, whatever its role: past every write
@@ -831,14 +849,14 @@ struct RootRecords::Group {
 		co_return out;
 	}
 
-	// The record and the applied index it is read at, in one read, at this leader or, `here`, in this replica's own
-	// records: a path no record can have is unknown.
-	task::task<RootRead> index_at(std::string path, bool here = false) {
+	// The record and the applied index it is read at, in one read, at this leader by `until` or, `here`, in this
+	// replica's own records: a path no record can have is unknown.
+	task::task<RootRead> index_at(std::string path, Clock::time_point until, bool here = false) {
 		if (!sp::valid_path(path)) {
 			co_return RootRead{};
 		}
 		const auto at = [&](const sp::view& v) { return std::pair(v.namespace_at(path), group->applied()); };
-		auto r = here ? co_await own(at) : co_await applied(at);
+		auto r = here ? co_await own(at) : co_await applied_until(at, until);
 		if (!r) {
 			co_return RootRead{};
 		}
@@ -864,7 +882,7 @@ struct RootRecords::Group {
 		}
 		// Decided here: this replica's own records hold it. Refused (it exists, or no active node: no record) placed
 		// nothing, so one it cannot read, or whose record is a create in flight not applied yet, is asked again.
-		const auto read = co_await index_at(std::move(path), true);
+		const auto read = co_await index_at(std::move(path), Clock::time_point{}, true);
 		if (read.outcome == RootRead::Outcome::unknown || (!read.record && exists && o != Outcome::applied)) {
 			co_return CreateAnswer{std::nullopt, o != Outcome::applied};
 		}
@@ -875,7 +893,8 @@ struct RootRecords::Group {
 		co_return CreateAnswer{std::move(r)};
 	}
 
-	task::task<std::vector<std::string>> paths(std::string prefix, std::size_t limit) {
+	// The index paths under `prefix`, sorted, the first `limit`; nullopt when unread (an unread root lists nothing).
+	task::task<std::optional<std::vector<std::string>>> paths(std::string prefix, std::size_t limit, Clock::time_point until) {
 		// Keys store each `/` as byte 0, so a path prefix is a key prefix.
 		std::string from = sp::namespaces_begin() + prefix, to;
 		std::replace(from.begin() + 1, from.end(), '/', '\0');
@@ -888,7 +907,7 @@ struct RootRecords::Group {
 			}
 			to.back() = static_cast<char>(static_cast<unsigned char>(to.back()) + 1);
 		}
-		auto found = co_await applied([&](const sp::view& v) {
+		auto found = co_await applied_until([&](const sp::view& v) {
 			std::vector<std::string> out;
 			v.scan(from, to, [&](std::string_view key, std::uint64_t, std::string_view value) {
 				if (auto p = sp::path_of(key); p && !deleted(value)) {
@@ -896,15 +915,14 @@ struct RootRecords::Group {
 				}
 			});
 			return out;
-		});
-		if (!found) {
-			co_return std::vector<std::string>{};
+		}, until);
+		if (found) {
+			std::sort(found->begin(), found->end());
+			if (limit != 0 && found->size() > limit) {
+				found->resize(limit);
+			}
 		}
-		std::sort(found->begin(), found->end());
-		if (limit != 0 && found->size() > limit) {
-			found->resize(limit);
-		}
-		co_return std::move(*found);
+		co_return found;
 	}
 
 	// Whether a namespace record's bytes hold a tombstone (a delete dropping its replicas); corrupt bytes are kept.
@@ -917,8 +935,8 @@ struct RootRecords::Group {
 	}
 
 	// The paths whose tombstone names `node` among its holders, sorted.
-	task::task<std::optional<std::vector<std::string>>> tombstones(NodeId node) {
-		co_return co_await applied([&](const sp::view& v) {
+	task::task<std::optional<std::vector<std::string>>> tombstones(NodeId node, Clock::time_point until) {
+		co_return co_await applied_until([&](const sp::view& v) {
 			std::vector<std::string> out;
 			v.scan(sp::namespaces_begin(), sp::namespaces_end(), [&](std::string_view key, std::uint64_t, std::string_view value) {
 				std::optional<std::vector<std::uint64_t>> holders;
@@ -934,14 +952,15 @@ struct RootRecords::Group {
 			});
 			std::sort(out.begin(), out.end());
 			return out;
-		});
+		}, until);
 	}
 
 	task::task<bool> replace_index(std::string path, sp::namespace_record next) {
 		co_return co_await submit([&](const sp::view& v) { return sp::replace_namespace(v, path, next); }) == Outcome::applied;
 	}
 
-	task::task<AttributesAnswer> replace_attributes(std::string path, sp::namespace_stamp read, std::string attributes) {
+	task::task<AttributesAnswer> replace_attributes(std::string path, sp::namespace_stamp read, std::string attributes,
+													Clock::time_point until) {
 		if (!sp::valid_path(path)) {
 			co_return AttributesAnswer{};
 		}
@@ -957,7 +976,7 @@ struct RootRecords::Group {
 		}
 		// Applied or refused here: this replica's own records hold the outcome. A failed one is read at the leader.
 		const bool decided = o != Outcome::failed;
-		auto current = co_await index_at(std::move(path), decided);
+		auto current = co_await index_at(std::move(path), until, decided);
 		const bool known = current.outcome != RootRead::Outcome::unknown;
 		if (known && o == Outcome::applied) {
 			co_return AttributesAnswer{AttributesAnswer::Outcome::applied, std::move(current)};
@@ -987,11 +1006,12 @@ struct RootRecords::Group {
 		co_return decided;
 	}
 
-	task::task<std::optional<ClusterRecord>> cluster_record() {
-		co_return co_await applied([](const sp::view& v) {
+	// The cluster record at this leader, read by `until` (its caller's) or the loop's stop.
+	task::task<std::optional<ClusterRecord>> cluster_record(Clock::time_point until) {
+		co_return co_await applied_until([](const sp::view& v) {
 			const auto d = v.directory();
 			return decode_cluster_record(d ? d->record.attributes : std::string());
-		});
+		}, until);
 	}
 
 	// Writes `r` when the root holds no CA yet; true once the record holds `r`'s CA, written now or
@@ -1189,7 +1209,7 @@ struct RootRecords::Group {
 			members.push_back({m.incarnation, m.node, std::uint8_t(m.role)});
 		}
 		const sp::report report{state->membership, incarnation, false};
-		auto planned = co_await applied([&](const sp::view& v) {
+		auto planned = co_await applied([&](const sp::view& v) {   // the repair loop's: no request waits on it
 			++scans;
 			const auto nodes = sp::nodes_of(v, l, now);
 			std::size_t usable = 0;
@@ -1197,7 +1217,7 @@ struct RootRecords::Group {
 				usable += !n.lost;
 			}
 			return std::pair{root_of(v), sp::plan(nullptr, std::uint32_t(root_voters(usable)), report, nodes)};
-		});
+		}, stopping());
 		if (!planned) {
 			co_return;
 		}
@@ -1301,7 +1321,7 @@ void RootRecords::open(bool found) {
 	}
 	// The lone voter elects itself within its election timeout; its records answer from then.
 	for (int i = 0; i != 200; ++i) {
-		auto s = blocking(group_->loop->scheduler(), group_->read());
+		auto s = blocking(group_->loop->scheduler(), group_->read(group_->stopping()));
 		if (s.leader) {
 			snapshot_ = std::move(s);  // before start(): the home loop runs no membership step yet
 			return;
@@ -1379,7 +1399,7 @@ void RootRecords::refresh() {
 	++group_->inflight;
 	auto* g = group_.get();
 	const bool local = Clock::now() - cold_asked_ < std::chrono::seconds(2);
-	task::spawn(g->loop->scheduler(), g->read(local), [this, g, alive = alive_](std::exception_ptr, std::optional<RootSnapshot> s) {
+	task::spawn(g->loop->scheduler(), g->read(g->stopping(), local), [this, g, alive = alive_](std::exception_ptr, std::optional<RootSnapshot> s) {
 		const bool damaged = g->group->damaged();
 		asio::post(home_, [this, alive, s = std::move(s), damaged]() mutable {
 			if (!*alive) {
@@ -1572,11 +1592,11 @@ void RootRecords::replace_index(std::string path, sp::namespace_record next, std
 		});
 }
 
-void RootRecords::replace_attributes(std::string path, sp::namespace_stamp read, std::string attributes,
+void RootRecords::replace_attributes(std::string path, sp::namespace_stamp read, std::string attributes, Clock::time_point until,
 									 std::function<void(AttributesAnswer)> done) {
 	run(AttributesAnswer{},
-		[path = std::move(path), read, attributes = std::move(attributes)](Group& g) mutable {
-			return g.replace_attributes(std::move(path), read, std::move(attributes));
+		[path = std::move(path), read, attributes = std::move(attributes), until](Group& g) mutable {
+			return g.replace_attributes(std::move(path), read, std::move(attributes), until);
 		},
 		[this, done = std::move(done)](AttributesAnswer a) {
 			refresh();
@@ -1584,16 +1604,18 @@ void RootRecords::replace_attributes(std::string path, sp::namespace_stamp read,
 		});
 }
 
-void RootRecords::index_at(std::string path, std::function<void(RootRead)> done) {
-	run(RootRead{}, [path = std::move(path)](Group& g) mutable { return g.index_at(std::move(path)); }, std::move(done));
+void RootRecords::index_at(std::string path, Clock::time_point until, std::function<void(RootRead)> done) {
+	run(RootRead{}, [path = std::move(path), until](Group& g) mutable { return g.index_at(std::move(path), until); }, std::move(done));
 }
 
-void RootRecords::tombstones(NodeId node, std::function<void(std::optional<std::vector<std::string>>)> done) {
-	run(std::optional<std::vector<std::string>>{}, [node](Group& g) { return g.tombstones(node); }, std::move(done));
+void RootRecords::tombstones(NodeId node, Clock::time_point until, std::function<void(std::optional<std::vector<std::string>>)> done) {
+	run(std::optional<std::vector<std::string>>{}, [node, until](Group& g) { return g.tombstones(node, until); }, std::move(done));
 }
 
-void RootRecords::paths(std::string prefix, std::size_t limit, std::function<void(std::vector<std::string>)> done) {
-	run(std::vector<std::string>{}, [prefix = std::move(prefix), limit](Group& g) mutable { return g.paths(std::move(prefix), limit); }, std::move(done));
+void RootRecords::paths(std::string prefix, std::size_t limit, Clock::time_point until,
+						std::function<void(std::optional<std::vector<std::string>>)> done) {
+	run(std::optional<std::vector<std::string>>{}, [prefix = std::move(prefix), limit, until](Group& g) mutable { return g.paths(std::move(prefix), limit, until); },
+		std::move(done));
 }
 
 void RootRecords::set_leaving(NodeId node, std::function<void(bool)> done) {
@@ -1671,8 +1693,8 @@ bool RootRecords::close(std::chrono::steady_clock::time_point deadline) {
 	return true;
 }
 
-void RootRecords::cluster_record(std::function<void(std::optional<ClusterRecord>)> done) {
-	run(std::optional<ClusterRecord>{}, [](Group& g) { return g.cluster_record(); }, std::move(done));
+void RootRecords::cluster_record(Clock::time_point until, std::function<void(std::optional<ClusterRecord>)> done) {
+	run(std::optional<ClusterRecord>{}, [until](Group& g) { return g.cluster_record(until); }, std::move(done));
 }
 
 void RootRecords::found(ClusterRecord r, std::function<void(bool)> done) {

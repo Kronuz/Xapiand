@@ -92,6 +92,10 @@ class Groups {
 	// A transport loop's, 0 to loops() + bulk_loops() - 1.
 	asio::io_context& io(std::uint32_t loop);
 	task::asio_scheduler& scheduler(std::uint32_t loop);
+	// `group`'s loop's scheduler, where its deadlines are armed, and its stop: requested once stop() ends that loop's
+	// Driver; its waits end by it.
+	task::asio_scheduler& scheduler_of(GroupId group) { return scheduler(index_of(group)); }
+	task::cancel_token stopping(GroupId group) const;
 
 	// Before the transport is made: its open_of, member_of and fetch reader.
 	void options(kronuz::consensus::transport::HostTransportOptions& t);

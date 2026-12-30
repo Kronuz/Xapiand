@@ -64,7 +64,7 @@ case $name in
 		http_test
 		;;
 	no-gate)         # F2: the delete does not hold its index's gate
-		mutate src/database/index_delete.cc 's/auto gate = co_await pool.gates\(\).remove\(path\);/IndexGates::hold gate;/' 'gates().remove(path)'
+		mutate src/database/index_delete.cc 's/auto gate = co_await pool.gates\(\).remove\(path, bound, cancel\);/IndexGates::hold gate;/' 'gates().remove(path, bound, cancel)'
 		node_test test_a_write_during_a_delete_waits_for_it
 		;;
 	no-recovery)     # F3: a start leaves the pending deletes

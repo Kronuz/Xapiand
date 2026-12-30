@@ -187,7 +187,7 @@ void test_a_damaged_segment_answers_corrupt_until_healed() {
 	{
 		DatabasePool pool(control_loop(), 8);
 		{
-			Shard shard(pin_index(pool, path, WRITE), WRITE);
+			Shard shard(pin_index(pool, path, WRITE), WRITE, {}, cluster::unrequested);
 			engine::Document doc;
 			doc.set_key("Ka");
 			doc.add_term(doc.field("f"), "body", 2);
@@ -226,7 +226,7 @@ void test_a_damaged_segment_answers_corrupt_until_healed() {
 		std::string data;
 		const auto got = answer([&] {
 			try {
-				Shard shard(pin_index(pool, path, READ), READ);
+				Shard shard(pin_index(pool, path, READ), READ, {}, cluster::unrequested);
 				data = engine::sync_wait(shard.get_view(1))->data();
 			} catch (const engine::Error& error) {
 				kind = error.kind;

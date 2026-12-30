@@ -720,7 +720,7 @@ DatabaseHandler::upload_stored(const MsgPack& document_id, size_t size, BodyChun
 	blob.upload = std::make_shared<ChunkedUpload>(co_await next_chunked_id(*group), size);
 	blob.size = size;
 	blob.shard = shard_num;
-	co_await propose_upload(group_proposer(*group, Proposer::pinned), *blob.upload, body);
+	co_await propose_upload(group_proposer(*group, Proposer::pinned, turn_token()), *blob.upload, body);
 	co_return blob;
 }
 
@@ -748,7 +748,7 @@ DatabaseHandler::index_uploaded(const MsgPack& document_id, engine::rev document
 			lock_shard lk_shard(endpoints[blob.shard], flags, turn_token(), bound_);
 			co_await lk_shard.pin();
 			if (auto* group = lk_shard->group()) {
-				co_await propose_abort(group_proposer(*group, Proposer::pinned), blob.upload->id());
+				co_await propose_abort(group_proposer(*group, Proposer::pinned, turn_token()), blob.upload->id());
 			}
 		} catch (...) {
 			L_EXC("Unable to abort an upload whose document was not indexed");
@@ -1213,7 +1213,7 @@ DatabaseHandler::restore_documents(const Endpoint& endpoint, int fd)
 			if (!indexer && !batch.empty()) {
 				// Resolved as RESTORE resolves it: writable, the first object as its settings, which saves the
 				// index's settings and shard records in .xapiand/indexes before its documents are written.
-				auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint, true, &batch.front(), true);
+				auto endpoints = co_await XapiandManager::resolve_index_endpoints(endpoint, cluster::unrequested, true, &batch.front(), true);   // the command line's restore
 				if (endpoints.empty()) {
 					throw engine::Error(engine::errc::network, "Endpoint node not available");
 				}
@@ -1660,10 +1660,24 @@ DatabaseHandler::search_batch(size_t begin, size_t end, const engine::SearchRequ
 			first.push_back(i);
 		}
 	}
-	// A wide search's batch takes its place under the node's bound on pinned indexes before it pins them.
+	// A wide search's batch takes its place under the node's bound on pinned indexes before it pins them, waiting
+	// until the request's deadline at most (A8 W3).
 	wide_search::Pins::Hold hold;
 	if (endpoints.size() > search_batch_indexes()) {
-		hold = co_await wide_search::pins().take(first.size(), budget != nullptr ? budget->token() : task::cancel_token{});
+		auto token = turn_token();
+		std::optional<task::deadline<engine::Host>> expiry;
+		if (auto* host = engine::Host::current(); host != nullptr && bound_.requested()) {
+			expiry.emplace(*host, bound_.deadline(), token);
+			token = expiry->token();
+		}
+		try {
+			hold = co_await wide_search::pins().take(first.size(), std::move(token));
+		} catch (const task::cancelled&) {
+			if (expiry && expiry->expired()) {
+				throw engine::Error(engine::errc::not_available, "The search's indexes were not free to pin by the request's deadline");
+			}
+			throw;
+		}
 	}
 	std::vector<lock_shard> shards;
 	shards.reserve(first.size());
@@ -2727,9 +2741,9 @@ propose_final(const ProposeEntry& propose, std::uint64_t id, std::string entry, 
 
 
 ProposeEntry
-group_proposer(ShardGroup& shard_group, Proposer proposer)
+group_proposer(ShardGroup& shard_group, Proposer proposer, task::cancel_token cancel)
 {
-	return [&shard_group, proposer](std::string entry, strata::group::ack level) { return propose_entry(shard_group, std::move(entry), level, proposer); };
+	return [&shard_group, proposer, cancel](std::string entry, strata::group::ack level) { return propose_entry(shard_group, std::move(entry), level, proposer, cancel); };
 }
 
 

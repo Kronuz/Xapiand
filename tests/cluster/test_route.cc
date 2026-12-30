@@ -274,6 +274,18 @@ class Chunks final : public cluster::BodyReader {
 	std::uint64_t total_, chunk_, read_ = 0;
 };
 
+// A body that says `length` bytes and yields `yields`, `chunk` at a time.
+class Misread final : public cluster::BodyReader {
+  public:
+	Misread(std::uint64_t length, std::uint64_t yields, std::uint64_t chunk) : length_(length), chunks_(yields, chunk) {}
+	std::uint64_t length() const override { return length_; }
+	task::task<bool> read(std::string& chunk) override { co_return co_await chunks_.read(chunk); }
+
+  private:
+	std::uint64_t length_;
+	Chunks chunks_;
+};
+
 bool served_by(const Routed& r, NodeId node) {
 	return r.served.body.starts_with("node " + std::to_string(node) + " applied");
 }
@@ -510,6 +522,16 @@ void test_bounds() {
 	REQUIRE(m->failure.has_value());
 	CHECK(m->failure->status == rpc::Status::bad_request);
 	CHECK_EQ(c.streamed(2), 1);
+	// A body that yields past its length, or ends short of it: its call is cancelled, never pushed past its length nor
+	// ended short, and the leader's view answers no write (S11).
+	for (const auto yields : {std::uint64_t{4096 + 500}, std::uint64_t{4096 - 500}}) {
+		Misread misread(4096, yields, 1000);
+		auto cut = c.stream(1, misread);
+		REQUIRE(cut.has_value());
+		CHECK_GE(cut->status, 500);
+		CHECK(cut->served.failure.has_value());
+		CHECK(!cut->served.body.starts_with("node 2 streamed"));
+	}
 	// The hint table's bound: the lowest group goes first.
 	LeaderHints small(2);
 	small.learn(1, 1, 5);

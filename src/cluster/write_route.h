@@ -83,10 +83,11 @@ public:
 	explicit StreamedBody(std::uint64_t length, std::size_t high = std::size_t{4} << 20) : length_(length), high_(high) { }
 
 	std::uint64_t length() const noexcept { return length_; }
-	// The call's side: false when the reader is behind, and `resume` runs once it has room again.
+	// The call's side: false when the reader is behind, and what `resume` set runs once it has room again.
 	bool offer(std::string_view bytes, bool end);
 	void fail();
-	std::function<void()> resume;
+	// What runs when the reader has room again; empty ends the cycle it holds. Under the body's mutex, as read() copies it.
+	void resume(std::function<void()> wake);
 	// The reader's side, from one task at a time: the next chunk, false at the end; throws when the call failed.
 	task::task<bool> read(std::string& chunk);
 
@@ -98,6 +99,7 @@ private:
 	std::size_t queued_ = 0;
 	bool ended_ = false, failed_ = false, paused_ = false;
 	std::shared_ptr<task::event> ready_;
+	std::function<void()> resume_;
 };
 
 // How a receiving node reaches the others: forward_write over the shard RPC. A streamed body goes once: what the

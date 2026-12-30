@@ -331,7 +331,7 @@ struct Server::Impl {
 											  " listening on TCP " + options.bind + ":" + std::to_string(cluster->port()) + " (TLS)");
 	}
 
-	// Runs `f` at the root leader, on the socket's thread, waiting up to 5 s for one to be elected.
+	// Runs `f` at the root leader, on the socket's thread, waiting until `until` (the request's) for one to be elected.
 	void at_leader(std::function<void(ControlAnswer)> done, std::function<void(std::function<void(ControlAnswer)>)> f,
 				   std::chrono::steady_clock::time_point until) {
 		auto* node = running.load();
@@ -353,13 +353,13 @@ struct Server::Impl {
 		at_leader(std::move(done), [this, ttl, uses, until](std::function<void(ControlAnswer)> done) {
 			auto* node = running.load();
 			node->at_home([this, node, ttl, uses, until, done = std::move(done)]() mutable {
-				node->ca_record([this, node, ttl, uses, until, done = std::move(done)](std::optional<ClusterRecord> r) mutable {
+				node->ca_record(until, [this, node, ttl, uses, until, done = std::move(done)](std::optional<ClusterRecord> r) mutable {
 				if (r && !r->cas.empty() && r->step() != CaStep::settled) {
 					done({409, "refused: in progress: CA generation " + std::to_string(r->ca_generation) + " " + cluster::name(r->step()) +
 								   ": mint once settled (cluster ca)\n"});
 					return;
 				}
-				node->mint_token(ttl, uses, [this, node, ttl, uses, until, done = std::move(done)](std::optional<IssuedToken> t) mutable {
+				node->mint_token(ttl, uses, until, [this, node, ttl, uses, until, done = std::move(done)](std::optional<IssuedToken> t) mutable {
 					if (!t) {
 						if (std::chrono::steady_clock::now() >= until) {
 							done({503, "refused: the root group did not mint a token\n"});
@@ -418,11 +418,11 @@ struct Server::Impl {
 			}
 			file = *path;
 		}
-		at_leader(std::move(done), [this, status, file](std::function<void(ControlAnswer)> done) {
+		at_leader(std::move(done), [this, status, file, until](std::function<void(ControlAnswer)> done) {
 			auto* node = running.load();
 			if (status) {
-				node->at_home([node, done = std::move(done)]() mutable {
-					node->ca_status([done = std::move(done)](std::optional<std::string> text) {
+				node->at_home([node, until, done = std::move(done)]() mutable {
+					node->ca_status(until, [done = std::move(done)](std::optional<std::string> text) {
 						done(text ? ControlAnswer{200, std::move(*text)} : ControlAnswer{503, "refused: the root group did not read its CA\n"});
 					});
 				});
@@ -438,9 +438,9 @@ struct Server::Impl {
 				}
 				ca = std::move(read.file);
 			}
-			ca_hold("begin", [this, node, ca = std::move(ca), done = std::move(done)]() mutable {
-				node->at_home([this, node, ca = std::move(ca), done = std::move(done)]() mutable {
-					node->ca_replace(std::move(ca), [this, done = std::move(done)](int code, std::string text) mutable {
+			ca_hold("begin", [this, node, ca = std::move(ca), until, done = std::move(done)]() mutable {
+				node->at_home([this, node, ca = std::move(ca), until, done = std::move(done)]() mutable {
+					node->ca_replace(std::move(ca), until, [this, done = std::move(done)](int code, std::string text) mutable {
 						control->post([this, code, text = std::move(text), done = std::move(done)]() mutable {
 							ca_hold("answer", [code, text = std::move(text), done = std::move(done)]() mutable {
 								done({code, (code == 200 ? "" : "refused: ") + text + "\n"});
@@ -456,7 +456,7 @@ struct Server::Impl {
 	// The membership routes, on the socket's thread.
 	void route(ControlRequest r, std::function<void(ControlAnswer)> done) {
 		constexpr std::string_view tokens = "/:cluster/tokens";
-		const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+		const auto until = r.bound.deadline();
 		// A closed cluster of one answers as one (`closed`, below); an open cluster's routes need its running node.
 		if (!closed.load() && running.load() == nullptr) {
 			done({503, "refused: the cluster's node does not run\n"});
@@ -498,10 +498,10 @@ struct Server::Impl {
 				done({200, "id\tstate\texpires\tuses\n"});
 				return;
 			}
-			at_leader(std::move(done), [this](std::function<void(ControlAnswer)> done) {
+			at_leader(std::move(done), [this, until](std::function<void(ControlAnswer)> done) {
 				auto* node = running.load();
-				node->at_home([node, done = std::move(done)]() mutable {
-					node->list_tokens([done = std::move(done)](std::optional<std::vector<JoinTokenRecord>> list) {
+				node->at_home([node, until, done = std::move(done)]() mutable {
+					node->list_tokens(until, [done = std::move(done)](std::optional<std::vector<JoinTokenRecord>> list) {
 						if (!list) {
 							done({503, "refused: the root group did not list its tokens\n"});
 							return;

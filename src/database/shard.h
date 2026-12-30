@@ -90,7 +90,7 @@ public:
 	cluster::WaitBound bound;
 
 	// `pin` is the use's pin (lock_shard's, taken before any view, x-pool D4).
-	Shard(IndexPin pin, int flags_, task::cancel_token cancel_ = {}, cluster::WaitBound bound_ = cluster::unrequested);
+	Shard(IndexPin pin, int flags_, task::cancel_token cancel_, cluster::WaitBound bound_);
 
 	// A use with no pin yet (its index was missing when it pinned): ready() pins it, or raises not_found again.
 	Shard(DatabasePool& pool, std::string path, int flags_, task::cancel_token cancel_, cluster::WaitBound bound_);
