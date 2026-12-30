@@ -22,8 +22,8 @@ of this (`src/cluster/server.cc`, `src/cluster/control.cc`).
 
 ## What it does not touch
 
-- A directory the user made is theirs: nothing chmods it. The journal checks only the directories it writes
-  through: `.xapiand/root` and its `records` (`src/cluster/membership_root.cc`) open with the library's defaults and refuse a
+- A directory the user made is theirs: nothing chmods it. The journal checks only the directories it writes through:
+  `.xapiand/root` and its `records` (`src/cluster/membership_root.cc`) open with the library's defaults and refuse a
   shared-writable mode; the groups' journal and the node identity open with `allow_shared_directory`
   (`engine::strata::posix_io_options`, `src/cluster/identity.cc`). So a 0775 data directory alone starts, and a
   `.xapiand/root` made 0775 is refused with the library's message (exit 78), as before the fix.
