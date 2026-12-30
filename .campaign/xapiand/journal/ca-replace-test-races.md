@@ -1,6 +1,6 @@
 # ca-replace-test-races: journal
 
-State: working
+State: working: A1, the causes
 Quest: .campaign/xapiand/quests/ca-replace-test-races.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
