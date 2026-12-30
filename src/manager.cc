@@ -1526,7 +1526,7 @@ XapiandManager::join()
 		cluster_server->set_searches(nullptr);
 		root_left = !cluster_server->quiesce(std::min(deadline, std::max(deadline - http_stop, std::chrono::steady_clock::now() + SHUTDOWN_GRACE_MIN)));
 		if (root_left) {
-			L_WARNING("The cluster's root close did not end by the stop's deadline: left to the next root leader");
+			L_WARNING("The cluster's quiesce (its stops, the seeds' drain or the root's close) did not end by the stop's deadline: left to the next root leader");
 		}
 	}
 
@@ -1647,10 +1647,14 @@ XapiandManager::join()
 
 	// The requests drained and the shard groups closed: a closed node's own root closes, with no deadline (it serves
 	// no cluster port, so no learner's flight holds it, and the stop's deadline may be spent by now), then the
-	// cluster's transport drains and unbinds. A root close left running on the loops (above) keeps them: nothing is
-	// unbound or destroyed, as after an abandoned stop.
+	// cluster's transport drains and unbinds, by `unrequested`'s bound (no request waits on it; the stop's deadline
+	// may be spent). A root close left running on the loops (above), or a drain past that bound, keeps them: nothing
+	// is unbound or destroyed, as after an abandoned stop (docs/mechanisms/node-teardown.md).
 	if (cluster_server && !abandoned_) {
-		abandoned_ = root_left || !cluster_server->unbind();
+		abandoned_ = root_left || !cluster_server->unbind(cluster::unrequested.deadline());
+		if (abandoned_ && !root_left) {
+			L_WARNING("The cluster's transport did not drain within its bound: its tasks are left running");
+		}
 	}
 
 	////////////////////////////////////////////////////////////////////
