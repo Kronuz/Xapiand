@@ -21767,6 +21767,8 @@
     "ca-replace-root-perm": {
       "accepted": {},
       "after": [],
+      "base": "35e0eaaf6d53be973bbe50888be6149160b7142d",
+      "branch": "quest/xapiand/ca-replace-root-perm",
       "checks": [
         {
           "cmd": "ci:Build + unit + smoke",
@@ -21786,9 +21788,10 @@
       "provides": [],
       "repo": ".",
       "risk": "low",
-      "status": "planned",
+      "status": "active",
       "title": "ca_replace's process tests pass when ctest runs as root (FreeBSD)",
-      "updated": "2026-12-30T09:15:12"
+      "updated": "2026-12-30T09:15:55",
+      "worktree": "../Xapiand-wt/xapiand/ca-replace-root-perm"
     },
     "catalog-post-lifetime": {
       "accepted": {
