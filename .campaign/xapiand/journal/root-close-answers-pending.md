@@ -20,6 +20,9 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   unnamed) fixed at Xapiand:e26b3cd50 with Server::unbind's unbounded quiesce (Rulings 10, 11); master merged
   (Xapiand:a9ad1603f). The two ca_replace failures: attribution jobs 1a617e (head), 5dc350 (139023fc9), 306f9c
   (master 710ede62d), each rotate-stall/slow-stream/stall-control/quorum-loss-trusting x8 at -j4 (Rulings 12).
+- CI 52761171144 failed harness/async_check: node.cc's on_loop/drain waits (779, 785, 822, 850)
+  unclassified, row 103's sleep count stale. Classifying them in harness/async_allowlist.tsv (lead's
+  assignment; allowlist added to the file set).
 
 ## Next
 
