@@ -47,7 +47,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261229-235502-31113a (cluster_process_routing 20 of 20 beside the suite at 0c4dca686) and the path in Diagnosis: write_route.cc:309 gives the first forward half the 8 s budget, a timed_out forward is not retry-safe (rpc.cc:130/151), so 504. The test before the fix passed 20 of 20 in 261229-235500-f772ef (the 504 is rare: seen once, cluster-flakes 261224-022655-858c15), so no fails-without job counts |
+| A1 | `.campaign/xapiand/journal/routing-504-window.md`: "Verdict: the product is right." (Diagnosis: write_route.cc:309, rpc.cc:130/151); regression run 261229-235502-31113a |
 | A2 | 261229-235502-31113a (cluster_process_routing 20 of 20 beside the suite, at 0c4dca686) |
 | A3 | suite 261230-040214-24ddac at 293b4387c; [ci] CI green at 293b4387c |
 
