@@ -21172,6 +21172,147 @@
         "todo": "b92bc99e"
       },
       "text": "to do, critical path first:\ntodo: review put-fresh-409 (its journal says waiting on jobs 261231-011437-31600f 261231-011443-745852 261231-011450-4343ef 261231-011456-2849ac 261231-011520-35fba4 (evidence round at 897230f1d); then launch its correctness review; new): `campaign set put-fresh-409 status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T04:22:42",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T04:22:42",
+      "by": "campaign",
+      "closed": "not ready: A4 TSan set 6152ba failed (reads missed the replay window under TSan); contributor making the window deterministic",
+      "id": "msg-1646",
+      "settles": {
+        "todo": "7340bb23"
+      },
+      "text": "to do, critical path first:\ntodo: review blob-read-at-catchup (its journal says waiting on jobs 261231-013744-bda99d 261231-013745-ad9b4e 261231-013833-ab4a60 261231-013755-c5cfe9 261231-013756-cfaff6 261231-013820-884d30 261231-013821-39974a 261231-013822-eb2b3b 261231-013823-17b65f 261231-013824-6152ba 261231-013825-c6fc62 261231-013825-6d7345 (evidence round at db97aa3ba, run at 4f28efd5d); then launch its correctness review; new): `campaign set blob-read-at-catchup status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T04:27:33",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T04:27:33",
+      "by": "campaign",
+      "closed": "answered: journal 'Lead, 2026-12-31 (A4's 504s)', option (a), set extended; fresh contributor implementing",
+      "id": "msg-1647",
+      "settles": {
+        "todo": "6ceb9925"
+      },
+      "text": "to do, critical path first:\ntodo: answer put-fresh-409 (its journal waits on the lead: blocked on lead: A4's 504s are a relayed write outliving its forward's share; the fix is outside the file set (Blocked on); it asks: A4's 504s (above): the fix is where a relayed write's deadline is made, outside the file set (quest Decisions). Options:; new): `campaign status put-fresh-409`, answer it (`campaign message put-fresh-409 TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T04:44:04",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T04:44:04",
+      "by": "campaign",
+      "closed": "footprint-residue landed e16007cfb (D246; macOS peak 0.960, Linux level 1.001); CMakeLists.txt moved to blob-read-at-catchup",
+      "id": "msg-1649",
+      "settles": {
+        "todo": "e1719e50"
+      },
+      "text": "to do, critical path first:\ntodo: resume footprint-residue (its journal waits on jobs 261231-022318-263fa2 and 261231-022319-cbada4, which passed 0 min ago; new): `campaign status footprint-residue`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T04:49:02",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T04:49:02",
+      "by": "campaign",
+      "closed": "answered in its journal (Lead, 2026-12-31, A4's 504s); State is stale until the running contributor's next commit",
+      "id": "msg-1650",
+      "settles": {
+        "todo": "8c0e9a86"
+      },
+      "text": "to do, critical path first:\ntodo: answer put-fresh-409 (its journal waits on the lead: blocked on lead: A4's 504s are a relayed write outliving its forward's share; the fix is outside the file set (Blocked on); it asks: A4's 504s (above): the fix is where a relayed write's deadline is made, outside the file set (quest Decisions). Options:; new): `campaign status put-fresh-409`, answer it (`campaign message put-fresh-409 TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T04:30:05",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T04:30:05",
+      "by": "contributor put-fresh-409",
+      "closed": "tests/cluster/test_route.cc added to put-fresh-409's set",
+      "id": "msg-1648",
+      "text": "put-fresh-409 file set: option (a) changes cluster::LocalWrites::serve/serve_stream to take the serving deadline (route_write's in-place serve, serve_forward_write and relay_shard all pass one). tests/cluster/test_route.cc's FakeGroup overrides serve(request, body): it needs the same parameter (one line, compile only). Please add tests/cluster/test_route.cc to put-fresh-409's files; without it the alternative is a non-wire deadline member on rpc::Relayed, which I do not recommend. I proceed with the signature change and check brief before committing."
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T05:21:29",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T05:21:29",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: drain-starvation landed upstream",
+      "id": "msg-1651",
+      "notice": "skill landed e8cef84a95264ea62c1c581b339af0a441cd5894",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:e8cef84 campaign: land drain-starvation (#88)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T06:02:46",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T06:02:46",
+      "by": "campaign",
+      "closed": "not ready: 3 of 5 live TSan sets missed the replay window again (no read reached node2 while held); test choreography fix launched",
+      "id": "msg-1652",
+      "settles": {
+        "todo": "fd1e9555"
+      },
+      "text": "to do, critical path first:\ntodo: review blob-read-at-catchup (its journal says waiting on jobs 261231-045606-b09e17 261231-045610-a09948 261231-045614-e8ac23 261231-045617-8a18ba 261231-045621-8485d1 261231-045623-28aedc 261231-045627-25519a 261231-045630-93c38e 261231-045633-43f892 261231-045636-a4c49b 261231-045639-233d47 261231-045643-c34e06 (evidence round at 924bceb29, run at 6f24bf09d, --inputs src/**,CMakeLists.txt,cmake/**,tests/**); then launch its correctness review; new): `campaign set blob-read-at-catchup status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T07:06:54",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T07:06:54",
+      "by": "campaign",
+      "closed": "all round jobs passed (fails-without 50, 27, 15 FAIL lines); review launched",
+      "id": "msg-1653",
+      "settles": {
+        "todo": "6b239bfb"
+      },
+      "text": "to do, critical path first:\ntodo: review put-fresh-409 (its journal says waiting on jobs 261231-052218-1b9478 261231-052224-2e6bb2 261231-052229-6ff041 261231-052235-2e47fa 261231-052241-06358c 261231-052246-9bcd87 261231-052300-8b00bc (evidence round at f010e5830); then launch its correctness review; new): `campaign set put-fresh-409 status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T07:33:23",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T07:33:23",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: submit-repo, converge-follow-up and drain-starvation installed (agent-campaign:e8cef84); drain waits past due no longer need manual reports",
+      "id": "msg-1654",
+      "notice": "skill installed e8cef84a95264ea62c1c581b339af0a441cd5894",
+      "text": "campaign skill: agent-campaign:e8cef84 installed here, 3 commits: agent-campaign:b85f2ea campaign: land submit-repo (#89); agent-campaign:c682c9f campaign: land converge-follow-up (#90); agent-campaign:e8cef84 campaign: land drain-starvation (#88)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T07:33:34",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T07:33:34",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "noted: three fixes installed at dotfiles:cd3e166; the converge follow-up applies to root-close's G2 round",
+      "id": "msg-1655",
+      "origin": "campaign-v3",
+      "text": "agent-campaign:e8cef84 is installed (dotfiles:cd3e166); the worker restarts on it after its tick. Three changes:\n1. submit-repo: a job submitted from inside another job's checkout records the main worktree as its repo, so its evidence lands on the right quest.\n2. converge-follow-up (Xapiand msg-803): a split or extend in an item that only waits on its ruling's design review cites that ruling's architecture review and keeps the design wait; no new architect.\n3. drain-starvation (Detent msg-809/820): a deferred drain falls due on its own 2 h after it became ready (CAMPAIGN_DEFER_MAX), so no more hand starts. The chained backfill rule was measured and withdrawn: it cost 16.5% of light throughput.\nNext: status-latency (fewer git processes per status), worker-heartbeat (no stale-home takeovers of a live worker) and check-build (a check with a build and a behavioral level) are in CI or review."
     }
   ],
   "pins": [
@@ -22585,7 +22726,8 @@
         "src/database/shard_group.cc",
         "src/database/shard_group.h",
         "src/database/shard.cc",
-        "tests/test_blob_visibility*"
+        "tests/test_blob_visibility*",
+        "CMakeLists.txt"
       ],
       "landed": [],
       "lenses": [
@@ -22600,7 +22742,7 @@
       "risk": "high",
       "status": "active",
       "title": "A stored blob is readable whenever the index that points at it is",
-      "updated": "2026-12-30T20:48:35",
+      "updated": "2026-12-31T04:47:31",
       "worktree": "../Xapiand-wt/xapiand/blob-read-at-catchup"
     },
     "branch-triage": {
@@ -27322,6 +27464,48 @@
           "level": "light",
           "minutes": 90,
           "name": "cluster"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 1-200 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 300,
+          "name": "r2-kill9"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 1-200 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 300,
+          "name": "r2-sigstop"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh linux && harness/cluster/gate.sh vm-faults --tier partition --seeds 1-200 --bin $(harness/cluster/gate.sh bin linux)",
+          "later": true,
+          "level": "light",
+          "minutes": 600,
+          "name": "r2-partition"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh linux && for s in $(seq 1 20); do harness/power_loss_check.sh --bin $(harness/cluster/gate.sh bin linux) --seed $s --out \"$JOB_OUT/pl$s\" || exit 1; done",
+          "later": true,
+          "level": "light",
+          "minutes": 400,
+          "name": "r2-powerloss"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh fuzz-build fuzz_rpc_methods fuzz_rpc_seed fuzz_index_pattern && harness/cluster/gate.sh fuzz fuzz_rpc_methods 3600 && harness/cluster/gate.sh fuzz fuzz_index_pattern 3600",
+          "later": true,
+          "level": "light",
+          "minutes": 150,
+          "name": "r9-fuzz"
+        },
+        {
+          "cmd": "cmake -G Ninja -S . -B build-cf -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" >/dev/null && JOB_REF_CONSENSUS=\"$PWD/.deps/consensus-src\" harness/cluster/gate.sh consensus-fuzz-build && JOB_REF_CONSENSUS=\"$PWD/.deps/consensus-src\" harness/cluster/gate.sh consensus-fuzz 3600",
+          "later": true,
+          "level": "light",
+          "minutes": 90,
+          "name": "r9-consensus-fuzz"
         }
       ],
       "consumes": [
@@ -27435,6 +27619,96 @@
           "weakened": [
             "gate check cluster changed"
           ]
+        },
+        {
+          "at": "2026-12-31T06:56:02",
+          "checks": [
+            [
+              {
+                "cmd": "ci:Build + unit + smoke",
+                "level": "light",
+                "minutes": 150,
+                "name": "build-test"
+              },
+              {
+                "cmd": "ci:Functional E2E (docs)",
+                "level": "light",
+                "minutes": 120,
+                "name": "e2e"
+              },
+              {
+                "cmd": "cmake -G Ninja -S . -B build-e2e -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLTO=OFF && cmake --build build-e2e -j4 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 3 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 5",
+                "level": "light",
+                "minutes": 90,
+                "name": "cluster"
+              }
+            ],
+            [
+              {
+                "cmd": "ci:Build + unit + smoke",
+                "level": "light",
+                "minutes": 150,
+                "name": "build-test"
+              },
+              {
+                "cmd": "ci:Functional E2E (docs)",
+                "level": "light",
+                "minutes": 120,
+                "name": "e2e"
+              },
+              {
+                "cmd": "cmake -G Ninja -S . -B build-e2e -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLTO=OFF && cmake --build build-e2e -j4 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 3 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 5",
+                "level": "light",
+                "minutes": 90,
+                "name": "cluster"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 1-200 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 300,
+                "name": "r2-kill9"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 1-200 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 300,
+                "name": "r2-sigstop"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh linux && harness/cluster/gate.sh vm-faults --tier partition --seeds 1-200 --bin $(harness/cluster/gate.sh bin linux)",
+                "later": true,
+                "level": "light",
+                "minutes": 600,
+                "name": "r2-partition"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh linux && for s in $(seq 1 20); do harness/power_loss_check.sh --bin $(harness/cluster/gate.sh bin linux) --seed $s --out \"$JOB_OUT/pl$s\" || exit 1; done",
+                "later": true,
+                "level": "light",
+                "minutes": 400,
+                "name": "r2-powerloss"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh fuzz-build fuzz_rpc_methods fuzz_rpc_seed fuzz_index_pattern && harness/cluster/gate.sh fuzz fuzz_rpc_methods 3600 && harness/cluster/gate.sh fuzz fuzz_index_pattern 3600",
+                "later": true,
+                "level": "light",
+                "minutes": 150,
+                "name": "r9-fuzz"
+              },
+              {
+                "cmd": "cmake -G Ninja -S . -B build-cf -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" >/dev/null && JOB_REF_CONSENSUS=\"$PWD/.deps/consensus-src\" harness/cluster/gate.sh consensus-fuzz-build && JOB_REF_CONSENSUS=\"$PWD/.deps/consensus-src\" harness/cluster/gate.sh consensus-fuzz 3600",
+                "later": true,
+                "level": "light",
+                "minutes": 90,
+                "name": "r9-consensus-fuzz"
+              }
+            ]
+          ],
+          "reason": "owner D247 (2026-12-31): the release line; R2's full tiers, VM power loss and R9's fuzz hours move from gate criteria to --later checks that release (its A9) requires green at the release commit, as the architecture review (Xapiand:c6d57ff0c, addendum 387bf1781) ruled; A2 and A9 keep a sample at the gate",
+          "voided": [],
+          "weakened": []
         }
       ],
       "landed": [],
@@ -27455,7 +27729,7 @@
       "risk": "critical",
       "status": "active",
       "title": "The release's cluster gate",
-      "updated": "2026-12-30T20:52:48",
+      "updated": "2026-12-31T06:56:02",
       "worktree": "../Xapiand-wt/xapiand/cluster-gate"
     },
     "cluster-gate-rows": {
@@ -32188,14 +32462,15 @@
       "lenses": [
         "correctness"
       ],
-      "milestone": "first-release",
+      "milestone": "",
       "needs": [],
       "provides": [],
+      "reason": "D247: not a release criterion breach; after the release",
       "repo": ".",
       "risk": "high",
       "status": "planned",
       "title": "Xapiand on consensus's SPKI peer identity",
-      "updated": "2026-12-14T13:16:41"
+      "updated": "2026-12-31T06:56:18"
     },
     "control-plane-wallclock": {
       "accepted": {},
@@ -38616,17 +38891,52 @@
         "CMakeLists.txt",
         "docs/perf/footprint-regression.md"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-31T04:46:38",
+          "ci": {
+            "carried": true,
+            "commit": "4555da3f51c0b34db64e46c87c7f17574fb3f8a9",
+            "runs": [
+              52906907072
+            ]
+          },
+          "commit": "e16007cfb7c2394f72c55a0600c7692eb227167a",
+          "criteria": {
+            "A1": "[decision] PLAN D246: the Region keeps its blocks (its fix measured 1.012 of master, reverted at Xapiand:fdbf7ee12); the gap's sites in docs/perf/footprint-regression.md \"Where the gap's bytes are\" and \"Pending documents on the heap\"",
+            "A2": "261230-231711-fbd148 (measured at 391cb51095a2; 1 merge from main since, none touching its files; ignores docs-only docs/perf/footprint-regression.md)",
+            "A3": "261230-231711-fbd148 (measured at 391cb51095a2; 1 merge from main since, none touching its files; ignores docs-only docs/perf/footprint-regression.md)",
+            "A4": "CI green at 4555da3f51c0 (carried to e16007cfb7c2 across clean merges)"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:Build + unit + smoke",
+              "commit": "4555da3f51c0b34db64e46c87c7f17574fb3f8a9",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "c2600acb3ba90bdf2ad9447b9792644868561d0e",
+          "reason": "",
+          "tested": "e16007cfb7c2394f72c55a0600c7692eb227167a",
+          "waived": {
+            "261230-144352-d20293": "harness failure: the VM build stamp was never flushed before its power-off stop (job.sh now syncs); rerun 263fa2 passed",
+            "261230-231725-f51c80": "harness failure: the VM build stamp was never flushed before its power-off stop (job.sh now syncs); rerun 263fa2 passed"
+          }
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "landed",
       "title": "C-wiki's footprint back in e5864abe0's range",
-      "updated": "2026-12-30T15:49:26",
-      "worktree": "../Xapiand-wt/xapiand/footprint-residue"
+      "updated": "2026-12-31T04:47:37",
+      "worktree": ""
     },
     "format-14-kv": {
       "accepted": {},
@@ -58547,8 +58857,55 @@
       "updated": "2026-11-08T15:41:01"
     },
     "put-fresh-409": {
-      "accepted": {},
-      "after": [],
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-31T07:16:52",
+          "base": "a842fe6b1f513d22e881a05e11c809ece61c3edf",
+          "blobs": {
+            "docs/design/shard-group-host/schema-record.md": "100644:c0c648c365d2c61829e207dbfd6b69a82a9a0978",
+            "docs/perf/x7-loop-stalls.md": "100644:fac4000104967f1ddd0d017e7518a0a15a25850d",
+            "src/cluster/write_route.cc": "100644:5681e5751315c56e768c9dda0cbdd5db863ba23d",
+            "src/cluster/write_route.h": "100644:d9164e208e4e14ed1501fe4233d6966dd08ba05a",
+            "src/database/handler.cc": "100644:247f08de7d5841ae7c64376fab07f70cfaa0271b",
+            "src/index_resolver_lru.cc": "100644:8a479825cd302364e744d0e1732eb6ad629b6f2a",
+            "src/index_resolver_lru.h": "100644:7a4e8705562eb35e562c347263272f78839bb1c2",
+            "src/server/http_relay.cc": "100644:73af3b707f69721ed8133c36ede3e6433056f537",
+            "src/server/http_relay.h": "100644:450d00b84fa43846279a86f8e21d612443de8640",
+            "src/server/search_views.cc": "100644:e4186a3c1511345eeedf29b10dda4e0d3fc84167",
+            "tests/cluster/test_route.cc": "100644:b2c37729efa6b6009ca41be6b99cce3b40e7143d",
+            "tests/test_put_fresh_http.py": "100755:b2a62488cda40135ee214609c902e6db62feda20",
+            "tests/test_put_fresh_node.cc": "100644:0db2656ddc3be9b7644fdf2cd281ad832f961792",
+            "tests/test_relay_deadline_http.py": "100644:377b4ed8116fe47c816474b0d44afde76e5437d7"
+          },
+          "by": "review",
+          "commit": "e00ee8de81a4927701de34b289eed2da3306dfab",
+          "criteria": "1dbbc01a327cf325",
+          "diffs": {
+            "docs/design/shard-group-host/schema-record.md": "501b68c00581f2b5",
+            "docs/perf/x7-loop-stalls.md": "7181fcf64cd80d64",
+            "src/cluster/write_route.cc": "0be6eef3c58c8520",
+            "src/cluster/write_route.h": "afa7ec7e50acc6e3",
+            "src/database/handler.cc": "ceb17c9acb782918",
+            "src/index_resolver_lru.cc": "2f58881a749add97",
+            "src/index_resolver_lru.h": "74b9c45329181ba6",
+            "src/server/http_relay.cc": "d1d8f8e0f93bbe12",
+            "src/server/http_relay.h": "689fbcbd2b18ee3c",
+            "src/server/search_views.cc": "ed1b81a785ba3787",
+            "tests/cluster/test_route.cc": "67092ac528a3bfe3",
+            "tests/test_put_fresh_http.py": "f38abe0a1db706c5",
+            "tests/test_put_fresh_node.cc": "25c207bd323649fd",
+            "tests/test_relay_deadline_http.py": "ba2d82ef8d9967b5"
+          },
+          "findings": {},
+          "note": "",
+          "review": "a31479a1c8a338997610a247007c3d32b0926a48",
+          "reviewed": "f010e58304390efb47be17ca0d7816c1db2b46a0",
+          "verdict": "APPROVE"
+        }
+      },
+      "after": [
+        "root-close-answers-pending"
+      ],
       "base": "a7092f8b4a02d918a6e92db35f5b23845271139a",
       "branch": "quest/xapiand/put-fresh-409",
       "checks": [
@@ -58567,7 +58924,15 @@
         "src/database/schemas_lru.h",
         "src/index_resolver_lru.cc",
         "src/index_resolver_lru.h",
+        "src/cluster/write_route.h",
+        "src/cluster/write_route.cc",
+        "src/server/http_relay.h",
+        "src/server/http_relay.cc",
+        "src/server/search_views.h",
+        "src/server/search_views.cc",
         "tests/test_put_fresh*",
+        "tests/test_relay_deadline*",
+        "tests/cluster/test_route.cc",
         "docs/design/shard-group-host/schema-record.md",
         "docs/perf/x7-loop-stalls.md"
       ],
@@ -58580,9 +58945,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "A PUT of a new document id is stored, never answered 409 version mismatch",
-      "updated": "2026-12-31T00:58:27",
+      "updated": "2026-12-31T07:16:52",
       "worktree": "../Xapiand-wt/xapiand/put-fresh-409"
     },
     "query-dsl-fixes": {
@@ -67644,16 +68009,17 @@
       ],
       "landed": [],
       "lenses": [],
-      "milestone": "first-release",
+      "milestone": "",
       "needs": [
         "root-close-answers-pending"
       ],
       "provides": [],
+      "reason": "D247: not a release criterion breach; after the release",
       "repo": ".",
       "risk": "normal",
       "status": "planned",
       "title": "A stale journal's refusal names the stale journal, not the pre-D2 layout",
-      "updated": "2026-12-30T04:43:16"
+      "updated": "2026-12-31T06:56:22"
     },
     "stash-claim-hint-d64": {
       "accepted": {},

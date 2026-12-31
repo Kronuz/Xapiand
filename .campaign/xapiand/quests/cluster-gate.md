@@ -15,16 +15,18 @@ together.
 ## Acceptance criteria
 
 - A1 R1 Parity: section 1's checklist on 3 and 5 processes and on 3 and 5 VMs (jobs)
-- A2 R2 No acknowledged loss: 200 seeded runs of 60 s per fault tier (`kill -9`, `SIGSTOP`, proxy
-  partitions) with zero `quorum` writes lost; histories of `quorum` writes and `linearizable`
-  get-by-id linearizable, `prefix` get-by-id a consistent prefix; VM power loss through
-  `dm-log-writes`, 20 runs at D14's sampled marks (jobs, each at most 15 minutes)
+- A2 R2 No acknowledged loss, the gate's sample (D247): `kill -9` and `SIGSTOP` seeds 1-20 of 60 s each on
+  processes and the partition tier's seeds 1-5 on 3 VMs, with zero `quorum` writes lost; histories of `quorum`
+  writes and `linearizable` get-by-id linearizable, `prefix` get-by-id a consistent prefix; two VM power-loss runs
+  through `dm-log-writes` (jobs). The full tiers (200 seeds each, 20 power-loss runs) are this quest's `--later`
+  checks, which `release` requires green at its own commit.
 - A3 R3 No split brain: at most one leader per group per term, and digests per group, stored blobs
   included, equal after healing, from R2's runs (the same jobs' checker output)
 - A6 R6 Migration under the old `consensus-fetch-macos` load on macOS: `cluster`'s migration run (its A6), cited
 - A7 R7 The journal's cost: journal-replaces-wal's T11, T12 and Q14 jobs, cited
-- A9 R9 Every gate: CI's sanitizers green at the gated commit, one CPU-hour of fuzzing per new
-  decoder (the RPC lane, the shard RPC, index patterns), fixtures, coverage (CI and jobs)
+- A9 R9 Every gate: CI's sanitizers green at the gated commit, fixtures, coverage, and a 10-minute fuzz smoke per
+  new decoder (the RPC lane, the shard RPC, index patterns) (CI and jobs). The CPU-hour of fuzzing per decoder is a
+  `--later` check (D247).
 - A11 [decision] cluster-release Q4, the gate's scope: pending owner; lead default, 3 to 5 local VMs
   (D91's open question), the 30- and 300-node rows after the release (D35)
 - A13 The stale-journal fix is in the release (D182): strata-journal-behind landed, Xapiand's strata and
