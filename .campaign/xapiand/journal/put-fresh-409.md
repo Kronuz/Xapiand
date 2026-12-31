@@ -1,6 +1,6 @@
 # put-fresh-409: journal
 
-State: blocked on lead: msg-1648, tests/cluster/test_route.cc into the file set (Blocked on); the fix is committed, its evidence round waits
+State: waiting on jobs (evidence round at f010e5830; ids follow)
 Quest: .campaign/xapiand/quests/put-fresh-409.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
