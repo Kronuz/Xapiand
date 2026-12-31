@@ -1,6 +1,6 @@
 # blob-read-at-catchup: journal
 
-State: waiting on jobs (evidence round at d48963ee83c7; ids follow): builds 261231-080259-ed116e, 261231-080300-cb325d; A2 261231-080300-84dbbb, 261231-080300-c6041f; A3 261231-080301-6a7e28; A4 261231-080301-af198a, sets 261231-080302-6485f1, 261231-080302-cab81a, 261231-080303-530e96, 261231-080303-061128, 261231-080304-cbbb01. Review approved (correctness accepted).
+State: waiting on jobs (evidence round at 8b19723e3; ids follow): reruns after the master merge (root-close) and the allowlist rows and token_ids fix, of the round at d48963ee83c7: builds 261231-080259-ed116e, 261231-080300-cb325d; A2 261231-080300-84dbbb, 261231-080300-c6041f; A3 261231-080301-6a7e28; A4 261231-080301-af198a, sets 261231-080302-6485f1, 261231-080302-cab81a, 261231-080303-530e96, 261231-080303-061128, 261231-080304-cbbb01. Review approved (correctness accepted).
 Quest: .campaign/xapiand/quests/blob-read-at-catchup.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,35 +12,6 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- A1 shown live (probe 261230-184326-bf68b6, the no-gate mutant at 431988d6d): node2 committed strata at P_H 39 past
-  its bundle's P_b 7, SIGKILL; reopened "at P_b 7 with strata's head P_H 39"; 8543 reads at it: 5071 200 byte-equal,
-  1328 404 (past P_H, not yet replayed), 2144 500; its log: "unhandled exception in GET /blobs/a28: A stored blob's
-  record ends before its locator's size". With the gate (probe 261230-184319-c0e5f2 at 431988d6d): same P_H 39 >
-  P_b 7, 1302 reads: 1298 200 byte-equal, 4 503 (each reader's first read, past its 8 s bound), no 500. A blob GET's
-  500 has no body, so the test fails on any 500 and on that log line (263a2577f).
-- test_blob_visibility.cc trimmed to the lone voter's case (3f5d8f09b): the non-leader case could not be built in one
-  process (probe 261230-181111-8c231c failed its 14 checks there: the reopen led and was readable); its child now
-  takes the same switch as the live test.
-- Round at 263a2577f failed: the live test (A2 261230-185453-87b21e; CI 52874500452 under ASan) never reached its
-  forced state ("commits strata past its bundle within 60 s" FAIL), and the fails-without 261230-185501-625869 failed
-  at the same check, so it proved nothing. Cause (from the nodes' logs): the switched follower's restart left its
-  index unopened or behind while the leader wrote the 40 blobs in under a second; the leader owed at 32 entries, its
-  checkpoint compacted its log past the follower, the follower installed the leader's checkpoint, and an install
-  counts nothing in the follower's measure (shard_group.cc LogMeasure::counted runs on apply only), so it never
-  owed: CI's follower node1 closed with "0 bytes and 0 entries applied past its last checkpoint", the local one with
-  10. Fix 5d0e05ff3 (test only): the follower reads its bundle's blobs back after the switched restart, and each
-  AFTER blob before the next is written, so it applies every entry from the leader's log; the check still waits on
-  the P_H/P_b log line. Probe 261230-210128-992e8f.
-- Merged origin/master (d8e445045, turn-deadline-under-load) at 675a07085: shard.cc merged without conflict.
-- A3 261230-185513-ea9492 FAILED at the fix (88dc5e52a): kill9 seeds 1 and 2 answered 500 "ends before its locator's
-  size" (node1 at 50.5 s, node2 at 52.1 s), each 2-3 s after that node's restart, and neither logged the "serves
-  while it replays" notice: readable() held. A second path. Hypothesis (by reading strata b0d2321f): an install's
-  activation at a restarted follower behind the leader's base, install.hh activate() (:660-700, group-install.md
-  "Activation" steps 1-2): strata installs the image's index (ix.install, its documents visible) BEFORE each staged
-  set file replaces the replica's own volume; readable() stays true throughout (adopt sets readable_at_ after). A
-  read between them finds the image's locator and reads the replica's older, shorter volume. Probe (one hypothesis):
-  local branch probe/blob-read-at-catchup-install-diag (d2243ed41) logs installs()/applied()/readable() at each short
-  read and retries it 200 ms later; host build 261230-210131-e355df, kill9 seeds 1-6 261230-210139-5b60e5.
 - Probe 261230-210128-992e8f (live test at 5d0e05ff3, merged head): passed; node2 committed strata at P_H 39 past P_b 7,
   reopened below it, 1923 reads: 1919 200 byte-equal, 4 503, no 500. The old round's TSan set 261230-185546-c11fe6
   failed the same forced-state check in its round 2 (rounds 1 of it, and sets 1-4, passed): the same flake.
