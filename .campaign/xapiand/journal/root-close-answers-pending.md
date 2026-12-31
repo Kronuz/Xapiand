@@ -12,19 +12,6 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- Fix round 3 (round 2's suite fd7747: test_node's two stop-bound tests; TSan 4267bd: schema/restore_deadline):
-  lifecycle table and class sweep in "Round 3" below, written before the fix. Fix at Xapiand:96698255b (Rulings 19).
-  Mutants: mutant/root-close-answers-pending/abandon-at-reserve (Xapiand:b7c427e00: Stop 1's wait and Stop 3's join
-  by `goes_on`), mutant/root-close-answers-pending/unbind-reserve-reverted-r3 (Xapiand:b117fd48b: `before_unbind`
-  returns `deadline`). Local (quiet light, not evidence): test_node's seven stop tests and unbind-reserve,
-  unbind-bound(-closed) pass at the fix.
-- Round 3's two gaps (lead's assignment, 2026-12-31), fixed at Xapiand:fe34407a5. (1) Suite 77f9a6's
-  request_deadline_waits: "`SHUTDOWN_GRACE_MIN` names 0 waits": `stop_bounds` builds the quiesce's bound from the
-  `now` it is handed, so join has no `now() +` for the gate to match; the table's row named no wait and is removed
-  (the checker passes, 225 matches, 168 rows). (2) Mutant b7cc49 survived: the test timed the process's exit, and
-  Stop 3's join waits for the held index to D either way (at f74fcae9d locally: "left running" at 510 ms, exit at
-  2003 ms). The test now times the "left running" warning, Stop 2's own end: 2005 ms at the head, and the same
-  local mutant FAILs `drained_in >= 2000 - 100`. Mutants rebased on fe34407a5 as `<name>-r3b` (patch-ids equal).
 - Design re-check at fe34407a5 (reviews/...-design.md, Xapiand:ddb27794a): CHANGES, G2. Fixed at Xapiand:01d39ec9a:
   test_node `a_chore_running_past_the_bound_abandons_the_stop` (the held chore released at D + 500 ms in a 4 s
   bound; exit 75, the chores' warning, no "CHORE_FRAME destroyed under its chore", which the frame's destructor

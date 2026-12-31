@@ -110,3 +110,18 @@ unbind-bound in 504 ms, close-join's stop 2389 ms, close-run/close-record 1 answ
    the main thread), Server::quiesce/unbind/stop, ~Server (cluster_server.reset() in join) and ~Node: never a
    loop, and a wait on the loop it posts to would deadlock. Bound: the caller's deadline, the stop's one bound
    from join (D16, D245); ~Node/~Server pass none (Rulings 5).
+- Fix round 3 (round 2's suite fd7747: test_node's two stop-bound tests; TSan 4267bd: schema/restore_deadline):
+  lifecycle table and class sweep in "Round 3" below, written before the fix. Fix at Xapiand:96698255b (Rulings 19).
+  Mutants: mutant/root-close-answers-pending/abandon-at-reserve (Xapiand:b7c427e00: Stop 1's wait and Stop 3's join
+  by `goes_on`), mutant/root-close-answers-pending/unbind-reserve-reverted-r3 (Xapiand:b117fd48b: `before_unbind`
+  returns `deadline`). Local (quiet light, not evidence): test_node's seven stop tests and unbind-reserve,
+  unbind-bound(-closed) pass at the fix.
+
+- Round 3's two gaps (lead's assignment, 2026-12-31), fixed at Xapiand:fe34407a5. (1) Suite 77f9a6's
+  request_deadline_waits: "`SHUTDOWN_GRACE_MIN` names 0 waits": `stop_bounds` builds the quiesce's bound from the
+  `now` it is handed, so join has no `now() +` for the gate to match; the table's row named no wait and is removed
+  (the checker passes, 225 matches, 168 rows). (2) Mutant b7cc49 survived: the test timed the process's exit, and
+  Stop 3's join waits for the held index to D either way (at f74fcae9d locally: "left running" at 510 ms, exit at
+  2003 ms). The test now times the "left running" warning, Stop 2's own end: 2005 ms at the head, and the same
+  local mutant FAILs `drained_in >= 2000 - 100`. Mutants rebased on fe34407a5 as `<name>-r3b` (patch-ids equal).
+
