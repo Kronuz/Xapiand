@@ -21202,6 +21202,21 @@
         "todo": "6ceb9925"
       },
       "text": "to do, critical path first:\ntodo: answer put-fresh-409 (its journal waits on the lead: blocked on lead: A4's 504s are a relayed write outliving its forward's share; the fix is outside the file set (Blocked on); it asks: A4's 504s (above): the fix is where a relayed write's deadline is made, outside the file set (quest Decisions). Options:; new): `campaign status put-fresh-409`, answer it (`campaign message put-fresh-409 TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T04:44:04",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T04:44:04",
+      "by": "campaign",
+      "closed": "footprint-residue landed e16007cfb (D246; macOS peak 0.960, Linux level 1.001); CMakeLists.txt moved to blob-read-at-catchup",
+      "id": "msg-1649",
+      "settles": {
+        "todo": "e1719e50"
+      },
+      "text": "to do, critical path first:\ntodo: resume footprint-residue (its journal waits on jobs 261231-022318-263fa2 and 261231-022319-cbada4, which passed 0 min ago; new): `campaign status footprint-residue`, read them, or park it with a reason"
     }
   ],
   "pins": [
