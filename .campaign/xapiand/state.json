@@ -22775,9 +22775,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "A stored blob is readable whenever the index that points at it is",
-      "updated": "2026-12-31T04:47:31",
+      "updated": "2026-12-31T07:49:39",
       "worktree": "../Xapiand-wt/xapiand/blob-read-at-catchup"
     },
     "branch-triage": {
