@@ -1,37 +1,34 @@
-# cluster-gate-sim: The release's cluster gate (split from cluster-gate)
+# cluster-gate-sim: strata's group simulator runs the release gate's seed range
 
-Risk: critical. The lead writes this quest; contributors read it and never edit it. Its machine state
+Risk: normal. The lead writes this quest; contributors read it and never edit it. Its machine state
 (status, branch, checks, reviews) is in `state.json`: `campaign status cluster-gate-sim`.
+Split from cluster-gate's A4 (converge, 2026-12-31; .campaign/xapiand/reviews/cluster-gate-architecture.md).
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+strata's `group_sim_test` (test/group/sim_test.cc) takes a seed range and a step budget, so the release gate's
+simulator row runs as one command: 10^7 steps over 1,000 seeds at 3 and 5 voters, every invariant the simulator
+checks holding. Today the rows loop over fixed small ranges (faults seeds 1-8 at :756, device 1-16 at :1011,
+corruption 1-3 at :1064), and the tool cannot cite a strata job from a Xapiand quest, so the row lives here.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A4 R4 Simulation: `group-heal`'s simulator rows (10^7 steps over 1,000 seeds, 3 and 5 voters), cited by job
-
+- A1 `group_sim_test` accepts a seed range and a step budget (arguments; defaults keep today's ranges and CI time),
+  with a test of the argument handling.
+- A2 The gate's run: 10^7 steps over 1,000 seeds at 3 and 5 voters, at the strata commit Xapiand pins at the
+  release candidate, zero invariant failures (a `--later` light job at priority -1 when the run is long; split by
+  seed ranges so no job runs past 30 minutes under a strict hold).
+- A3 [artifact] `docs/perf/group-sim-gate.md`: the command, the strata commit, the seed ranges, the jobs and the result.
+- A4 [ci] strata CI green at the landed commit.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+None: a test's arguments.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+The lead: a failure the run finds is a defect quest in strata, not fixed here.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
-
-## Tasks
-
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+A1 (the arguments) before the gate's run.

@@ -1,36 +1,44 @@
-# cluster-gate-rows: The cluster gate's failover, Xapian-era comparison and scale rows have a harness and run at the release candidate
+# cluster-gate-rows: the cluster gate's failover, Xapian-era comparison and scale rows have a harness and run at the release candidate
 
 Risk: normal. The lead writes this quest; contributors read it and never edit it. Its machine state
 (status, branch, checks, reviews) is in `state.json`: `campaign status cluster-gate-rows`.
+Split from cluster-gate's A5, A8 and A10 (architecture review .campaign/xapiand/reviews/cluster-gate-architecture.md,
+section 4 and its addendum).
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+Three of the release gate's rows had no harness when the gate went active. This quest builds it first (a failover
+timing loop, an ingest/search/aggregation driver against the final Xapian release's Linux build, per-group samplers),
+lands it with smokes, then runs the rows at the release candidate under the gate's rule: after every first-release
+quest whose file set meets the rows' job inputs has landed. Results go to `docs/gates/cluster-rows.md`, which
+cluster-gate's report cites. VMs: our VM range only (port 18782's), never Detent's or strata's.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 R5 Failover: write unavailability after a leader kill, p99 over 100 kills on VMs, stated
+  against the old 300 s stall plus a 10 to 30 s election (jobs)
+- A2 R8 Against the Xapian-era cluster: ingest, search and aggregation on the same 3 VMs, beating
+  the final Xapian release on every row, ingest at `ack=none` with `quorum` beside it; the old
+  cluster on D14's multicast L2; five interleaved trials (`exclusive` jobs)
+- A3 R10 Scale statement: memory, descriptors and idle CPU per group at 10^4 groups per node;
+  first-write latency for a new index and after a reopen, against master; the per-host retained turn
+  log after 10^4 write-once indexes go idle; keepalives per second against the node count; the
+  root's records, memory, checkpoint and install, a node's cache, and end-to-end index creations per
+  second against index and shard counts (`placement`'s measurements, and the scale rows folded from the old shard-groups A8 and A9,
+  distributed-search A5 and A7 and cluster-membership A5; one `exclusive` job of at most 10 minutes
+  each, and the statement)
+- A4 [artifact] `docs/gates/cluster-rows.md`: each row's command, commit, jobs and result.
+- A5 [ci] CI green at the landed commit.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+None: harness and measurements.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+The lead: the harness lands early with smokes (one short run per row); the measured runs happen once, at the
+release candidate. A defect a row finds is its own quest.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
-
-## Tasks
-
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+The harness with its smokes.
