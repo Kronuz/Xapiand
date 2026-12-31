@@ -195,3 +195,15 @@ Lead, 2026-12-31 (answers the Blocked on items):
    progress (lock-free), and the deadline is the request's own (D16), matching turn-deadline's busy answer. Add a
    test that a refused offer past the deadline answers 503 busy (not 500), and keep A3's "no larger count" check.
 
+Lead, 2026-12-31 (A4's 504s): option (a). A forwarded write runs to the deadline of the call that carries it,
+never a fresh one: the serving node takes the relay call's deadline (`call->deadline()`) minus a reply allowance,
+and HttpRelay::run's Request carries it into `bound_of`; the same for search_views' forwards. Reply allowance: one
+named constant, 250 ms (the reply's serialization and one intra-cluster hop, far above a LAN round trip; the same
+order as Stop 1's graces); a forward arriving with less than the allowance left answers 503 busy at once. Past its
+deadline the serving node answers 503 busy, as D16 and turn-deadline do; the client never sees 504 for a write the
+cluster still applies at that node. The set now holds src/cluster/write_route.{h,cc}, src/server/http_relay.{h,cc},
+src/server/search_views.{h,cc} and tests/test_relay_deadline*. shard-groups.md and request-deadline.md are held by
+root-close-answers-pending: write their replacement passages under Result, the lead applies them. Tests: a
+forwarded write whose serving node outlives the forward's share fails without the fix (504, then a stored
+document) and with it answers 2xx or 503 inside the share; and A4's TSan run passes.
+
