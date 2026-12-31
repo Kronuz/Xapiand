@@ -20730,6 +20730,21 @@
       "by": "campaign",
       "closed": "a newer to-do replaced it",
       "id": "msg-1617"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T20:55:10",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T20:55:10",
+      "by": "campaign",
+      "closed": "both started",
+      "id": "msg-1618",
+      "settles": {
+        "todo": "21fdb582"
+      },
+      "text": "to do, critical path first:\ntodo: start cluster-gate-rows (launchable; new): `campaign start cluster-gate-rows`, or park it with a reason\ntodo: start cluster-gate-sim (launchable; listed 1 min): `campaign start cluster-gate-sim`, or park it with a reason"
     }
   ],
   "pins": [
