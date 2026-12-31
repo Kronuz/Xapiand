@@ -122,3 +122,11 @@ Non-blocking notes:
   run at the release candidate. Either way works.
 - If the lead reads the move to `--later` as a gate change (memory: gate changes wait for the owner's yes), ask
   the owner. The quest text already prescribes it.
+
+## Addendum (2026-12-31)
+
+Verdict: split A4 to cluster-gate-sim (strata's group_sim_test seed range and step budget) and A5,A8,A10 to cluster-gate-rows (harness first, measured at the release candidate); the rest of section 3 stands.
+
+- Criteria text unchanged (`quests/cluster-gate.md:24-36`): A4 is the 10^7-step, 1,000-seed simulator row; A5, A8, A10 are VM-measured rows.
+- A4 runs in strata: `strata:test/group/sim_test.cc:756`, `:1011`, `:1064` still hard-code 8, 16 and 3 seeds, with no seed-range or step-budget input.
+- `harness/cluster` on master and `quest/xapiand/cluster-gate` has kill primitives (`cluster.py:303`, `gate_vm.py:168`) and a one-kill functional check (`checklist.py:28`), but no 100-kill failover timing loop, no ingest/search/agg driver against the Xapian-era cluster, and no per-group samplers.
