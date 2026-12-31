@@ -40357,6 +40357,8 @@
     "group-sim-seeds": {
       "accepted": {},
       "after": [],
+      "base": "8ff488150cb4ac850d70b956472fbe4ec0b5feb6",
+      "branch": "quest/xapiand/group-sim-seeds",
       "checks": [
         {
           "cmd": "ci:CI",
@@ -40371,6 +40373,7 @@
         "test/group/sim_seeds*",
         "docs/mechanisms/group-sim-seeds.md"
       ],
+      "journal": "../Xapiand-wt/xapiand/group-sim-seeds",
       "landed": [],
       "lenses": [
         "correctness"
@@ -40380,9 +40383,10 @@
       "provides": [],
       "repo": "/Users/kronuz/code/Kronuz/strata",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "strata's group simulator holds every invariant over the release gate's 1,000 seeds",
-      "updated": "2026-12-30T21:32:06"
+      "updated": "2026-12-30T21:32:40",
+      "worktree": "../strata-wt/xapiand/group-sim-seeds"
     },
     "hashes-cl-1": {
       "accepted": {},
