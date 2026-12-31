@@ -1,6 +1,6 @@
 # root-close-answers-pending: journal
 
-State: waiting on jobs (evidence round at fe34407a5; ids follow)
+State: waiting on jobs 261231-060749-f74231 261231-060806-b3619d 261231-060813-9a8366 261231-060819-ed6a85 261231-060823-e40595 261231-060827-e85e83 261231-060831-df5e12 261231-060835-aaaa27 261231-060839-5a0f40 261230-234241-7c2c0d 261230-234259-603042 261230-234309-3bb24c (evidence round at fc36e8230)
 Quest: .campaign/xapiand/quests/root-close-answers-pending.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -107,6 +107,14 @@ after af0737909.
 Jobs prove criteria by their tags (`--for A1`); paste `campaign brief`'s generated table here. A row cites only
 what proves its criterion. Name the other jobs examined below the table; answer each message by its id (msg-N).
 
+Round 3b (code Xapiand:fe34407a5, evidence round at fc36e8230): suite build-test 261231-060749-f74231; teardown +
+test_node 261231-060806-b3619d (A1-A3); the seven mutants rebased on fe34407a5 (`<name>-r3b`), each `--for A3
+--fails-without` (must FAIL): 9a8366 pre-drain at master's bound (4909b591e), ed6a85 graces from D (090d41f42),
+e40595 cancel goes on at S (b34158942), e85e83 Stop 2 at S (694130a84, b7cc49's survivor), df5e12 wait and join at
+S (7fe316e92), aaaa27 unbind at S (36e75f273), 5a0f40 no reserve (1e04d64fa). Probes still queued from round 3,
+left as they are: TSan 25x 7c2c0d, ASan held-chore 603042 (head, must pass) and 3bb24c (cancel mutant, must fail);
+they ran at af0737909, whose src the round 3b code does not change (tests/test_node.cc and a doc only).
+
 Round 3 (code Xapiand:af0737909, evidence round at 3f8e649b6): suite build-test 261230-234110-77f9a6; teardown +
 test_node 261230-234116-7115e3 (A1-A3); mutants, each `--for A3 --fails-without` (must fail): 98844e pre-drain at
 master's bound (a6df15601), 2842ab graces from D (27dc63775), 03d4f8 cancel goes on at S (a3c5f4b48), b7cc49 Stop 2
@@ -118,11 +126,11 @@ fail: ASan's use-after-free, or the test's FAIL). Superseded by af0737909: 26123
 
 | Criterion | Evidence |
 |---|---|
-| A1 | <7115e3 (close-join)>; fails without: 261230-073845-979c10 |
-| A2 | <7115e3 (close-run, close-record)>; fails without: 261230-073849-3f951b, 261230-073852-6d878a |
-| A3 | <7115e3 (unbind-bound, unbind-bound-closed, unbind-reserve, closed_unbind, test_node)>; fails without: 261230-073842-ab2100, 261230-073855-4c7971, <98844e, 2842ab, 03d4f8, b7cc49, 91eb0e, 5340a6, 2c7146> |
+| A1 | <b3619d (close-join)>; fails without: 261230-073845-979c10 |
+| A2 | <b3619d (close-run, close-record)>; fails without: 261230-073849-3f951b, 261230-073852-6d878a |
+| A3 | <b3619d (unbind-bound, unbind-bound-closed, unbind-reserve, closed_unbind, test_node)>; fails without: 261230-073842-ab2100, 261230-073855-4c7971, <9a8366, ed6a85, e40595, e85e83, df5e12, aaaa27, 5a0f40> |
 | A4 | <none passed: 288abb failed (seed-rejoin x100, lead's, not examined)>; 261230-010311-07a688 (500 ms mutant) |
-| A5 | [ci] CI on the pushed branch; suite <77f9a6>; TSan 25x <7c2c0d> |
+| A5 | [ci] CI on the pushed branch; suite <f74231>; TSan 25x <7c2c0d> |
 | A6 | `docs/mechanisms/node-teardown.md`, `docs/mechanisms/stop.md` ("The bound of each step") |
 
 Round 2's failures (code Xapiand:4a9b40b93): suite 261230-141650-fd7747 failed test_node's
