@@ -21707,6 +21707,21 @@
         "todo": "39b7d675"
       },
       "text": "to do, critical path first:\ntodo: answer deposed-turn-held (its journal waits on the lead: blocked on lead: the holder and its fix are in strata (group.hh adopt); see Blocked on; it asks: The holder and its fix are in strata (another repository; the quest's file set has no strata path). Lead: open a strata quest (or fold into install-activation-reads, which changes the same activation path on strata main), then bump Xapiand's strata pin; this quest's A2/A3/A4 run at that pin.; new): `campaign status deposed-turn-held`, answer it (`campaign message deposed-turn-held TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T15:53:54",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T15:53:54",
+      "by": "campaign",
+      "closed": "blob-read-at-catchup landed",
+      "id": "msg-1682",
+      "settles": {
+        "todo": "0049d940"
+      },
+      "text": "to do, critical path first:\ntodo: resume blob-read-at-catchup (its journal waits on jobs 261231-130505-768cb8, 261231-130506-612bde, 261231-130506-277d41, 261231-130507-3ec45f, 261231-153330-01873d, 261231-153331-6a518f, 261231-130508-092325, 261231-130508-62e25f, 261231-130509-3a89ea, 261231-130509-fdd9f2, 261231-130509-9137d7 and 261231-130510-d1098f, which passed 0 min ago; new): `campaign status blob-read-at-catchup`, read them, or park it with a reason"
     }
   ],
   "pins": [
