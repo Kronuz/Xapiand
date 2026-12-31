@@ -111,9 +111,12 @@ Harness proof on local processes under light holds, not the rows: their numbers 
 
 | Row | Smoke | Job | Result |
 |---|---|---|---|
-| R5 | `rows.sh failover --nodes 3 --kills 5` | | |
-| R8 | `rows.sh compare --target this=current:bin=build/bin/xapiand --nodes 3 --replicate 1 --trials 2` | | |
-| R10 | `rows.sh groups --groups 100 --probes 20` | | |
+| R5 | `rows.sh failover --nodes 3 --kills 5` | 261230-213026-99c0c0 at Xapiand:0593e6458 | Green: 5 kills recovered, 32 acknowledged writes read back |
+| R8 | `rows.sh compare --target this=current:bin=build/bin/xapiand --nodes 3 --replicate 1 --trials 2 --seconds 5` | 261230-224126-f5f91f at Xapiand:39b94316f | Red, every phase ran: 4 fresh-id PUTs answered 409 "Version mismatch" on their first attempt and were not stored (each node counts 1,000 of 1,001), a product defect the row reports |
+| R10 | `rows.sh groups --groups 100 --probes 20` | 261230-213029-fc3277 at Xapiand:0593e6458 | Green: 120 groups created, sampled open and after a restart |
+
+The R8 driver also ran locally against v1.0.0-alpha.11's macOS bottle on one node (`rows.sh reference host`): every
+query's total equal between the two releases.
 
 ## Results
 
