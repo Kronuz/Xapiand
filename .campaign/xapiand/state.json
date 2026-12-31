@@ -40406,11 +40406,12 @@
       "milestone": "first-release",
       "needs": [],
       "provides": [],
+      "reason": "A1 found no group defect: all five seeds are the simulator host's missing checkpoint policy (a replica's log reaches consensus's 64-entry limit); the fix is in test/group/sim_test.cc, so it moves to cluster-gate-sim with the mechanism note strata:8aa0a26c",
       "repo": "/Users/kronuz/code/Kronuz/strata",
       "risk": "high",
-      "status": "active",
+      "status": "dropped",
       "title": "strata's group simulator holds every invariant over the release gate's 1,000 seeds",
-      "updated": "2026-12-30T21:32:40",
+      "updated": "2026-12-30T22:15:58",
       "worktree": "../strata-wt/xapiand/group-sim-seeds"
     },
     "hashes-cl-1": {
