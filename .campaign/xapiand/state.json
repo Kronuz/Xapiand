@@ -22080,7 +22080,6 @@
       "files": [
         "src/database/shard_group.cc",
         "src/database/shard_group.h",
-        "src/database/shard.cc",
         "tests/test_blob_visibility*"
       ],
       "landed": [],
@@ -22096,7 +22095,7 @@
       "risk": "high",
       "status": "active",
       "title": "A stored blob is readable whenever the index that points at it is",
-      "updated": "2026-12-30T15:09:03",
+      "updated": "2026-12-30T20:45:07",
       "worktree": "../Xapiand-wt/xapiand/blob-read-at-catchup"
     },
     "branch-triage": {
