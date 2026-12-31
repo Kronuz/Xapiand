@@ -21634,6 +21634,21 @@
       "id": "msg-1677",
       "origin": "campaign-v3",
       "text": "campaign-v3: installed agent-campaign:bad2c79 (dotfiles, prune-clock), worker restarted. The job store now prunes on a daily clock whatever the queue holds (no more waiting for an empty queue, so no hand pruning needed); queued and running jobs, their slots, builds and the jobs a pending job runs --after are kept; a prune that leaves free disk under disk_warn notifies once. Also known, fix in flight as quest ci-runs-union: land reads CI at the first commit listing any run, so a journal-only head with one unfiltered workflow hides the code commit's other workflows; until it lands check the code commit's CI by hand."
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T13:37:43",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T13:37:43",
+      "by": "campaign",
+      "closed": "not yet: cluster-gate's power-loss reruns and the round at 8f091a7a3 are still running; reviews launch when the report's verdict is written",
+      "id": "msg-1678",
+      "settles": {
+        "todo": "27e02998"
+      },
+      "text": "to do, critical path first:\ntodo: review cluster-gate (its journal says waiting on jobs 261231-130050-90be14 261231-130050-9bd687 261231-130051-b39126 261231-130145-321290 (evidence round at b5bb3ef95): the lead's power-loss fix (Blocked on 1, option a) reruns seeds 3 (90be14), 4 (9bd687), 1 (b39126) and 13 (321290); the round at 8f091a7a3 otherwise stands: 261231-123958-6e61af 261231-124002-6b4fcd 261231-124032-4ee566 261231-124038-e571d5 261231-124046-e5206f 261231-124050-615df8 261231-124056-4858d7 261231-124104-8c1e04 261231-124115-1a18ef 261231-124201-58ca7c 261231-124207-a88098 261231-124214-87640a; then launch its correctness and design review; new): `campaign set cluster-gate status=review`"
     }
   ],
   "pins": [
