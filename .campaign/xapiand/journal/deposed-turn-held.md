@@ -28,15 +28,37 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   deposed node must serve within 16 s, every node stops within 40 s) over a build with temporary stage
   instrumentation (~/.scratch/xapiand/deposed-turn-held/xstage-instrumentation.patch, never committed): a busy
   refusal prints the holder's stage.
+- Runs at master+switch (31f634fde), instrumented: CASE install passes (the deposed leader truncates its term-1
+  entry by append, its waiter answers `superseded`, the turn frees; no install: the new leader's log still covered
+  it); CASE random 6 rounds pass; gate seeds 146 and 151 pass locally (122.5 s, 71.8 s; the host at load 38-74).
+- Other awaits of the class, by reading: `read_applied`'s `applied_at` (:416) ignores its token but wakes at any
+  later applied entry (upper_bound), so it is delayed, not stuck, while entries flow; `read_caught_up`
+  (shard_group.cc:844, the ready point under a write's turn) passes no token, but consensus refuses pending reads
+  NotLeader at step-down (core_election.h:32); `checkpoint_held`'s `release_since` (:1497) ends on a flight's release,
+  close, or fence, not on step-down (whether consensus releases a Sending flight at step-down: unverified); a
+  refresh posts to the group's chore scheduler (GroupChores::run, shard_group.cc:1033) and waits only if that lane's
+  thread blocks.
 
 ## Next
 
-1. Build, run the probe under quiet light; read the XSTAGE lines of a stuck round.
-2. Prove the holder with a deterministic switch, then fix at the mechanism.
+1. Read the three-lane gate sweep (seeds 141-160, ~/.scratch/xapiand/deposed-turn-held/gate/lane-*) at the
+   instrumented build: a stuck seed's "XSTAGE busy ... holder stage=" lines name the holder's await and its age.
+2. If it names write:propose: make the install case install (the new leader's checkpoint must cut past the deposed
+   leader's match; CUT_WAIT 8 s was not enough at master), confirm the hang, then the strata fix (Blocked on).
+3. If no seed sticks at master: a job running the 1-24 sample and 146/151 at the gate's c5dcd6317 vs master tells
+   whether master's turn-deadline-under-load/stop-bounds commits (4f9374319, 96698255b, af0737909) changed F5.
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+Nothing yet: the holder is not proven at runtime. Candidate (by reading, unreproduced): strata b0d2321f
+`group::adopt` (include/strata/group/group.hh:1673, from `activate_image` :2071, an install's activation) stores
+`applied_ = P_b` but answers no quorum waiter at an index <= P_b (`answer_waiter` :1322 answers only the index each
+applied entry has) and wakes no reader (`wake_readers` :1231). A deposed leader's proposer whose placement an install
+covers waits forever in `propose`'s `co_await p` (:404), which ignores its token after placement, under the write's
+turn (src/database/shard.cc:1303). Proposed strata diff (lead opens the cross-repository quest if it is proven): in
+`adopt`, after `applied_.store(b.position)`, `fail_through(b.position)`: every `waiters_` entry at <= P_b answers
+`cs::superseded` (or an indeterminate-outcome error: the image may hold that entry, so "not acknowledged" is the
+honest answer), and `wake_readers(b.position)`.
 
 ## Evidence
 
