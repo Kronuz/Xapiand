@@ -1,6 +1,6 @@
 # cluster-gate: journal
 
-State: waiting on jobs (evidence round at b5bb3ef95; ids follow): the lead's power-loss fix (Blocked on 1, option a) reruns seeds 3, 4 and 1; the round at 8f091a7a3 otherwise stands: 261231-123958-6e61af 261231-124002-6b4fcd 261231-124032-4ee566 261231-124038-e571d5 261231-124046-e5206f 261231-124050-615df8 261231-124056-4858d7 261231-124104-8c1e04 261231-124115-1a18ef 261231-124201-58ca7c 261231-124207-a88098 261231-124214-87640a
+State: waiting on jobs 261231-130050-90be14 261231-130050-9bd687 261231-130051-b39126 261231-130145-321290 (evidence round at b5bb3ef95): the lead's power-loss fix (Blocked on 1, option a) reruns seeds 3 (90be14), 4 (9bd687), 1 (b39126) and 13 (SEED13); the round at 8f091a7a3 otherwise stands: 261231-123958-6e61af 261231-124002-6b4fcd 261231-124032-4ee566 261231-124038-e571d5 261231-124046-e5206f 261231-124050-615df8 261231-124056-4858d7 261231-124104-8c1e04 261231-124115-1a18ef 261231-124201-58ca7c 261231-124207-a88098 261231-124214-87640a
 Quest: .campaign/xapiand/quests/cluster-gate.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
