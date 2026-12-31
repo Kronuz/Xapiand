@@ -1,6 +1,6 @@
 # torn-founding: journal
 
-State: waiting on jobs 261231-152852-f6c231, 261231-152901-bc022e, 261231-152913-39a438, 261231-152925-8aad68 (evidence round at 7eba57695814)
+State: waiting on jobs (evidence round at c774f1156; ids follow): the lead resubmits A2 and its fails-without with -DBUILD_TESTS=ON (f6c231, bc022e built without tests: unknown target), and reruns the Linux build 39a438 (cc1plus killed: out of memory in the VM) with A4 8aad68.
 Quest: .campaign/xapiand/quests/torn-founding.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
