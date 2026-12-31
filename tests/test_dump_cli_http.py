@@ -28,9 +28,13 @@ import subprocess
 import sys
 import tempfile
 import time
+from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "cluster"))
 from test_cluster_process import free_port  # below the ephemeral range
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import spawn_user  # xapiand refuses root without --uid
 
 CLI_WITHIN = 30.0
 READY_WITHIN = 120.0
@@ -215,12 +219,16 @@ def main() -> int:
     args = ap.parse_args()
     binary = os.path.abspath(args.binary)
     work = tempfile.mkdtemp(prefix="dump-cli-", dir=os.environ.get("JOB_OUT"))
-    try:
+
+    def run() -> int:
         dumped(binary, work, args.docs)
+        print(f"failures: {failures}")
+        return 1 if failures else 0
+
+    try:
+        return spawn_user.as_node_user(Path(work), run)  # xapiand refuses root (FreeBSD CI)
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    print(f"failures: {failures}")
-    return 1 if failures else 0
 
 
 if __name__ == "__main__":
