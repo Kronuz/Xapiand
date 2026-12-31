@@ -1,72 +1,74 @@
-# blob-read-at-catchup review: correctness
+# blob-read-at-catchup review: correctness (re-check of the delta)
 
-Commit: 165a8564d (branch head 315c961f7, journal-only commits past it)
+Commit: 18afbd4148742c39be71c0fe1abd78435552d144
 Verdict: APPROVE
 Date: 2026-12-31
 
+This review covers only the delta 165a8564d..18afbd414 (code at 8b19723e3). The previous review's
+findings and evidence stay valid for 165a8564d.
+
 APPROVE: lands as is, at this commit's code, with no blocking finding. CHANGES: lands once each
 blocking finding's fix and its test pass the suite at the fixed commit; with only nits, an APPROVE.
-REJECT: the approach is wrong; the quest is re-planned. APPROVE pending J1 J2: an APPROVE once the
-named jobs pass (a fails-without job by failing); the tool settles it, CHANGES naming a job that does
-not pass, and reads it pending until then. A job still running is never a gap, nor a CHANGES. A
-re-check after an APPROVE covers the diff since that APPROVE's commit; a new class outside the diff is
-a new quest or a hunt row, not a CHANGES.
+REJECT: the approach is wrong; the quest is re-planned. A re-check after an APPROVE covers the diff
+since that APPROVE's commit; a new class outside the diff is a new quest or a hunt row, not a CHANGES.
 
 ## Evidence I relied on
 
-All at b67e24890 (code = 165a8564d), read from the job logs, not the journal:
-
-- 261231-065348-b12e06 (live test): node1 killed with P_H 39 > P_b 7, reopened serving below P_H, held replay
-  resumed on a read; 1786 reads: 1782 200 byte-equal, 4 503, 0 500, 0 "ends before" lines.
-- 261231-065355-720e1e (fails-without at cc9a91d8f, whose diff against 165a8564d is exactly the gate's 3 lines in
-  Shard::storage_get_stored): reached the same forced state (P_H 39 > P_b 7, SERVES, RESUMES, does not lead) and
-  failed only "no read answers 500" (3914 of 13066, 416 logged "ends before its locator's size").
-- 261231-065351-c7c5a1 (in-process lone voter, CHECK_GT P_H > P_b, readable at open, 6 blobs byte-equal).
-- 261231-065409-0230dd (A3, kill9 seeds 1-6): 0 short reads, 0 gate refusals.
-- 261231-065415-0ed906 (TSan 25x in-process + test_pool blob cases) and the five TSan live sets bf3d1a c42b62
-  d62d01 7335fe 438496: 25 of 25 rounds reached the forced state, 4 503 each, 0 500, no sanitizer report.
+No jobs. The evidence round at 8b19723e3 (768cb8, 612bde, 277d41, 3ec45f, d6bef0, 092325, 62e25f,
+3a89ea, fdd9f2, 9137d7, d1098f) and CI at 18afbd414 were still queued or running when I read
+`campaign status`. They gate the landing, not this review.
 
 ## What I checked myself
 
-By reading the code at 165a8564d and strata at b0e267e7 (extracts under
-`.scratch/xapiand/review-blob-read-at-catchup-correctness/` in the home checkout); no probe job was needed.
+1. Allowlist rows. I ran `harness/async_check.sh --strict --list --extern strata=...` in the worktree at
+   18afbd414 (output kept in ~/.scratch/xapiand/review-blob-read/async_list.txt). It exits 0 with 610
+   hits, unclassified 0 and owed 0. Each new row covers exactly one hit, the intended line:
+   src/database/shard_group.cc:278 (`std::this_thread::sleep_for(std::chrono::milliseconds(1))`) and
+   :1220 (`co_await engine::sleep_for(poll)`). The older `sleep_for\(delay\)` row still covers only :423.
+   For both new rows, count 1 equals matched 1. A stale count is only reported and never fails the
+   check, so I read the list rather than trusting the exit code.
+   - hold_apply (shard_group.cc:270-290) returns at its first statement when
+     `apply_hold().count() == 0`. apply_hold (:257-264) parses XAPIAND_GROUP_APPLY_HOLD once into a
+     static and gives 0 when it is unset. The one caller (:359) runs it only for a command with blobs.
+     The poll is unreachable unless the variable is set. True.
+   - readable() (shard_group.cc:1202-1222) calls `engine::sleep_for`, which is SleepFor
+     (src/engine/host.h:167-191). SleepFor arms `host->start_timer` and suspends whenever
+     `Host::current()` is set. Reactor loop threads bind their host before they serve
+     (src/manager.cc:1436 -> host_asio.h:62), and the control thread binds it at manager.cc:852 and
+     manager.cc:1502. The only caller is Shard::storage_get_stored (src/database/shard.cc:2494), reached
+     from request handlers (handler.cc:2610 via handler.cc:1019, and search_views.cc:2614). True for the
+     server path. N2 covers the no-host fallback.
+2. token_ids (tests/cluster/test_root_close.py:44-54, 76, 103-111) retries only on a non-zero exit. A
+   list that answers (exit 0) returns at once, so an answer with fewer ids, or with different ids,
+   reaches `len(tokens) == 2 and after == tokens` and fails. A list that never answers returns None and
+   fails the new "token list answers" check. Only in that case does the second check pass vacuously, and
+   the run still fails through t.check's FAILURES. The old `[]` conflated the two cases. The new code
+   separates them and keeps both able to fail. The retry cannot hide a loss. After the stop, the most it
+   can hide is a root list outage shorter than 60 s after root_grown, which this test does not claim to
+   judge. N1 covers the call before the stop.
+3. Merges. There are two master merges past 165a8564d, not one: 179f95ce7 and 46b04fc0c. On the quest's
+   paths (src/database/shard_group.cc, shard_group.h, shard.cc, CMakeLists.txt,
+   tests/test_blob_visibility.cc, tests/test_blob_visibility_http.py), both have an empty combined diff
+   (`git show --cc`).
+   - 46b04fc0c: master changed none of these paths since the merge base b646821d8, and the merge equals
+     its quest parent on them. Master's side touches src/cluster, src/manager.* and tests only, none of
+     the quest's read or apply path.
+   - 179f95ce7: the only change from its quest parent is master's msgpack pin (CMakeLists.txt:629, from
+     5565920c8), taken verbatim. The quest's strata pin line (CMakeLists.txt:752) is intact.
 
-1. Visibility order. Steady apply (leader and replica): strata group.hh apply_entry runs `effects` (the volume
-   `files.write`, shard_group.cc effects) before `transaction`/`ix_->apply`, and `applied_` moves after both, so a
-   locator is never visible before its bytes. Replay after kill -9: adopt (group.hh ~1740-1760) sets
-   `readable_at_ = P_H` and `applied_ = P_b`; every document in (P_b, P_H] is gated by readable() at the one blob
-   read site (storage_read_blocking's only caller, shard.cc:2486-2498; both HTTP callers go through it,
-   handler.cc:1019 and search_views.cc:2614). Leader reopen: catch_up applies through the commit index before the
-   open returns (shard.cc:662-667), past P_H. Install activation: strata b0e267e7 renames set files before
-   ix.install (the strata quest's, reviewed there). Merge settle in product: commits strata alone only at
-   applied <= checkpointed, else checkpoints (shard.cc settle_merges), so it moves no P_H past P_b.
-2. The gate. The deadline is always finite (WaitBound::deadline, cluster/deadline.h: request's deadline or 30 s
-   for unrequested), so no wait is unbounded; refusals are not_available (503, http_utils.h:72), cancel is
-   task::cancelled, damage is corrupt (500), matching the open's mapping (shard.cc:656). A caught-up replica pays
-   one atomic load. After a damage reinstall, adopt resets readable_at_, so readable returns. read_stored is
-   unchanged, so a short record at a readable replica still throws corrupt (500).
-3. Switches. Both read getenv once into a static; unset, commit_group takes `checkpoint` and settle_merges takes the
-   original `else if (owed)` branch byte for byte; hold_apply and blob_read_arrives return on `count() == 0`. No
-   product path skips a bundle.
-4. Concurrency. The poll reads only atomics (readable, damaged); the ShardGroup outlives the poll because the
-   request's lk_shard pin holds the endpoint and group_ is reset only inside a failing open (shard.cc:651, 744);
-   close_group keeps the object. The caller holds no view (lock_shard::pin already ran, which checks it).
-5. Tests check statuses, byte equality and the node's log line; the live test fails without the gate.
+   Both merges resolved cleanly.
 
 ## Findings
 
 | ID | Blocking | Kind | Introduced | Finding | Evidence | Fix | Class | Regression |
 |---|---|---|---|---|---|---|---|---|
-| N1 | no | gap | this branch | A1 has no passing job tagged `--for A1` at the head: brief lists A1 pending; the probes that showed the race (bf68b6, c0e5f2) ran at 431988d6d. | `campaign status blob-read-at-catchup` | Lead's bookkeeping: tag a passing run for A1 or record its row. | evidence | "" |
-| N2 | no | gap | this branch | readable()'s damaged and cancel branches have no test. | shard_group.cc:1210-1215 | A test_pool case: a blob read at a damaged replica answers corrupt. Or 503 for a self-repairing replica: owner's call; keeping 500 matches the open. | refusal mapping | "" |
-| N3 | no | nit | this branch | commit_past_bundle() latches on first use; the in-process child sets the env after the pool is up, so an earlier commit_group or owed settle would latch it off. | shard.cc:1041-1045; test_blob_visibility.cc write_and_kill | Set the env before the child's pool starts. | test switch | "" |
-| N4 | no | nit | this branch | The live test counts any 503 as the gate's, without checking its reason. | test_blob_visibility_http.py `waited` | Match "replays its log" when the 503 has a body. | test values | "" |
-| N5 | no | nit | main | No test pins the short-record 500 at a readable replica. The code is unchanged, and 720e1e shows that answer still surfaces as HTTP 500. | shard_group.cc:194-202 | Hunt candidate: truncate a volume, GET, expect 500. | short record | "" |
-| N6 | no | nit | this branch | The 1 ms poll is a second wait shape next to strata's applied_at waiter, which is private. | strata group.hh:1285 (after `private:` at 704) | Hunt candidate: a public readable waiter in strata. | one mechanism | "" |
-| N7 | no | nit | this branch | No how-it-works note names the blob-read gate in Xapiand's docs. | diff touches no docs | A short paragraph in the shard-groups mechanism note. | docs | "" |
+| N1 | no | gap | this branch | The before-stop `token_ids(nodes)` now retries for up to 60 s, plus at_leader's own 10 s. That retry sits between held_install's check that node1 names node3's install and node1's SIGTERM. If the list fails for a while and the leader drops the stalled flight in that time, A1's "exits 0 at once" passes without a held flight. Before this change, such a list failure failed the run. It is reachable only on a pre-stop list outage. | tests/cluster/test_root_close.py:76, 44-54; held_install's flight check at tests/cluster/test_cluster_process.py:3763-3770 | Pass a short `seconds` to the before-stop call, or recheck that `installing(one.text())` names node3 just before SIGTERM | test judges only a held state | "" |
+| N2 | no | nit | main | SleepFor falls back to `std::this_thread::sleep_for` on a thread with no host (host.h:173-176). The readable() row's "suspends on its host's timer" holds for every caller in src today (one, shard.cc:2494, on a request loop), but not for an inline caller added later. | src/engine/host.h:173-176 | None needed; optionally say "on a loop" in the row's note | async classification note | "" |
+| N3 | no | nit | this branch | The lead's brief names one master merge past 165a8564d. There are two (179f95ce7 and 46b04fc0c), and both are clean on the quest's paths (check 3). | `git log 165a8564d..18afbd414` | None | brief accuracy | "" |
 
 ## Not run
 
-No probe jobs. Not run: shutdown or fence during a blob read's poll (reasoned from shard.cc close_group and pins, not
-run); a damaged replica's blob read; CI at 315c961f7 (running at review time); the branch still needs master merged
-(CMakeLists.txt moved), and that merge re-runs the evidence, whose inputs include CMakeLists.txt.
+- No build or test jobs: the lead's round at 8b19723e3 is queued.
+- No run of held_learner, so N1's flight lapse is reasoned from the test's code, not observed.
+- Unchecked whether the root leader abandons an install flight to a SIGSTOPped learner, which would
+  make N1 reachable: the consensus sources are not under .deps.
