@@ -21287,6 +21287,19 @@
         "todo": "6b239bfb"
       },
       "text": "to do, critical path first:\ntodo: review put-fresh-409 (its journal says waiting on jobs 261231-052218-1b9478 261231-052224-2e6bb2 261231-052229-6ff041 261231-052235-2e47fa 261231-052241-06358c 261231-052246-9bcd87 261231-052300-8b00bc (evidence round at f010e5830); then launch its correctness review; new): `campaign set put-fresh-409 status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T07:33:23",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T07:33:23",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: submit-repo, converge-follow-up and drain-starvation installed (agent-campaign:e8cef84); drain waits past due no longer need manual reports",
+      "id": "msg-1654",
+      "notice": "skill installed e8cef84a95264ea62c1c581b339af0a441cd5894",
+      "text": "campaign skill: agent-campaign:e8cef84 installed here, 3 commits: agent-campaign:b85f2ea campaign: land submit-repo (#89); agent-campaign:c682c9f campaign: land converge-follow-up (#90); agent-campaign:e8cef84 campaign: land drain-starvation (#88)"
     }
   ],
   "pins": [
