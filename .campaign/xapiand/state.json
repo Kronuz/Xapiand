@@ -21703,6 +21703,39 @@
     }
   ],
   "quests": {
+    "adopt-answers-waiters": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:CI",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "include/strata/group/group.hh",
+        "test/group/adopt_waiters*",
+        "test/group/install_activation*",
+        "CMakeLists.txt",
+        "docs/mechanisms/install-activation.md",
+        "docs/mechanisms/group-install.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": "/Users/kronuz/code/Kronuz/strata",
+      "risk": "high",
+      "status": "planned",
+      "title": "An install's activation answers every proposal waiter its image covers",
+      "updated": "2026-12-31T15:45:16"
+    },
     "agents-md": {
       "accepted": {},
       "after": [
