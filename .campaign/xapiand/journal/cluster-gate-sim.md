@@ -63,3 +63,10 @@ The first three evidence jobs (261230-212620-181a35, 261230-212623-2427c9, 26123
 
 - sim/CMakeLists.txt is outside the file set (test/group/sim_test.cc, docs/perf/group-sim-gate.md) but the only place ctest tests are registered; edited with 3 add_test lines. Lead: widen the file set or object.
 - "Step" = one simulator event (totals.events); the budget is events per run under faults (default 2000) and corruption's traffic (1500). Gate = `faults V 1 1000 10000`, 10^7 steps per voter count (cluster-release.md: at least 10^7 steps over at least 1,000 seeds for 3 and 5).
+
+## Rulings (lead)
+
+- 2026-12-31: sim/CMakeLists.txt is in the file set (strata registers its tests there). The failing seeds go to quest
+  group-sim-seeds (strata, high risk); A2's run waits for it to land and reruns then. A1 (the arguments) may land
+  early once its job and strata CI pass.
+
