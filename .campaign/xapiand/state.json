@@ -34873,6 +34873,8 @@
     "dump-cli-hang": {
       "accepted": {},
       "after": [],
+      "base": "79cf8965c8319268016b2985612139254faf31c3",
+      "branch": "quest/xapiand/dump-cli-hang",
       "checks": [
         {
           "cmd": "ci:Build + unit + smoke",
@@ -34893,9 +34895,10 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "xapiand --dump of an existing index exports and exits",
-      "updated": "2026-12-30T19:55:26"
+      "updated": "2026-12-30T19:56:10",
+      "worktree": "../Xapiand-wt/xapiand/dump-cli-hang"
     },
     "duplicate-boot-clock": {
       "accepted": {
