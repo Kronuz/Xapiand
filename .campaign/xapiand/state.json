@@ -27423,6 +27423,48 @@
           "level": "light",
           "minutes": 90,
           "name": "cluster"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 1-200 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 300,
+          "name": "r2-kill9"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 1-200 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 300,
+          "name": "r2-sigstop"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh linux && harness/cluster/gate.sh vm-faults --tier partition --seeds 1-200 --bin $(harness/cluster/gate.sh bin linux)",
+          "later": true,
+          "level": "light",
+          "minutes": 600,
+          "name": "r2-partition"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh linux && for s in $(seq 1 20); do harness/power_loss_check.sh --bin $(harness/cluster/gate.sh bin linux) --seed $s --out \"$JOB_OUT/pl$s\" || exit 1; done",
+          "later": true,
+          "level": "light",
+          "minutes": 400,
+          "name": "r2-powerloss"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh fuzz-build fuzz_rpc_methods fuzz_rpc_seed fuzz_index_pattern && harness/cluster/gate.sh fuzz fuzz_rpc_methods 3600 && harness/cluster/gate.sh fuzz fuzz_index_pattern 3600",
+          "later": true,
+          "level": "light",
+          "minutes": 150,
+          "name": "r9-fuzz"
+        },
+        {
+          "cmd": "cmake -G Ninja -S . -B build-cf -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" >/dev/null && JOB_REF_CONSENSUS=\"$PWD/.deps/consensus-src\" harness/cluster/gate.sh consensus-fuzz-build && JOB_REF_CONSENSUS=\"$PWD/.deps/consensus-src\" harness/cluster/gate.sh consensus-fuzz 3600",
+          "later": true,
+          "level": "light",
+          "minutes": 90,
+          "name": "r9-consensus-fuzz"
         }
       ],
       "consumes": [
@@ -27536,6 +27578,96 @@
           "weakened": [
             "gate check cluster changed"
           ]
+        },
+        {
+          "at": "2026-12-31T06:56:02",
+          "checks": [
+            [
+              {
+                "cmd": "ci:Build + unit + smoke",
+                "level": "light",
+                "minutes": 150,
+                "name": "build-test"
+              },
+              {
+                "cmd": "ci:Functional E2E (docs)",
+                "level": "light",
+                "minutes": 120,
+                "name": "e2e"
+              },
+              {
+                "cmd": "cmake -G Ninja -S . -B build-e2e -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLTO=OFF && cmake --build build-e2e -j4 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 3 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 5",
+                "level": "light",
+                "minutes": 90,
+                "name": "cluster"
+              }
+            ],
+            [
+              {
+                "cmd": "ci:Build + unit + smoke",
+                "level": "light",
+                "minutes": 150,
+                "name": "build-test"
+              },
+              {
+                "cmd": "ci:Functional E2E (docs)",
+                "level": "light",
+                "minutes": 120,
+                "name": "e2e"
+              },
+              {
+                "cmd": "cmake -G Ninja -S . -B build-e2e -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLTO=OFF && cmake --build build-e2e -j4 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 3 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 5",
+                "level": "light",
+                "minutes": 90,
+                "name": "cluster"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 1-200 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 300,
+                "name": "r2-kill9"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 1-200 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 300,
+                "name": "r2-sigstop"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh linux && harness/cluster/gate.sh vm-faults --tier partition --seeds 1-200 --bin $(harness/cluster/gate.sh bin linux)",
+                "later": true,
+                "level": "light",
+                "minutes": 600,
+                "name": "r2-partition"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh linux && for s in $(seq 1 20); do harness/power_loss_check.sh --bin $(harness/cluster/gate.sh bin linux) --seed $s --out \"$JOB_OUT/pl$s\" || exit 1; done",
+                "later": true,
+                "level": "light",
+                "minutes": 400,
+                "name": "r2-powerloss"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh fuzz-build fuzz_rpc_methods fuzz_rpc_seed fuzz_index_pattern && harness/cluster/gate.sh fuzz fuzz_rpc_methods 3600 && harness/cluster/gate.sh fuzz fuzz_index_pattern 3600",
+                "later": true,
+                "level": "light",
+                "minutes": 150,
+                "name": "r9-fuzz"
+              },
+              {
+                "cmd": "cmake -G Ninja -S . -B build-cf -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" >/dev/null && JOB_REF_CONSENSUS=\"$PWD/.deps/consensus-src\" harness/cluster/gate.sh consensus-fuzz-build && JOB_REF_CONSENSUS=\"$PWD/.deps/consensus-src\" harness/cluster/gate.sh consensus-fuzz 3600",
+                "later": true,
+                "level": "light",
+                "minutes": 90,
+                "name": "r9-consensus-fuzz"
+              }
+            ]
+          ],
+          "reason": "owner D247 (2026-12-31): the release line; R2's full tiers, VM power loss and R9's fuzz hours move from gate criteria to --later checks that release (its A9) requires green at the release commit, as the architecture review (Xapiand:c6d57ff0c, addendum 387bf1781) ruled; A2 and A9 keep a sample at the gate",
+          "voided": [],
+          "weakened": []
         }
       ],
       "landed": [],
@@ -27556,7 +27688,7 @@
       "risk": "critical",
       "status": "active",
       "title": "The release's cluster gate",
-      "updated": "2026-12-30T20:52:48",
+      "updated": "2026-12-31T06:56:02",
       "worktree": "../Xapiand-wt/xapiand/cluster-gate"
     },
     "cluster-gate-rows": {
