@@ -1,6 +1,6 @@
 # footprint-residue: journal
 
-State: waiting on jobs (evidence round at 4555da3f5; ids follow)
+State: waiting on jobs 261230-231711-fbd148 261230-231725-f51c80 261230-231731-0cfba7 (evidence round at 4555da3f5)
 Quest: .campaign/xapiand/quests/footprint-residue.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -73,8 +73,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 ## Next
 
 1. When the evidence round's jobs end: paste ranges into Evidence; State "ready for review" only if all pass.
-2. Linux A2: if the measure jobs fail at the server's start (umask 002, exit 78), rerun them once umask-state-dirs
-   lands and is merged here.
+2. Linux A2: umask-state-dirs is merged (master 70b46bc1c); if 261230-231725-f51c80 still exits 78, report it.
 
 ## Blocked on
 
@@ -94,11 +93,11 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | [decision] PLAN D246: the Region keeps its blocks (its fix measured 1.012 of master, reverted at Xapiand:fdbf7ee12); the gap's sites in docs/perf/footprint-regression.md "Where the gap's bytes are" and "Pending documents on the heap" |
-| A2 | pending: macOS 261230-144326-c4dcb2 (exclusive, master dc1676a2f vs head 40e412e6c, 7 rounds; after builds 261230-144309-01d0ef, 261230-144320-6dc9fd); Linux cgroup memory.peak 261230-144352-d20293 (rounds 1-4), 261230-144358-b0947a (5-7), after VM builds 261230-144341-880248, 261230-144346-d7002c |
-| A3 | pending: 261230-144326-c4dcb2 (speed-floor's driver, 3 latency runs: docs/s, mix p50/p99, paired by round) |
+| A2 | pending: macOS 261230-231711-fbd148 (exclusive, master 70b46bc1c vs head 4555da3f5, 7 rounds; after builds 261230-231532-a81819, 261230-231544-56feec); Linux cgroup memory.peak 261230-231725-f51c80 (rounds 1-4), 261230-231731-0cfba7 (5-7), after VM builds 261230-231549-e607bd, 261230-231554-a370ff |
+| A3 | pending: 261230-231711-fbd148 (speed-floor's driver, 3 latency runs: docs/s, mix p50/p99, paired by round) |
 | A4 | CI on the pushed head; the last failure (52789678073 at 31092e274: ASan cluster_ca_replace_process_cold-resigning) is pre-existing: master CI 52748894896 and 52688482681 failed the same test |
 
-Other jobs: the heapdocs A/B 261230-123659-3ff74c (passed; in the doc, no criterion) after builds 261230-123658-b63638,
+Other jobs: the round at refs dc1676a2f/40e412e6c (before umask-state-dirs Xapiand:992c3a586): macOS 261230-144326-c4dcb2 passed (head/master peak median 0.986, range 0.931-1.012), Linux 261230-144352-d20293 and 261230-144358-b0947a failed (xapiand exit 78, the shared-directory refusal), superseded by the round above (master 70b46bc1c merged, head 4555da3f5); builds 261230-144309-01d0ef, 261230-144320-6dc9fd, 261230-144341-880248, 261230-144346-d7002c. The heapdocs A/B 261230-123659-3ff74c (passed; in the doc, no criterion) after builds 261230-123658-b63638,
 261230-123659-353232; round 2's 261230-042856-b84da6 (ran 5565920c8, superseded) and its Linux chain 261230-043426-564cd0
 (failed: the VM was in use) with skipped 261230-043438-b00c6a, 261230-043443-ab7c39, 261230-043500-7eca27,
 261230-043506-33e78c, 261230-043513-08e7ff; 261230-040424-4c0104 (the reverted Region fix's mutant, no longer evidence);
