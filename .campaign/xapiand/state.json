@@ -21538,6 +21538,26 @@
         "todo": "6311a9d3"
       },
       "text": "to do, critical path first:\ntodo: resume cluster-gate (its journal waits on jobs 261230-200328-086f34, 261230-200027-cae68c, 261230-200109-e3c7bc, 261230-200539-2fa606, 261230-200539-269f04, 261230-200540-cfc9ba, 261230-201740-a707db, 261230-201741-379fec, 261230-201741-f2dd98 and 261230-201742-8daddd, which ended (done, failed, timeout) 1 min ago; new): `campaign status cluster-gate`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T12:50:47",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T12:50:47",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1672",
+      "items": {
+        "put-fresh-409": "put-fresh-409 (until root-close-answers-pending met: `campaign set put-fresh-409 status=active`)"
+      },
+      "settles": {
+        "start": [
+          "put-fresh-409"
+        ]
+      },
+      "text": "root-close-answers-pending landed: unlocks put-fresh-409 (until root-close-answers-pending met: `campaign set put-fresh-409 status=active`)"
     }
   ],
   "pins": [
@@ -59212,7 +59232,9 @@
         "tests/test_relay_deadline*",
         "tests/cluster/test_route.cc",
         "docs/design/shard-group-host/schema-record.md",
-        "docs/perf/x7-loop-stalls.md"
+        "docs/perf/x7-loop-stalls.md",
+        "docs/mechanisms/request-deadline.md",
+        "docs/mechanisms/shard-groups.md"
       ],
       "landed": [],
       "lenses": [
@@ -59220,17 +59242,12 @@
       ],
       "milestone": "first-release",
       "needs": [],
-      "parked": "2026-12-31T09:22:47",
       "provides": [],
-      "reason": "evidence passed and review accepted; after root-close lands: the request-deadline.md and shard-groups.md rows, a master merge and a rerun",
       "repo": ".",
       "risk": "high",
-      "status": "blocked",
+      "status": "active",
       "title": "A PUT of a new document id is stored, never answered 409 version mismatch",
-      "until": [
-        "root-close-answers-pending"
-      ],
-      "updated": "2026-12-31T09:22:47",
+      "updated": "2026-12-31T12:54:04",
       "worktree": "../Xapiand-wt/xapiand/put-fresh-409"
     },
     "query-dsl-fixes": {
