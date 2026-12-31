@@ -33,7 +33,7 @@ saved_removed  a member's saved `removed` naming a live member is never served o
                the start naming it
 routing        a write at a node holding no replica of its single-shard index lands at the shard's leader and
                reads back from every node, a node joined after the create included; with the leader stopped, a write lands after 503s with Retry-After
-               (D8, R-P1)
+               or 504s of a forward timed out after it was sent (D8, R-P1)
 schema_deadline  an index PUT with `_schema` at the holder of a 1-shard rf-1 index, a root follower, the other two
                nodes stopped: it answers within the request budget, its save bounded by the request's deadline
 restore_deadline  schema_deadline's setup, a RESTORE adding a field: the part the holder serves itself answers
@@ -2215,12 +2215,20 @@ def reads_back(p: Process, path: str) -> tuple[bool, str]:
 failover_bound = 10.0
 
 
+def routed_unlanded(status: int, retry: str, body: str) -> bool:
+    """Whether a routed write's answer before it lands is one its forward's retry safety gives (rpc.cc,
+    Failure::http_status): refused before it was proposed, a 503 with Retry-After; sent and past its share of the
+    request's deadline (`timed_out`, shard-groups.md "One request deadline"), its outcome unknown, a 504."""
+    return bool(retry) if status == 503 else status == 504 and '"shard rpc: timed_out"' in body
+
+
 def test_routing(binary: str, root: Path) -> None:
     """D8, R-P1: a single-shard index on 3 of 4 nodes. A write at the fourth, holding no replica, goes to the
     shard's leader (one forward) and reads back from every node; a fifth node joining after the create writes and
     reads through the root's record, not its own metadata; with the leader's host stopped, a write at the
-    fourth answers 503 with Retry-After until the group elects, then lands. A relayed request is never relayed
-    again (src/server/http_relay.h), and forward_write refuses one past D8's bound (cluster_route_bounds)."""
+    fourth answers 503 with Retry-After (or 504, a forward timed out after it was sent) until the group elects, then
+    lands. A relayed request is never relayed again (src/server/http_relay.h), and forward_write refuses one past
+    D8's bound (cluster_route_bounds)."""
     port1 = free_port()
     one = Process(binary, root, "node1", ["--cluster-port", str(port1), "--no-multicast"])
     nodes = [one]
@@ -2258,20 +2266,24 @@ def test_routing(binary: str, root: Path) -> None:
         other = others[0]
 
         # The create returns once its founders hold their replicas; the group may still be electing, which answers
-        # 503 with Retry-After (R-P1), as a client would retry.
+        # 503 with Retry-After (R-P1), as a client would retry. The first document's write may pass its forward's
+        # share of the deadline at the new leader: a 504, its outcome unknown, which a client resends (a PUT by id).
         first: list[str] = []
+        unlanded: list[str] = []  # the answers before it lands that its forward's retry safety does not give
 
         def first_lands() -> bool:
             status, retry, body = http_put(other.http, "/routed/doc1", '{"x": 1}')
             first.append(f"{status}{'+retry' if retry else ''}{'' if status < 300 else ' ' + body[:120]}")
             if status == 503 and retry:
                 time.sleep(float(retry))
+            elif status >= 300 and not routed_unlanded(status, retry, body):
+                unlanded.append(first[-1])
             return status in (200, 201, 204)
 
         check(until(first_lands, 15.0, 0.0), f"a write at {other.name}, which holds no replica, lands ({first})")
         check(
-            all(a.startswith(("200", "201", "204", "503+retry")) for a in first),
-            f"every answer before it is a 503 with Retry-After ({first})",
+            not unlanded,
+            f"every answer before it is a 503 with Retry-After or a 504 timed_out ({first})",
         )
         status, retry, body = http_put(other.http, "/routed/doc4", '{"x": 4}')
         check(
@@ -2323,17 +2335,22 @@ def test_routing(binary: str, root: Path) -> None:
         stopped = time.monotonic()
         check(first.stop() == 0, f"{first.name}, the first voter, stops on SIGTERM")
         answers: list[str] = []
+        unlanded.clear()
 
         def lands() -> bool:
             asked = time.monotonic()
             try:
-                status, retry, _ = http_put(other.http, "/routed/doc2", '{"x": 2}', timeout=10.0)
+                status, retry, body = http_put(other.http, "/routed/doc2", '{"x": 2}', timeout=10.0)
             except TimeoutError:
                 answers.append("timeout")
                 return False
-            answers.append(f"{status}{'+retry' if retry else ''} {time.monotonic() - asked:.2f}s")
+            answers.append(
+                f"{status}{'+retry' if retry else ''} {time.monotonic() - asked:.2f}s{'' if status < 300 else ' ' + body[:120]}"
+            )
             if status == 503 and retry:
                 time.sleep(float(retry))
+            elif status >= 300 and not routed_unlanded(status, retry, body):
+                unlanded.append(answers[-1])
             return status in (200, 201, 204)
 
         # The failover bound: the stop's own teardown (its Control links end with it, which is the detection), the
@@ -2343,8 +2360,8 @@ def test_routing(binary: str, root: Path) -> None:
         took = time.monotonic() - stopped
         check(took <= failover_bound, f"it lands {took:.2f}s after the SIGTERM, within {failover_bound:.0f}s")
         check(
-            all(a.split()[0] in ("200", "201", "204", "503+retry") for a in answers),
-            f"every answer before it is a 503 with Retry-After ({answers})",
+            not unlanded and "timeout" not in answers,
+            f"every answer before it is a 503 with Retry-After or a 504 timed_out ({answers})",
         )
         for p in nodes:
             if p is not first:
