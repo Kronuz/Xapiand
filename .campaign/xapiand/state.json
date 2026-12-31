@@ -21558,6 +21558,21 @@
         ]
       },
       "text": "root-close-answers-pending landed: unlocks put-fresh-409 (until root-close-answers-pending met: `campaign set put-fresh-409 status=active`)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T12:53:05",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T12:53:05",
+      "by": "campaign",
+      "closed": "put-fresh-409 unparked; doc rows and master merge assigned",
+      "id": "msg-1673",
+      "settles": {
+        "todo": "59fc0309"
+      },
+      "text": "to do, critical path first:\ntodo: unpark put-fresh-409 (until root-close-answers-pending met; new): `campaign set put-fresh-409 status=active`, or park it again with a reason"
     }
   ],
   "pins": [
