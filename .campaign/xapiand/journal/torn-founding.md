@@ -1,6 +1,6 @@
 # torn-founding: journal
 
-State: waiting on jobs (evidence round at c774f1156; ids follow): the lead resubmits A2 and its fails-without with -DBUILD_TESTS=ON (f6c231, bc022e built without tests: unknown target), and reruns the Linux build 39a438 (cc1plus killed: out of memory in the VM) with A4 8aad68.
+State: waiting on jobs 261231-161054-456b9b 261231-161107-a06b42 261231-161116-d438e3 261231-161117-69bf21 (evidence round at c774f1156): A2 456b9b, fails-without a06b42 (mutant cea346a77), Linux build d438e3, A4 seed 1 69bf21. Lead's resubmits: f6c231 and bc022e built without -DBUILD_TESTS=ON (unknown target); 39a438's cc1plus was killed (out of memory in the VM).
 Quest: .campaign/xapiand/quests/torn-founding.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
