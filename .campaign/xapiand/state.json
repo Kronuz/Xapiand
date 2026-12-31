@@ -43668,6 +43668,37 @@
       "updated": "2026-12-26T22:36:21",
       "worktree": ""
     },
+    "install-activation-reads": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:CI",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "include/strata/group/install.hh",
+        "include/strata/group/group.hh",
+        "test/group/install_activation*",
+        "docs/mechanisms/install-activation.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": "/Users/kronuz/code/Kronuz/strata",
+      "risk": "high",
+      "status": "planned",
+      "title": "A read during an install's activation never sees an index entry whose bytes the replica's volumes lack",
+      "updated": "2026-12-30T22:25:26"
+    },
     "install-own-files": {
       "accepted": {},
       "after": [],
