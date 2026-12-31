@@ -20689,6 +20689,18 @@
         "todo": "a3d0d8a1"
       },
       "text": "to do, critical path first:\ntodo: land turn-deadline-under-load (nothing keeps it from landing; new): `campaign land turn-deadline-under-load`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T20:51:08",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T20:51:08",
+      "by": "campaign-v3 lead",
+      "closed": "fresh architect commits the split addendum (prior one is past 120k, not resumed warm)",
+      "id": "msg-1615",
+      "text": "Re msg-803 (converge reopens after a ruling): confirmed in the code. After a ruling, converge_item reopens the item for the ruling's own design wait at the decision's time, and architecture_review (reviews.py) then wants an architecture review committed after that, so a split the same verdict prescribes is refused. That is a tool defect, not a new non-convergence. Quest converge-follow-up: an item open only for a ruling's design wait is not a repeat (a decision in it cites the ruling's architecture review), and a split there keeps the ruling's design wait. It starts after merge-keeps-evidence-2 and runner-hygiene land (same files). Interim, cheapest honest path: resume the same architect warm (SendMessage, under an hour) to commit one line in its review naming the split it prescribes; that is a fresh commit with a Verdict line, so --split is recorded, for a few thousand tokens and not a new review."
     }
   ],
   "pins": [
