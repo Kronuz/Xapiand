@@ -20841,6 +20841,21 @@
         "todo": "eaf082ad"
       },
       "text": "to do, critical path first:\ntodo: review root-close-answers-pending (its journal says waiting on jobs 261230-141634-6144d0 261230-141638-0cfbb2 261230-141650-fd7747 261230-141700-4267bd (evidence round at 4a9b40b93); then launch its correctness review; required probes, the last round's Not run: correctness: - No result yet from any evidence job or from probe 261230-012151-24c9dc. When it ends, read its `probe-close-race`, ASan and seed-rejoin-500ms lines. A failure there is a new blocking finding until it is root-caused. - No process-level test of the manager's abandoned exit after an unbind past its bound. It is read, not run (journal ruling 6). - The cross-thread safety of `pending_` rests on every `run` caller being on the home loop. I checked this by reading (shard_map posts to home, as do joins, membership and departures), and TSan job b4daf7 is the run that checks it. - The session is a subagent of the lead, not a session titled `xapiand \u00b7 reviewer root-close-answers-pending correctness`.; new): `campaign set root-close-answers-pending status=review`\ntodo: answer blob-read-at-catchup (its journal waits on the lead: blocked on lead: A3's second path (an install's activation) needs a fix-site ruling, options under Blocked on; it asks: Lead: where A3's second path (an install's activation, above) is fixed. The outcome's rule, bytes visible before the index entry that names them, is broken inside strata's activate(); Xapiand's readable() gate cannot see it. 1. strata (recommended, the cause): install.hh activate() replaces the sta\u2026; new): `campaign status blob-read-at-catchup`, answer it (`campaign message blob-read-at-catchup TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T22:41:07",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T22:41:07",
+      "by": "campaign",
+      "closed": "evidence passed; lands on CI with a waived review (8-line src change, test fails without it)",
+      "id": "msg-1624",
+      "settles": {
+        "todo": "853c229b"
+      },
+      "text": "to do, critical path first:\ntodo: resume dump-cli-hang (its journal waits on jobs 261230-205517-473e79, 261230-205521-d93d64 and 261230-205524-fd0438, which passed 14 min ago; new): `campaign status dump-cli-hang`, read them, or park it with a reason"
     }
   ],
   "pins": [
