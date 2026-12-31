@@ -44019,7 +44019,38 @@
       "worktree": ""
     },
     "install-activation-reads": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-31T00:55:50",
+          "base": "8ff488150cb4ac850d70b956472fbe4ec0b5feb6",
+          "blobs": {
+            "CMakeLists.txt": "100644:3a6611f17b2e85e55802b42a1eb5a69c611ea51e",
+            "docs/mechanisms/group-close.md": "100644:f80b9c761228fbddae1358a55f5ca0ac24c75b13",
+            "docs/mechanisms/group-install.md": "100644:f8a289a8f409cd3a09251b9c742cc7846376000d",
+            "docs/mechanisms/install-activation.md": "100644:852a3474b23679f4acfe4f446521c76c178b97a3",
+            "include/strata/group/install.hh": "100644:8fec16d5668797b49558b0ce83c78ad65617256f",
+            "test/group/install_activation_mutants.py": "100755:895e5879809b4b840fc65ccd141d943f9ea0bd10",
+            "test/group/install_activation_test.cc": "100644:75f52fffd0e214a6f9c3fd0194b1b17268a1334a"
+          },
+          "by": "review",
+          "commit": "20c80aaee05f5c9a21b2dcf5afcd84cd68c7c456",
+          "criteria": "94e24779715b4903",
+          "diffs": {
+            "CMakeLists.txt": "47660822dcd2553e",
+            "docs/mechanisms/group-close.md": "11f0d07f16bc369a",
+            "docs/mechanisms/group-install.md": "966148d44ccdaf06",
+            "docs/mechanisms/install-activation.md": "00acc21b39b4be4f",
+            "include/strata/group/install.hh": "46d483b10c39bd5a",
+            "test/group/install_activation_mutants.py": "ea7be5ce2e8b0ff5",
+            "test/group/install_activation_test.cc": "0001e497dad46761"
+          },
+          "findings": {},
+          "note": "",
+          "review": "000913a5a0e4bbbc38e1a8ed9ff2e9584835ca1d",
+          "reviewed": "20c80aaee05f5c9a21b2dcf5afcd84cd68c7c456",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "8ff488150cb4ac850d70b956472fbe4ec0b5feb6",
       "branch": "quest/xapiand/install-activation-reads",
@@ -44053,7 +44084,7 @@
       "risk": "high",
       "status": "review",
       "title": "A read during an install's activation never sees an index entry whose bytes the replica's volumes lack",
-      "updated": "2026-12-31T00:46:14",
+      "updated": "2026-12-31T00:55:50",
       "worktree": "../strata-wt/xapiand/install-activation-reads"
     },
     "install-own-files": {
