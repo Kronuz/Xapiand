@@ -418,7 +418,7 @@ XapiandManager::stop_bounds(std::chrono::steady_clock::time_point deadline, std:
 	const auto goes_on = unbinds ? cluster::Server::before_unbind(deadline) : deadline;
 	StopBounds bounds;
 	bounds.quiesce = std::min(deadline, std::max(deadline - http_stop, now + SHUTDOWN_GRACE_MIN));
-	bounds.pre_drain = goes_on - http_stop;
+	bounds.pre_drain = deadline - http_stop;
 	bounds.graces = goes_on;
 	bounds.wait = deadline;
 	bounds.cancel = deadline;
