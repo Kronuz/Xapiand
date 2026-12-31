@@ -35669,18 +35669,49 @@
         "src/main.cc",
         "tests/test_dump_cli*"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-31T02:20:20",
+          "ci": {
+            "carried": true,
+            "commit": "0f6569526ca6497a691d4314c426e65d6014e4c3",
+            "runs": [
+              52904468729
+            ]
+          },
+          "commit": "e3cb683ba57fbc82acdfe593dea52727a7646b38",
+          "criteria": {
+            "A1": "`.campaign/xapiand/journal/dump-cli-hang.md`: \"Cause (A1): the pool's control loop is the manager's control host\"",
+            "A2": "261231-015305-7967e7; fails without: 261230-205521-d93d64",
+            "A3": "`src/main.cc`: \"static void make_command_manager()\"",
+            "A4": "CI green at 0f6569526ca6 (carried to f296bcfbe954 across clean merges)"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:Build + unit + smoke",
+              "commit": "0f6569526ca6497a691d4314c426e65d6014e4c3",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "ee5c7114091496ed71e9b26115b8d0495bc7b430",
+          "reason": "",
+          "tested": "f296bcfbe954c76c4dc1c68211222f54325e2b0f"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "review",
+      "status": "landed",
       "title": "xapiand --dump of an existing index exports and exits",
-      "updated": "2026-12-30T22:51:52",
+      "updated": "2026-12-31T02:20:27",
       "worktree": "../Xapiand-wt/xapiand/dump-cli-hang"
     },
     "duplicate-boot-clock": {
