@@ -1,6 +1,6 @@
 # cluster-gate: journal
 
-State: waiting on jobs (evidence round at f044bed3e, master Xapiand:42af96e31 merged with umask-state-dirs; ids follow)
+State: waiting on jobs (evidence round at c5dcd6317, master merged at f044bed3e): host build 261230-200328-086f34; 63 kill9/SIGSTOP reruns 261230-200027-cae68c .. 261230-200109-e3c7bc; Linux build 261230-200539-2fa606, VM checklist 261230-200539-269f04, 20 power-loss and 40 partition jobs 261230-200540-cfc9ba .. (mapping: docs/gates/cluster-release.md "Round 3"); process reruns that failed on the missing host binary rerun after 086f34
 Quest: .campaign/xapiand/quests/cluster-gate.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -46,6 +46,12 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   missing list when the token failed (Xapiand:7ab3fd24a). The cluster.py readiness diagnostic was reverted
   (Xapiand:daf721862, Rulings 10).
 
+- Round 3 (2026-12-30): merged origin/master (Xapiand:42af96e31, umask-state-dirs clears F4) at f044bed3e; reran the
+  63 kill9/SIGSTOP jobs, the host and Linux builds, the VM checklist, 20 power-loss and 40 partition jobs at c5dcd6317.
+  The process reruns kept `--after` the passed host build 8f1a7b, whose binary is at the old input key (c152092210c4,
+  new key 2da1c7bcadb9): those claimed before the new host build 086f34 ended failed (`FileNotFoundError ...
+  host/2da1c7bcadb9/xapiand`, harness, not product) and rerun after it.
+
 ## Next
 
 1. Read the 68 kill9/SIGSTOP reruns' `unanswered` counts into the report (status 0 now names its kind).
@@ -67,8 +73,8 @@ Jobs prove criteria by their tags (`--for A1`). Round 2's ids are in docs/gates/
 
 | Criterion | Evidence |
 |---|---|
-| A1 | processes 261230-043748-d78774 (the `cluster` check); VMs 261230-043148-aac732 (after the Linux build 261230-042834-405cb1) |
-| A2 | 68 process jobs 261230-110812-d84368 to 261230-110910-8510d4 (reruns at Xapiand:9455e9abb, connection reuse), 20 power-loss jobs from 261230-043152-939fc3, partitions 261230-043307-25a4f0 and 39 after it (report "Jobs") |
+| A1 | processes 261230-043748-d78774 (the `cluster` check); VMs 261230-200539-269f04 at c5dcd6317 (after the Linux build 261230-200539-2fa606) |
+| A2 | at c5dcd6317 (report "Jobs", "Round 3"): 63 process reruns 261230-200027-cae68c to 261230-200109-e3c7bc (5 of the 68 passed earlier at 9455e9abb), 20 power-loss and 40 partition jobs (canary 261230-200554-c92c4e), all after host build 261230-200328-086f34 or Linux build 261230-200539-2fa606 |
 | A3 | the same process and partition jobs (gate_faults.py checks leaders per term and digests) |
 | A4 | not runnable: group_sim_test takes no seed range (report "R4"); group-heal's 261123-161744-632918 is at strata:04e52312, pin is b0d2321f |
 | A5 | not run: harness missing (report "R5, R8, R10") |
