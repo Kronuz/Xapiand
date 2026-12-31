@@ -16,7 +16,8 @@ Three nodes, one index of one shard at three copies, its blobs written at the le
 
 Checked: the follower's reopen serves while its replay is below P_H (its notice names P_H and P_b), at least one read
 came then (a 503, or the 500 below); no read answers the 500 "A stored blob's record ends before its locator's size"
-(shard_group.cc read_stored); every 200 is byte-equal; every blob reads back once the replay ends; no sanitizer report.
+(shard_group.cc read_stored); every 200 is byte-equal; any other answer is a 503 or a 404 (a blob past P_H the replay
+has not reached); every blob reads back once the replay ends; no sanitizer report.
 
   test_blob_visibility_http.py XAPIAND_BINARY [ROUNDS [HOGS]]
 
@@ -244,8 +245,9 @@ def test_blob_visibility(binary: str, root: Path) -> None:
         t.check(not short, f"{INDEX}: no read at {name} answers the 500 '{SHORT}' ({len(short)} of {len(answers)})")
         unequal = [a for a in answers if a[2] == 200 and a[3] != "equal"]
         t.check(not unequal, f"{INDEX}: every 200 at {name} is the blob's bytes ({unequal[:2]})")
-        other = [a for a in answers if a[2] not in (200, 503) and not (a[2] == 500 and SHORT in a[3])]
-        t.check(not other, f"{INDEX}: every read answers 200 or 503 ({other[:2]})")
+        # A 404 is a prefix read of a blob past strata's head that the replay has not reached yet.
+        other = [a for a in answers if a[2] not in (200, 404, 503) and not (a[2] == 500 and SHORT in a[3])]
+        t.check(not other, f"{INDEX}: every other read answers 200, 503 or 404 ({other[:2]})")
         final = {blob: (st, what) for _, blob, st, what in answers}
         missed = [blob for blob in blobs if final.get(blob, (0, ""))[1] != "equal"]
         t.check(not missed, f"{INDEX}: every blob's last read at {name} is byte-equal (missed: {missed[:5]})")

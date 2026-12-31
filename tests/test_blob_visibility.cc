@@ -23,33 +23,29 @@
 // A stored blob is readable whenever the index that points at it is (Shard::storage_get_stored, the group's
 // readable(); strata's replication-group.md, "Recovery"). A kill -9 after strata committed past the group's last
 // bundle (P_H > P_b) leaves documents whose records recovery cuts from the volume (truncated to the bundle's
-// lengths) until the replay rewrites them. A replica that does not lead serves reads as soon as its open returns:
-// its blob read waits for the replay and, past its bound, answers 503, never "ends before its locator's size".
-// A lone voter's reopen replays past P_H before it serves, and every blob reads back byte-equal.
+// lengths) until the replay rewrites them. A lone voter's reopen replays past P_H before it serves, and every blob
+// reads back byte-equal. A replica that does not lead, which serves as soon as its open returns, needs a second live
+// member: tests/test_blob_visibility_http.py.
 
 #include "test_harness.h"
 
-#include <chrono>
 #include <cstdio>
+#include <cstdlib>                       // for ::setenv
 #include <filesystem>
 #include <stdexcept>
 #include <string>
-#include <thread>
-#include <vector>
 
 #include <signal.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
-#include "cluster/bounds.h"             // for cluster::testing::Bounds
 #include "cluster/groups.h"             // for cluster::Groups
 #include "completion/posix.h"           // for kronuz::journal::PosixIO
 #include "database/data.h"              // for Data, Locator, STORED_BLOB
 #include "database/flags.h"
 #include "database/pool.h"
 #include "database/shard.h"
-#include "database/shard_group.h"       // for checkpoint, read_marker, write_marker
-#include "engine/chores.h"              // for engine::ChoreClass
+#include "database/shard_group.h"       // for checkpoint
 #include "engine/document.h"
 #include "engine/error.h"
 #include "engine/strata/io_options.h"   // for engine::strata::posix_io_options
@@ -57,18 +53,8 @@
 #include "length.h"                     // for unserialize_string_at
 #include "pool_support.h"
 
-using namespace std::chrono_literals;
-
 struct PoolTestAccess {
 	static ShardGroup* group(ShardEndpoint& entry) { return entry.group_.get(); }
-	// Strata committed at its applied head, past the group's last bundle: what a checkpoint leaves whose commit ran
-	// and whose bundle never published before the kill.
-	static void commit_past_bundle(ShardEndpoint& entry) {
-		engine::sync_wait(entry.index_chores().run(engine::ChoreClass::flush, [&] {
-			entry.index_->check_in();
-			entry.index_->commit();
-		}));
-	}
 };
 
 namespace {
@@ -121,27 +107,9 @@ Locator locator_of(Shard& shard, engine::docid did) {
 	throw std::runtime_error("no stored blob in document " + std::to_string(did));
 }
 
-// Appends a membership that adds voter 2, a node that never runs: the lone voter's change can never commit, and
-// from its append the group needs voter 2 to elect (Raft uses a configuration once it is in the log). Placed, not
-// committed.
-void add_absent_voter(ShardGroup& shard_group) {
-	namespace cs = kronuz::consensus;
-	cs::Membership next;
-	next.members = {cs::Member{1, 1, cs::MemberRole::Voter}, cs::Member{2, 2, cs::MemberRole::Voter}};
-	next.next_incarnation = 3;
-	engine::sync_wait([](ShardGroup& g, cs::Membership m) -> task::task<void> {
-		co_await task::schedule_on{g.group.owner().scheduler()};
-		(void)co_await g.group.owner().driver().change_membership(g.group.id(), std::move(m));
-	}(shard_group, std::move(next)));
-}
-
-double ms_since(std::chrono::steady_clock::time_point t0) {
-	return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-}
-
 // Phase 1, in a child: BEFORE documents, a checkpoint (its bundle at P_b), AFTER documents, strata committed past the
-// bundle (P_H), with `leaderless` a voter added that never runs, then kill -9 with no close.
-void write_and_kill(const std::string& journal, const std::string& path, bool leaderless) {
+// bundle (P_H), then kill -9 with no close.
+void write_and_kill(const std::string& journal, const std::string& path) {
 	std::fflush(nullptr);
 	const pid_t pid = ::fork();
 	if (pid == 0) {
@@ -158,11 +126,9 @@ void write_and_kill(const std::string& journal, const std::string& path, bool le
 		for (int n = BEFORE + 1; n <= BEFORE + AFTER; ++n) {
 			put(shard, n);
 		}
-		PoolTestAccess::commit_past_bundle(entry.entry());
-		if (leaderless) {
-			add_absent_voter(*shard.group());
-			std::this_thread::sleep_for(300ms);   // the configuration entry durable in the journal
-		}
+		// Strata committed at its applied head and no bundle published: a checkpoint whose publication the kill cut.
+		::setenv("XAPIAND_COMMIT_PAST_BUNDLE", "1", 1);
+		CHECK_TRUE(engine::sync_wait(shard.commit()));
 		std::fflush(nullptr);
 		::raise(SIGKILL);
 	}
@@ -171,62 +137,12 @@ void write_and_kill(const std::string& journal, const std::string& path, bool le
 	REQUIRE(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
 }
 
-// A replica that does not lead (its group needs a voter that never runs), reopened with P_H > P_b: the index names
-// every document, its replay stays below P_H, and each blob read waits for it until its bound, then answers 503;
-// never the corrupt "ends before its locator's size".
-void test_a_blob_read_waits_for_the_replay_at_a_replica_that_does_not_lead() {
-	const auto journal = fresh("journal");
-	const auto path = fresh("index");
-	write_and_kill(journal, path, true);
-	{
-		cluster::Groups journal_host(journal, 1, engine::strata::posix_io_options());
-		DatabasePool pool(control_loop(), 8);
-		pool.set_groups(journal_host);
-		auto entry = pin_index(pool, path, WRITE);
-		auto* group = PoolTestAccess::group(entry.entry());
-		REQUIRE(group != nullptr);
-		const auto bundle = group->group.recovered().position;
-		const auto head = group->group.durable_head().index;
-		std::fprintf(stderr, "  reopened not leading: bundle P_b %llu, strata's head P_H %llu, applied %llu, readable %d\n",
-			static_cast<unsigned long long>(bundle), static_cast<unsigned long long>(head),
-			static_cast<unsigned long long>(group->group.applied()), int(group->group.readable()));
-		CHECK_GT(head, bundle);
-		CHECK_FALSE(group->group.readable());
-		for (int n = 1; n <= BEFORE + AFTER; ++n) {
-			const auto t0 = std::chrono::steady_clock::now();
-			const auto bound = cluster::testing::Bounds::until(t0 + 200ms);
-			Shard shard(engine::sync_wait(pool.pin(Endpoint(path), DB_OPEN, bound)), DB_OPEN, {}, bound);
-			const auto locator = locator_of(shard, static_cast<engine::docid>(n));   // the index entry is visible
-			const auto volume = path + "/" + std::string(strata::group::bundle_detail::prefix) + volume_name(static_cast<std::uint64_t>(locator.volume));
-			const auto length = std::filesystem::exists(volume) ? std::filesystem::file_size(volume) : 0;
-			engine::errc kind = engine::errc::internal;
-			std::string text = "answered";
-			try {
-				(void)engine::sync_wait(shard.storage_get_stored(locator));
-			} catch (const engine::Error& error) {
-				kind = error.kind;
-				text = error.reason();
-			}
-			const auto waited = ms_since(t0);
-			std::fprintf(stderr, "  K%d at %s:%zu+%zu (file %llu bytes), applied %llu, readable %d: after %.1f ms %s: %s\n", n,
-				volume.c_str(), static_cast<std::size_t>(locator.offset), static_cast<std::size_t>(locator.size),
-				static_cast<unsigned long long>(length), static_cast<unsigned long long>(group->group.applied()),
-				int(group->group.readable()), waited, engine::to_string(kind), text.c_str());
-			CHECK(text.find("ends before its locator's size") == std::string::npos);
-			CHECK(kind == engine::errc::not_available);
-			CHECK_GE(waited, 150.0);
-		}
-	}
-	fresh("journal");
-	fresh("index");
-}
-
-// The same kill with its lone voter intact: the reopen leads, its ready point replays past P_H, and every blob reads
-// back byte-equal.
+// A kill past the bundle at a lone voter: the reopen leads, its ready point replays past P_H, and every blob reads back
+// byte-equal.
 void test_a_blob_reads_back_once_the_replay_passes_the_index() {
 	const auto journal = fresh("journal");
 	const auto path = fresh("index");
-	write_and_kill(journal, path, false);
+	write_and_kill(journal, path);
 	{
 		cluster::Groups journal_host(journal, 1, engine::strata::posix_io_options());
 		DatabasePool pool(control_loop(), 8);
@@ -248,4 +164,4 @@ void test_a_blob_reads_back_once_the_replay_passes_the_index() {
 
 }  // namespace
 
-TEST_MAIN(test_a_blob_read_waits_for_the_replay_at_a_replica_that_does_not_lead, test_a_blob_reads_back_once_the_replay_passes_the_index)
+TEST_MAIN(test_a_blob_reads_back_once_the_replay_passes_the_index)
