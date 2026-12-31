@@ -27202,74 +27202,16 @@
       "worktree": "../Xapiand-wt/xapiand/cluster-gate-rows"
     },
     "cluster-gate-sim": {
-      "accepted": {
-        "correctness": {
-          "at": "2026-12-30T23:16:09",
-          "base": "8ff488150cb4ac850d70b956472fbe4ec0b5feb6",
-          "blobs": {
-            "docs/mechanisms/group-sim-seeds.md": "100644:041ee7b8e8e04321dd51f48b2c7dc6024c3d1244",
-            "docs/perf/group-sim-gate.md": "100644:b170e4e57adf87189034ce253cd8cbdc9336ba43",
-            "sim/CMakeLists.txt": "100644:49a991f9ffaa70df675c081a243376c3cf8864ed",
-            "test/group/sim_test.cc": "100644:0d47927b9c7d129f5a473d073abd8e918392a33c"
-          },
-          "by": "review",
-          "commit": "5cb6a842021d9ebd2ee92f51348aab4ef34e7c99",
-          "criteria": "ca4c95ef87efea2f",
-          "diffs": {
-            "docs/mechanisms/group-sim-seeds.md": "f148ab0a1f698fde",
-            "docs/perf/group-sim-gate.md": "9e08eee9aefd66c3",
-            "sim/CMakeLists.txt": "33fd8c6236f6fc6a",
-            "test/group/sim_test.cc": "287b91f85886e187"
-          },
-          "findings": {
-            "F1": {
-              "jobs": [
-                {
-                  "cmd": "build/group_sim_test faults 3 1 1000 10000",
-                  "commit": "4edce98613aefca0f0b9da622a1ea021a431a8ee",
-                  "docs": [
-                    "docs/perf/group-sim-gate.md"
-                  ],
-                  "exit": 0,
-                  "host": "kronuz",
-                  "job": "261230-225621-073b4b",
-                  "level": "light",
-                  "seconds": 106.1,
-                  "state": "done",
-                  "what": "build/group_sim_test faults 3 1 1000 10000 at 4edce98613ae"
-                }
-              ],
-              "kind": "gap",
-              "reproduced": false
-            }
-          },
-          "note": "",
-          "review": "c35b45d0fbe3769d2bfbc1b128bac4b9c57ebee4",
-          "reviewed": "15db11ba2c818234c5edbaeb24a317b5512bddf2",
-          "verdict": "CHANGES"
-        }
-      },
+      "accepted": {},
       "after": [],
       "base": "8ff488150cb4ac850d70b956472fbe4ec0b5feb6",
       "branch": "quest/xapiand/cluster-gate-sim",
       "checks": [
         {
-          "cmd": "ci:Build + unit + smoke",
+          "cmd": "ci:ci / linux-x86_64-gcc",
           "level": "light",
           "minutes": 150,
           "name": "build-test"
-        },
-        {
-          "cmd": "ci:Functional E2E (docs)",
-          "level": "light",
-          "minutes": 120,
-          "name": "e2e"
-        },
-        {
-          "cmd": "cmake -G Ninja -S . -B build-e2e -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLTO=OFF && cmake --build build-e2e -j4 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 3 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 5",
-          "level": "light",
-          "minutes": 90,
-          "name": "cluster"
         }
       ],
       "consumes": [],
@@ -27291,13 +27233,64 @@
           "weakened": [
             "risk critical -> normal"
           ]
+        },
+        {
+          "at": "2026-12-30T23:18:17",
+          "checks": [
+            [
+              {
+                "cmd": "ci:Build + unit + smoke",
+                "level": "light",
+                "minutes": 150,
+                "name": "build-test"
+              },
+              {
+                "cmd": "ci:Functional E2E (docs)",
+                "level": "light",
+                "minutes": 120,
+                "name": "e2e"
+              },
+              {
+                "cmd": "cmake -G Ninja -S . -B build-e2e -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLTO=OFF && cmake --build build-e2e -j4 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 3 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 5",
+                "level": "light",
+                "minutes": 90,
+                "name": "cluster"
+              }
+            ],
+            [
+              {
+                "cmd": "ci:ci / linux-x86_64-gcc",
+                "level": "light",
+                "minutes": 150,
+                "name": "build-test"
+              }
+            ]
+          ],
+          "lenses": [
+            [
+              "correctness",
+              "design"
+            ],
+            [
+              "correctness"
+            ]
+          ],
+          "reason": "split from cluster-gate into strata: cluster-gate's Xapiand checks (e2e, cluster, Xapiand's Build + unit + smoke) and its design lens do not apply to a strata test change; strata's CI gates it and its correctness review was accepted",
+          "voided": [
+            "correctness"
+          ],
+          "weakened": [
+            "lens design removed",
+            "gate check build-test changed",
+            "gate check e2e removed",
+            "gate check cluster removed"
+          ]
         }
       ],
       "journal": "../Xapiand-wt/xapiand/cluster-gate-sim",
       "landed": [],
       "lenses": [
-        "correctness",
-        "design"
+        "correctness"
       ],
       "milestone": "first-release",
       "needs": [],
@@ -27306,7 +27299,7 @@
       "risk": "normal",
       "status": "review",
       "title": "The release's cluster gate (split from cluster-gate)",
-      "updated": "2026-12-30T23:16:09",
+      "updated": "2026-12-30T23:18:17",
       "worktree": "../strata-wt/xapiand/cluster-gate-sim"
     },
     "cluster-harness": {
