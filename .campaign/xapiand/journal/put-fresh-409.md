@@ -10,21 +10,11 @@ round at <sha>, waiting on jobs <ids>, ready for review, fixing <findings>, bloc
 ## Doing
 
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
-open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
-
-- Fix committed, Xapiand:5430031d9 (src only; test_route.cc's two lines left out, so xapiand_cluster_test_route does
-  not build at this head; not pushed). Local, with test_route.cc's change applied: cluster_route_* 16/16 passed;
-  test_relay_deadline_http 34 ok. TSan repro shape (run.sh, 3 concurrent three-node runs, 8 hogs, 2 rounds each):
-  0 of 5184 PUTs answered 504, every PUT 2xx (before: 32 of 2592). request_deadline_waits: 4 FAIL at this head,
-  all doc rows (Result has them; 0 failures with them applied to a copy); census and selftest passed.
+- Fix and evidence rounds: Evidence below; the first fix commit was Xapiand:5430031d9.
 
 ## Next
 
-1. The round's jobs (State); then, after root-close-answers-pending lands, the doc passages under Result. Done this round:
-   the evidence round at that head: A2 (test_put_fresh_http), A3 (test_put_fresh_node), the relay test, each with
-   fails-without at a new mutant (handler.cc, index_resolver_lru.{cc,h}, write_route.{h,cc}, http_relay.{h,cc},
-   tests/cluster/test_route.cc at master; search_views.cc at Xapiand:682e46166, the switches without the fix);
-   A4 TSan 25x of 35fba4's command plus test_relay_deadline_http; inputs src/**,CMakeLists.txt,cmake/**,tests/**.
+1. The lead lands once A4's TSan rerun (8368c1) and CI pass (State).
 
 ## Cause (A1)
 
@@ -76,15 +66,7 @@ offers stopped at 10 refusals with a 500, so the mismatch was hidden here, not a
 
 ## Blocked on
 
-- lead: master's tests/cluster/test_cluster_parity_parts.cc (not in this quest's file set) calls
-  `http_relay->serve(relay, body)` at lines 237 and 277; this quest's `HttpRelay::serve` takes the call's deadline
-  (`serve(Relayed, std::string body, rpc::Clock::time_point deadline)`, http_relay.h:62), so target
-  xapiand_cluster_test_parity_parts fails to compile ("too few arguments"). The fix is one argument per call, a
-  deadline well ahead (e.g. `rpc::Clock::now() + cluster::request_budget`). Options: 1. extend the file set with
-  tests/cluster/test_cluster_parity_parts.cc and I fix it (recommended); 2. the lead edits it at the merge.
-  Everything else in `cmake --build build -- -k 0` built.
-
-msg-1648 answered: the lead added tests/cluster/test_route.cc; FakeGroup's parameter is Xapiand:f010e5830.
+Nothing. The lead passed the deadline to test_cluster_parity_parts.cc's two serve calls (Xapiand:b0e7a2744); msg-1648 answered.
 
 ## Evidence
 
