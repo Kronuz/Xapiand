@@ -149,4 +149,6 @@ src/database/replica_list.h	mutex	.	allow	5	the replica list's private lock-hold
 src/database/replica_list.h	file	.	allow	1	rebuild_replica_list's declaration: offline, `xapiand replicas rebuild` (start-store Q8 (b))
 src/opts.cc	file	is_directory	allow	1	`xapiand replicas rebuild` checks the data directory before its offline walk, while parsing options on the main thread before any loop (start-store Q8 (b))
 src/server/search_views.cc	sleep	engine::sleep_for\(delay\.second\)	allow	1	a test's switch (XAPIAND_PART_VIEW_DELAY): unset no sleep; set, the part view's delay on the host's timers
+src/server/search_views.cc	sleep	co_await engine::sleep_for\(wait\);	allow	1	routed_write_left, the XAPIAND_ROUTED_WRITE_LEFT test switch: suspends on the host's timers; unset, it never sleeps
+src/server/search_views.cc	sleep	co_await engine::sleep_for\(until - now\)	allow	1	relayed_write_delay, the XAPIAND_RELAYED_WRITE_DELAY test switch: suspends on the host's timers within the write's deadline; unset, it never sleeps
 src/cluster/membership_root.h	mutex	lk\(mtx_\)	allow	2	HeldRead, a test seam: a set or a get of its callable, O(1) under the lock, no I/O or await (request-deadline D6)
