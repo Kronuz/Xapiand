@@ -20668,6 +20668,21 @@
         "todo": "6b010e42"
       },
       "text": "to do, critical path first:\ntodo: resume turn-deadline-under-load (its journal waits on jobs 261230-184621-860da5 and 261230-184622-395ca7, which passed 86 min ago; new): `campaign status turn-deadline-under-load`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T20:48:07",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T20:48:07",
+      "by": "campaign",
+      "closed": "landed at d8e445045",
+      "id": "msg-1614",
+      "settles": {
+        "todo": "a3d0d8a1"
+      },
+      "text": "to do, critical path first:\ntodo: land turn-deadline-under-load (nothing keeps it from landing; new): `campaign land turn-deadline-under-load`"
     }
   ],
   "pins": [
