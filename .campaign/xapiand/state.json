@@ -21430,6 +21430,21 @@
       "id": "msg-1663",
       "notice": "skill landed 3462bdbf03df317ed898f6173dacc4bee7b3fc23",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:3462bdb campaign: land status-latency (#92)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T09:22:27",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T09:22:27",
+      "by": "campaign",
+      "closed": "parked as blocked on root-close-answers-pending",
+      "id": "msg-1664",
+      "settles": {
+        "todo": "903448a8"
+      },
+      "text": "to do, critical path first:\ntodo: resume put-fresh-409 (nothing moved it for 62 min: blocked on root-close-answers-pending (after): the evidence round at f010e5830 passed (A2 1b9478, A3 6ff041, relay 06358c, fails-without 2e6bb2/2e47fa/9bcd87, A4 TSan 8b00bc) and the correctness review is accepted at e00ee8de8. When root-close lands, the lead adds docs/mechanisms/request-deadline.md and shard-groups.md, applies their rows, merges master and reruns the round.; new): `campaign status put-fresh-409`, or park it with a reason"
     }
   ],
   "pins": [
