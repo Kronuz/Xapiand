@@ -393,7 +393,9 @@ public:
 
 	task::task<std::string> storage_get_stored(const Locator& locator, engine::docid did);
 
-	task::task<bool> commit();
+	// Commits each shard; `writes`: the commit the handler's writes asked for (Shard::commit_writes), whose wait
+	// that does not end in time leaves them to the autocommit and does not fail them.
+	task::task<bool> commit(bool writes = false);
 	task::task<void> reopen();
 
 	task::task<MsgPack> unserialize_term_id(std::string_view term_id);

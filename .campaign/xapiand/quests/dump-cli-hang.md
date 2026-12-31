@@ -21,7 +21,7 @@ stale and pre-D2 data directories (src/main.cc:672, :680), so a hang there block
   stop the server, `--dump` the index to a file, `--restore` it into a new empty data directory, start a server on
   it and compare every document by value; also the dump of an index with zero documents, and of an absent index
   (its current answer kept). Each CLI call bounded (30 s). Fails without the fix (FAIL lines at a mutant ref).
-- A3 The fix is the cause's, not a timeout: no new wait bound or retry hides the hang.
+- A3 [artifact] The fix is the cause's, not a timeout: no new wait bound or retry hides the hang.
 - A4 [ci] CI green at the landed commit.
 
 ## Contracts
