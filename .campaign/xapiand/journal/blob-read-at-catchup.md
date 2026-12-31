@@ -1,6 +1,6 @@
 # blob-read-at-catchup: journal
 
-State: waiting on jobs 261231-065348-b12e06 261231-065351-c7c5a1 261231-065355-720e1e 261231-065406-d0b3bf 261231-065409-0230dd 261231-065412-7f4235 261231-065415-0ed906 261231-065419-bf3d1a 261231-065422-c42b62 261231-065425-d62d01 261231-065428-7335fe 261231-065431-438496 (evidence round at 165a8564d, run at b67e24890, --inputs src/**,CMakeLists.txt,cmake/**,tests/**)
+State: waiting on jobs (evidence round at 179f95ce70f2; ids follow): the lead's reruns of A2-A4 after merging master; review approved (correctness accepted).
 Quest: .campaign/xapiand/quests/blob-read-at-catchup.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
