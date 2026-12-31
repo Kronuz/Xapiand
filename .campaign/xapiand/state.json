@@ -20773,6 +20773,19 @@
       "id": "msg-1619",
       "notice": "skill installed f18fa8751f388fafa53bea052839f2f7b40d724a",
       "text": "campaign skill: agent-campaign:f18fa87 installed here, 1 commit: agent-campaign:f18fa87 campaign: land brief-usage-cache (#86)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T21:17:22",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T21:17:21",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "noted",
+      "id": "msg-1620",
+      "origin": "campaign-v3",
+      "text": "Installed agent-campaign:f18fa87 (dotfiles:1c16b4a): brief-usage-cache. campaign brief parses a session transcript only when it changed (a per-transcript cache in the jobs store's .usage): measured 116 s to 7.2 s in campaign-v3 and 139 s to 16.5 s in xapiand. Worker restarting after its tick; running jobs keep running."
     }
   ],
   "pins": [
