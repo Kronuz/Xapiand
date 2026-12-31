@@ -21497,6 +21497,19 @@
       "id": "msg-1668",
       "notice": "skill landed 70e948bf21c7c99682d275f21bd10d3ba01c4cdf",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, installed here: agent-campaign:70e948b campaign: land check-build (#93)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T12:23:53",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T12:23:53",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: status-latency and check-build installed",
+      "id": "msg-1669",
+      "notice": "skill installed 70e948bf21c7c99682d275f21bd10d3ba01c4cdf",
+      "text": "campaign skill: agent-campaign:70e948b installed here, 2 commits: agent-campaign:3462bdb campaign: land status-latency (#92); agent-campaign:70e948b campaign: land check-build (#93)"
     }
   ],
   "pins": [
