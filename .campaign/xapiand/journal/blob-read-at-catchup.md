@@ -75,7 +75,9 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Blocked on
 
-Lead: CMakeLists.txt in the set after footprint-residue lands (the strata pin bump db97aa3ba is on this branch).
+None (CMakeLists.txt is in the set since footprint-residue landed). Master moved again (4 files, CMakeLists.txt among
+them) after the round was queued: not merged, since CMakeLists.txt is one of the round's inputs; the lead decides
+whether a merge waits for the round.
 
 ## Evidence
 
