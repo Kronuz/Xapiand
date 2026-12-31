@@ -1,6 +1,6 @@
 # blob-read-at-catchup: journal
 
-State: waiting on jobs 261231-045606-b09e17 261231-045610-a09948 261231-045614-e8ac23 261231-045617-8a18ba 261231-045621-8485d1 261231-045623-28aedc 261231-045627-25519a 261231-045630-93c38e 261231-045633-43f892 261231-045636-a4c49b 261231-045639-233d47 261231-045643-c34e06 (evidence round at 924bceb29, run at 6f24bf09d, --inputs src/**,CMakeLists.txt,cmake/**,tests/**)
+State: working (the live TSan sets' lost forced state, fix 165a8564d; local TSan iteration)
 Quest: .campaign/xapiand/quests/blob-read-at-catchup.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -68,6 +68,22 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 - Probes passed as intended: head 261231-042803-d1ecc1 (P_H 39 > P_b 7, served below it, the hold ended by a read,
   1420 reads: 1416 200 equal, 4 503); mutant 261231-042805-489484 failed only "no read answers 500" (4966 of 16526,
   545 logged "ends before"); TSan 261231-042806-5089ce 2 of 2 rounds (4 503 each, no 500).
+- Round at 924bceb29: A2 b09e17 a09948, fails-without e8ac23, A3 8485d1, A4 25519a, TSan live sets 93c38e 43f892 passed;
+  sets a4c49b (round 2), 233d47 (round 3), c34e06 (round 1) failed alike: no SERVES notice, hold ran its 60 s, 0 503.
+  Not the readers: they read node2 directly after it listens, ~1000 reads/s, answered there (local probe, instrumented
+  copy of the test: first reads 200 byte-equal in 0.3 s, Operation-Time 0.109 s; a32+ 404). The reopen had nothing to
+  replay: node2 published a bundle at P_H before its SIGKILL. Evidence (local run2 round 2, kept dirs): node2's
+  g0000000000000001 artifacts ...40/...41 written at 06:11:19.713-.769, 50 ms after "commits strata at 39 past its last
+  bundle at 7" (.663); ...41 is an RFTBCKP2 record naming index 0x27 = 39; seg-37.sx (a merge's output) at .617. A passing
+  round (ho76lkt8) writes no g1 artifact then. Each failed round's node2 closes with 8-9 entries past its last
+  checkpoint (40..47), its hold on entry 40 (a32, the leader's), readable all along. Cause: settle_merges (shard.cc,
+  its owed branch) checkpoints when a merge's output is unsynced past the last bundle, and XAPIAND_COMMIT_PAST_BUNDLE
+  covered only commit_group. Fix 165a8564d (switch only): under it settle_merges commits strata alone and logs "commits
+  a merge's output at H past its last bundle at B". Class (one line): under the switch no follower path publishes a
+  bundle. Sites: commit_group (covered), settle_merges (fixed), checkpoint_in_turn and propose_entry's LogFull and
+  pressure checkpoints (a leader's proposals only; the switched node never leads in the test, checked by "does not
+  lead"), the group's close (a SIGKILL skips it). Local reproduction before the fix: 2 failures in 3 rounds (run1 r1,
+  run2 r2).
 
 ## Next
 
