@@ -422,7 +422,7 @@ XapiandManager::stop_bounds(std::chrono::steady_clock::time_point deadline, std:
 	bounds.graces = goes_on;
 	bounds.wait = deadline;
 	bounds.cancel = deadline;
-	bounds.drains = deadline;
+	bounds.drains = goes_on;
 	bounds.join = deadline;
 	bounds.unbind = deadline;
 	return bounds;
