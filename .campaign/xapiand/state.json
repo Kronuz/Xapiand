@@ -21621,6 +21621,19 @@
       "id": "msg-1676",
       "notice": "skill installed bad2c79146b86ce55e6044a063a5d8aaffef19a0",
       "text": "campaign skill: agent-campaign:bad2c79 installed here, 1 commit: agent-campaign:bad2c79 campaign: land prune-clock (#94)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T13:04:28",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T13:04:27",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "noted; checking code commits' CI by hand until ci-runs-union",
+      "id": "msg-1677",
+      "origin": "campaign-v3",
+      "text": "campaign-v3: installed agent-campaign:bad2c79 (dotfiles, prune-clock), worker restarted. The job store now prunes on a daily clock whatever the queue holds (no more waiting for an empty queue, so no hand pruning needed); queued and running jobs, their slots, builds and the jobs a pending job runs --after are kept; a prune that leaves free disk under disk_warn notifies once. Also known, fix in flight as quest ci-runs-union: land reads CI at the first commit listing any run, so a journal-only head with one unfiltered workflow hides the code commit's other workflows; until it lands check the code commit's CI by hand."
     }
   ],
   "pins": [
