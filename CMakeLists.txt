@@ -749,7 +749,7 @@ set(CONSENSUS_TRANSPORT ON CACHE BOOL "" FORCE)
 # (src/engine/strata, docs/mechanisms/strata-engine.md). Header-only; pinned by commit. It pins
 # strata and the libraries strata links.
 # strata and the set it pins (consensus, journal, completion, task, faultlab), declared here so one copy builds.
-FetchContent_Declare(strata GIT_REPOSITORY https://github.com/Kronuz/strata.git GIT_TAG b0d2321f3dc5347ebfedc64b4fe65547766ede58)  # strata main: document views and the group's one transaction (159c2ff6), merges settle at the stop (b0d2321f)
+FetchContent_Declare(strata GIT_REPOSITORY https://github.com/Kronuz/strata.git GIT_TAG b0e267e7f99d2b5203908382bc83076240578be9)  # strata main: document views and the group's one transaction (159c2ff6), merges settle at the stop (b0d2321f), install activation renames the set's files before the index installs (d670303c)
 FetchContent_Declare(consensus GIT_REPOSITORY https://github.com/Kronuz/consensus.git GIT_TAG 1f288fc1a77c4adb69af47f93f3cf84ba7aeb281)  # consensus main: founding (e2f9550), hellos judged on arrival (bc89f1a), rotating reload and join over a set of pins (c9620a7), a graceful Control close is no node gone and SSL calls on a cleared error queue (2aa14c6), make-before-break Bulk rotation and a peer's empty Drain handing a call back once (9093b49), a served call's deadline in rpc::Incoming (5a6c7e8)
 FetchContent_Declare(journal GIT_REPOSITORY https://github.com/Kronuz/journal.git GIT_TAG 9e507b4b93c81fd2986b96cd614b10335664aab0)  # journal main: consensus bc89f1a's pin (strata be39b21b pins 811d0ce)
 FetchContent_Declare(completion GIT_REPOSITORY https://github.com/Kronuz/completion.git GIT_TAG c4d6fabd3e01dca44a364a0146119c3b0b17a651)  # completion main: journal 9e507b4's and faultlab b07c702's pin
