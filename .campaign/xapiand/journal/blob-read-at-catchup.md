@@ -176,4 +176,8 @@ and what it leaves open. Results and how it works go in the docs of the reposito
   P_H > P_b follows the existing env hooks in src/database/shard.cc (XAPIAND_OWED_CHECKPOINT_FAILS_ONCE,
   XAPIAND_OWED_PIN_EMPTY_ONCE, src/engine/strata/shard.cc's XAPIAND_STRATA_CRASH): one getenv, read once, inert
   when unset, named for what it does. Keep the lone-voter in-process case.
+- 2026-12-31, A3's second path (Blocked on): option 1, fixed in strata at its root, quest install-activation-reads
+  (high risk, durability review). No retry on Xapiand's side. This quest consumes it by a strata pin bump after it
+  lands; push the branch now (the test fix 5d0e05ff3 and the master merge) so CI runs; the evidence round waits for
+  the pin.
 
