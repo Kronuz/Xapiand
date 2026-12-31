@@ -21051,6 +21051,21 @@
         "todo": "31d4c3a0"
       },
       "text": "to do, critical path first:\ntodo: resume cluster-gate-rows (nothing moved it for 2 h: harness lands early once its CI is green (the lead's rulings below); R8's measured run waits for quest put-fresh-409, the VM rows for cluster-gate's harness on master; new): `campaign status cluster-gate-rows`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T01:25:18",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T01:25:17",
+      "by": "campaign",
+      "closed": "landed strata:b0e267e7",
+      "id": "msg-1637",
+      "settles": {
+        "todo": "ca4c803d"
+      },
+      "text": "to do, critical path first:\ntodo: land install-activation-reads (nothing keeps it from landing; new): `campaign land install-activation-reads`"
     }
   ],
   "pins": [
