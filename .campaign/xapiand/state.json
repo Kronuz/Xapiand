@@ -27140,7 +27140,8 @@
       "files": [
         "test/group/sim_test.cc",
         "docs/perf/group-sim-gate.md",
-        "sim/CMakeLists.txt"
+        "sim/CMakeLists.txt",
+        "docs/mechanisms/group-sim-seeds.md"
       ],
       "history": [
         {
@@ -27169,7 +27170,7 @@
       "risk": "normal",
       "status": "active",
       "title": "The release's cluster gate (split from cluster-gate)",
-      "updated": "2026-12-30T21:31:50",
+      "updated": "2026-12-30T22:16:01",
       "worktree": "../strata-wt/xapiand/cluster-gate-sim"
     },
     "cluster-harness": {
