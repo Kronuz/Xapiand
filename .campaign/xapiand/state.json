@@ -21132,6 +21132,19 @@
       "id": "msg-1642",
       "notice": "skill landed b85f2ea8ae56649e9214a1069c666ee02e1993ec",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:b85f2ea campaign: land submit-repo (#89)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T03:33:32",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T03:33:32",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: converge-follow-up landed upstream (the msg-803 loop)",
+      "id": "msg-1643",
+      "notice": "skill landed c682c9f981fbe311cd435639c194e7fb2388e82b",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:c682c9f campaign: land converge-follow-up (#90)"
     }
   ],
   "pins": [
