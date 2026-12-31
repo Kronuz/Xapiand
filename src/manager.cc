@@ -420,10 +420,10 @@ XapiandManager::stop_bounds(std::chrono::steady_clock::time_point deadline, std:
 	bounds.quiesce = std::min(deadline, std::max(deadline - http_stop, now + SHUTDOWN_GRACE_MIN));
 	bounds.pre_drain = goes_on - http_stop;
 	bounds.graces = goes_on;
-	bounds.wait = deadline;
+	bounds.wait = goes_on;
 	bounds.cancel = deadline;
 	bounds.drains = deadline;
-	bounds.join = deadline;
+	bounds.join = goes_on;
 	bounds.unbind = deadline;
 	return bounds;
 }
