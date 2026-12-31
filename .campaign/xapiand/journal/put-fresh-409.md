@@ -1,6 +1,6 @@
 # put-fresh-409: journal
 
-State: blocked on root-close-answers-pending (after): the evidence round at f010e5830 passed (A2 1b9478, A3 6ff041, relay 06358c, fails-without 2e6bb2/2e47fa/9bcd87, A4 TSan 8b00bc) and the correctness review is accepted at e00ee8de8. When root-close lands, the lead adds docs/mechanisms/request-deadline.md and shard-groups.md, applies their rows, merges master and reruns the round.
+State: waiting on jobs (evidence round at HEADSHA; ids follow): the lead reruns the round after the master merge. Local merge check passed (test_put_fresh_node, test_put_fresh_http, test_relay_deadline_http, 16 cluster_route_*: 19/19), except one master test target that does not compile, under Blocked on.
 Quest: .campaign/xapiand/quests/put-fresh-409.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -76,7 +76,13 @@ offers stopped at 10 refusals with a 500, so the mismatch was hidden here, not a
 
 ## Blocked on
 
-(none)
+- lead: master's tests/cluster/test_cluster_parity_parts.cc (not in this quest's file set) calls
+  `http_relay->serve(relay, body)` at lines 237 and 277; this quest's `HttpRelay::serve` takes the call's deadline
+  (`serve(Relayed, std::string body, rpc::Clock::time_point deadline)`, http_relay.h:62), so target
+  xapiand_cluster_test_parity_parts fails to compile ("too few arguments"). The fix is one argument per call, a
+  deadline well ahead (e.g. `rpc::Clock::now() + cluster::request_budget`). Options: 1. extend the file set with
+  tests/cluster/test_cluster_parity_parts.cc and I fix it (recommended); 2. the lead edits it at the merge.
+  Everything else in `cmake --build build -- -k 0` built.
 
 msg-1648 answered: the lead added tests/cluster/test_route.cc; FakeGroup's parameter is Xapiand:f010e5830.
 
