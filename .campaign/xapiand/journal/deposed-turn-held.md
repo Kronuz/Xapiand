@@ -37,11 +37,20 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   NotLeader at step-down (core_election.h:32); `checkpoint_held`'s `release_since` (:1497) ends on a flight's release,
   close, or fence, not on step-down (whether consensus releases a Sending flight at step-down: unverified); a
   refresh posts to the group's chore scheduler (GroupChores::run, shard_group.cc:1033) and waits only if that lane's
-  thread blocks.
+  thread blocks. Consensus releases snapshot flights at step-down (`follower` -> `release_snapshots(LeadershipLost)`,
+  core_election.h:27), so `release_since` ends there.
+- Reproduced at master+switch (31f634fde, instrumented): gate sigstop seeds 141-160 in three concurrent lanes, seed
+  149 FAILs as F5 (627 s; node1 led `gate` in term 1, SIGSTOP 16.8-23.4 s, node2 leads term 2; node1's turn held to
+  the end, autocommit busy every 30 s, SIGTERM hangs on "HTTP is busy"). Every busy refusal at node1 names the holder
+  `write:propose` (shard.cc:1303, `propose_in_turn`), up to 382 s old. 19 other seeds pass; busy refusals there name
+  `write:propose` (<= 15 s, a stopped quorum) and `commit:checkpoint` (<= 53 s). Kept at
+  ~/.scratch/xapiand/deposed-turn-held/seed149-run1.
 
 ## Next
 
-1. Read the three-lane gate sweep (seeds 141-160, ~/.scratch/xapiand/deposed-turn-held/gate/lane-*) at the
+0. Rebuild with sub-stages inside the proposal (shard_group.cc propose_entry: placing, placed-awaiting-apply with the
+   placement and strata's applied index and installs, log-full checkpoint, pressure checkpoint), rerun the lanes.
+1. (done) Read the three-lane gate sweep (seeds 141-160, ~/.scratch/xapiand/deposed-turn-held/gate/lane-*) at the
    instrumented build: a stuck seed's "XSTAGE busy ... holder stage=" lines name the holder's await and its age.
 2. If it names write:propose: make the install case install (the new leader's checkpoint must cut past the deposed
    leader's match; CUT_WAIT 8 s was not enough at master), confirm the hang, then the strata fix (Blocked on).
