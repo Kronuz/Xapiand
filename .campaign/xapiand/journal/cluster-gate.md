@@ -81,6 +81,11 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
      and the --later tier cannot pass). For the lead: a product quest; not fixed here.
   6. A9 fuzz and A13 probe: passed in round 2 (261230-043700 .. -043740) at other code; requeued at the head.
 
+Lead, 2026-12-31: the power-loss reruns at b5bb3ef95: seeds 3 (90be14), 4 (9bd687) and 13 (321290) pass; seed 1
+(b39126) fails on a product finding the fixed harness now shows, a torn founding: a replay during the lone node's
+first start restarts into "holds a join key and no certificate" (identity.cc:581), exit 78. Quest torn-founding
+takes it (release work, D247); seed 1 reruns at its landing.
+
 ## Next
 
 1. Read the gate sample's jobs at 8f091a7a3 (State) into the report's rows; the report's verdict is written once.
