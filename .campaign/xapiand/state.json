@@ -40354,6 +40354,36 @@
       "title": "Phase 3R gate rows in the simulator",
       "updated": "2026-11-20T05:26:19"
     },
+    "group-sim-seeds": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:CI",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "include/strata/group/**",
+        "test/group/sim_seeds*",
+        "docs/mechanisms/group-sim-seeds.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": "/Users/kronuz/code/Kronuz/strata",
+      "risk": "high",
+      "status": "planned",
+      "title": "strata's group simulator holds every invariant over the release gate's 1,000 seeds",
+      "updated": "2026-12-30T21:32:06"
+    },
     "hashes-cl-1": {
       "accepted": {},
       "after": [],
