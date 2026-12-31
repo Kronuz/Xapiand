@@ -25,7 +25,18 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 - Fix 1 (A2, A4): run_blocking wraps `work` in a coroutine that ends `work`'s frame inside its try, moves the error
   out and signals last, so the caller wakes as the only owner and frees it. Patch under Blocked on. Test:
   tests/test_linearizable_rejected.cc test_a_ready_point_s_refusal_is_its_caller_s_alone, 300 catch_up refusals.
-- Causes 2 and 3: pending the probes (Evidence).
+- Probes at master e4a6b2bbc (macOS clang TSan, 4 at once, stalled): linearizable 0/20 (075454-a4aa24),
+  index_delete foreign save 0/20 (075502-b1d264), test_node ack_none 0/20 (075504-7e2acd). This host does not
+  reproduce any of the three by load; hunt.md:790's 1-of-30 repro was a first run after the build.
+- Cause 2 (hypothesis, probe 082336-40e9d3): the CI text "Index fs is being deleted" has no quotes, so it is
+  src/cluster/shard_map.cc:808 (placement), not search_views.cc:3103 (repr quotes). The foreign save waits on
+  fs's gate, which the leave frees at src/database/index_delete.cc:770 (end of the gate scope) before its ack
+  erases the tombstone (:775-779); a save let in between places into the tombstone and answers 503.
+- Cause 3 (hypothesis, probe 082337-266fae): the seed's autocommit (debounce 200-400 ms) or an owed checkpoint
+  takes the turn after levels_index's check and waits on the held apply chore; the ack=none PUT waits for the
+  turn to its 8 s budget (cluster/deadline.h:42) and answers 503 inside the test's 10 s.
+- Probe refs (local, never land): probe/tsan-unit-races-fix (485de8b10, the run_blocking fix),
+  probe/tsan-unit-races-why (fcc0ccabd: ack 1 s after the gate frees; PUT 600 ms after the hold).
 
 ## Next
 
