@@ -21,7 +21,6 @@ together.
   `dm-log-writes`, 20 runs at D14's sampled marks (jobs, each at most 15 minutes)
 - A3 R3 No split brain: at most one leader per group per term, and digests per group, stored blobs
   included, equal after healing, from R2's runs (the same jobs' checker output)
-- A4 R4 Simulation: `group-heal`'s simulator rows (10^7 steps over 1,000 seeds, 3 and 5 voters), cited by job
 - A5 R5 Failover: write unavailability after a leader kill, p99 over 100 kills on VMs, stated
   against the old 300 s stall plus a 10 to 30 s election (jobs)
 - A6 R6 Migration under the old `consensus-fetch-macos` load on macOS: `cluster`'s migration run (its A6), cited
@@ -67,6 +66,8 @@ read.
 Lead, 2026-12-30 (converge): ruling: The six rounds are not one mechanism failing six times. Rounds 1-2 found product defects, each moved to its own quest (F1 linearizable-get-rejected, landed Xapiand:26725890b; F3 stale-journal-refusal, after root-close-answers-pending; F4 umask-state-dirs, landed Xapiand:992c3a586). Rounds 3-6 reran unchanged evidence that master's landings voided (head moves, merges) or that F4 blocked on the VMs. Class: a gate quest whose evidence takes hours runs at a head master keeps moving. What ends it: cluster-gate's evidence runs once, at the merge c5dcd6317 (master 42af96e31); it merges master again only for a code change it needs, never to stay current; a defect a run finds becomes its own quest and its rows rerun only at that quest's landing; cluster-gate itself changes no product code.; the count resets after a design-lens APPROVE reviewed after it.
 
 Lead, 2026-12-30 (converge): ruling: Adopts the architecture review at Xapiand:c6d57ff0c (.campaign/xapiand/reviews/cluster-gate-architecture.md): each row keyed to the code it must hold at. The gate's harness lands now as an increment once vm-check 261230-200539-269f04 and branch CI pass; job ids go in the journal, the report is written once at the verdict; the R2/R3 seeded tiers, VM power loss and R9 fuzz hours become cluster-gate --later checks, as the quest's When done already prescribes, and release gets a criterion that they pass at its commit; A4 splits to a strata quest, A5/A8/A10 to a harness-first quest; the short rows run once, after every first-release quest whose file set meets the gate's job inputs has landed (set computed from state.json, not typed). Runs before then are probes.; the count resets after a design-lens APPROVE reviewed after it.
+
+Lead, 2026-12-30 (converge): split A4 into cluster-gate-sim.
 
 ## When done
 

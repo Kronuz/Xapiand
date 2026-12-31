@@ -132,7 +132,7 @@
       "extend": 3
     },
     "cluster-gate": {
-      "at": 1798685354.856747,
+      "at": 1798685567.4119911,
       "base": {
         "correctness": 0,
         "design": 0
@@ -148,12 +148,15 @@
           "at": "2026-12-30T20:49:15",
           "was": "converge cluster-gate: its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept cluster-gate design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge cluster-gate --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/cluster-gate-architecture.md (templates/architecture.md), which the decision cites",
           "what": "ruling: Adopts the architecture review at Xapiand:c6d57ff0c (.campaign/xapiand/reviews/cluster-gate-architecture.md): each row keyed to the code it must hold at. The gate's harness lands now as an increment once vm-check 261230-200539-269f04 and branch CI pass; job ids go in the journal, the report is written once at the verdict; the R2/R3 seeded tiers, VM power loss and R9 fuzz hours become cluster-gate --later checks, as the quest's When done already prescribes, and release gets a criterion that they pass at its commit; A4 splits to a strata quest, A5/A8/A10 to a harness-first quest; the short rows run once, after every first-release quest whose file set meets the gate's job inputs has landed (set computed from state.json, not typed). Runs before then are probes.; the count resets after a design-lens APPROVE reviewed after it"
+        },
+        {
+          "architecture": "387bf17817897fea7fb5dfe3d1d871609ac177be",
+          "at": "2026-12-30T20:52:48",
+          "was": "converge cluster-gate: its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept cluster-gate design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge cluster-gate --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/cluster-gate-architecture.md (templates/architecture.md), which the decision cites",
+          "what": "split A4 into cluster-gate-sim"
         }
       ],
-      "evidence": 6,
-      "ruling": {
-        "text": "Adopts the architecture review at Xapiand:c6d57ff0c (.campaign/xapiand/reviews/cluster-gate-architecture.md): each row keyed to the code it must hold at. The gate's harness lands now as an increment once vm-check 261230-200539-269f04 and branch CI pass; job ids go in the journal, the report is written once at the verdict; the R2/R3 seeded tiers, VM power loss and R9 fuzz hours become cluster-gate --later checks, as the quest's When done already prescribes, and release gets a criterion that they pass at its commit; A4 splits to a strata quest, A5/A8/A10 to a harness-first quest; the short rows run once, after every first-release quest whose file set meets the gate's job inputs has landed (set computed from state.json, not typed). Runs before then are probes."
-      }
+      "evidence": 6
     },
     "consensus-snapshot-progress": {
       "at": 1798086999.131606,
@@ -26953,8 +26956,51 @@
       "risk": "critical",
       "status": "active",
       "title": "The release's cluster gate",
-      "updated": "2026-12-30T20:49:15",
+      "updated": "2026-12-30T20:52:48",
       "worktree": "../Xapiand-wt/xapiand/cluster-gate"
+    },
+    "cluster-gate-sim": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:Build + unit + smoke",
+          "level": "light",
+          "minutes": 150,
+          "name": "build-test"
+        },
+        {
+          "cmd": "ci:Functional E2E (docs)",
+          "level": "light",
+          "minutes": 120,
+          "name": "e2e"
+        },
+        {
+          "cmd": "cmake -G Ninja -S . -B build-e2e -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLTO=OFF && cmake --build build-e2e -j4 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 3 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 5",
+          "level": "light",
+          "minutes": 90,
+          "name": "cluster"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "docs/gates/cluster-release.md",
+        "harness/cluster/gate*",
+        "harness/cluster/cluster.py"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness",
+        "design"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "critical",
+      "status": "planned",
+      "title": "The release's cluster gate (split from cluster-gate)",
+      "updated": "2026-12-30T20:52:48"
     },
     "cluster-harness": {
       "accepted": {
