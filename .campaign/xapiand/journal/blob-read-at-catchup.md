@@ -1,6 +1,6 @@
 # blob-read-at-catchup: journal
 
-State: waiting on quest install-activation-reads (strata; the lead's ruling 2026-12-31): its landing and a strata pin bump, then the evidence round
+State: waiting on jobs (evidence round at db97aa3ba; ids follow)
 Quest: .campaign/xapiand/quests/blob-read-at-catchup.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,33 +12,6 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- A1: locate the write/publication race behind "ends before its locator's size" (shard_group.cc read_stored, shard.cc read path).
-- A1 finding (by reading; the test below shows it). Path: the restart's replay at a replica that does not lead.
-  The race is not between apply's write and its own index write: on every apply (leader, follower, install)
-  strata::group's apply_entry runs the entry's file effects (pwrite of the volume bytes) before its strata write,
-  in one chore item (strata b0d2321f include/strata/group/group.hh:1124-1150), so a live apply orders them.
-  The race is at recovery (replication-group.md "Recovery" steps 1-4, strata b0d2321f docs/mechanisms/replication-group.md:143-153):
-  1. Strata opens at its durable head P_H, which can be past the last bundle's P_b (a strata commit whose bundle
-     did not publish: a refused or unwritten checkpoint publish before the kill).
-  2. The file set is truncated to the bundle's lengths at P_b (file_set.hh:132, via group.hh:1691): the volume
-     bytes of entries (P_b, P_H] are cut, while strata's documents in (P_b, P_H], with locators into them, are
-     visible at once.
-  3. The replay re-runs those entries' effects as Core delivers them; `readable()` (group.hh:539, readable_at_ =
-     P_H at group.hh:1701) is false until applied reaches P_H.
-  Xapiand never consults `readable()` (grep: no use in src/). At a replica that does not lead, the open's ready
-  point raises NotLeader and the open returns and serves (src/database/shard.cc:664-667) while the replay is below
-  P_H, and a prefix read's blob read goes straight to the volume: Shard::storage_get_stored (shard.cc:2412-2419)
-  -> ShardEndpoint::storage_read_blocking (shard.cc:1530-1540) -> read_stored EOF (shard_group.cc:200). The
-  leader's open waits in catch_up (read index past P_H), and read=linearizable waits in caught_up
-  (shard.cc:1628): neither sees it. 76 ms later the follower's replay passed the entry: 200.
-  The cause is in Xapiand (the host ignores the library's documented gate), not in strata.
-- A2 code at Xapiand:2f0bd9120: `readable(ShardGroup&, deadline, cancel)` (shard_group.cc, after caught_up) polls
-  group.readable(); Shard::storage_get_stored (shard.cc:2418) awaits it before the volume read. Test
-  tests/test_blob_visibility.cc: phase 1 in a child (3 blobs, checkpoint, 3 blobs, strata commit past the bundle,
-  SIGKILL); phase 2 the marker's member set to 2 (a non-voter: no leader, replay stays at P_b), each blob read must
-  answer not_available after its 200 ms bound, never "ends before"; phase 3 member 1 again, every blob byte-equal.
-  Job scripts in ~/.scratch/xapiand/blob-read-at-catchup/ (test_job.sh, mutant_job.sh, build_host.sh, a3_repro.sh).
-  Probe 261230-152823-cce61d (compile + run at 2f0bd9120).
 - Probes of the test (all at the fix, so the case that needs a non-leader cannot be built yet):
   1. 261230-152823-cce61d (2f0bd9120): compiles; marker rewritten to member 2 refused by write_marker (a founder's
      voters must name it).
@@ -96,28 +69,20 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   the staged set files replace the replica's own (:691); adopt (group.hh:1676-1701) counts the install and moves
   applied only after both, and readable() holds true across it. The read found the image's locator and read the
   replica's older, shorter volume 1; 200 ms later the files were the image's.
+- Strata quest install-activation-reads landed at strata:b0e267e7f99d (activate() renames the staged set files
+  before ix.install, strata docs/mechanisms/install-activation.md). Merged origin/master at c48abbebe (only
+  tests/cluster/test_ca_replace.py); pinned strata at b0e267e7 in db97aa3ba (header-compatible: applied_at gained
+  a defaulted token, no Xapiand caller). Mutant 05e3dddd1 (local branch mutant/blob-read-at-catchup-no-gate): the
+  gate's 3 lines removed atop db97aa3ba.
 
 ## Next
 
-1. The lead's ruling below. Then the fix, and the evidence round at its head (A2 live test, lone voter, fails-without
-   at a no-gate mutant of that head; A3 kill9 1-6; A4 TSan; A5 CI). The round was not queued at 16f4feeec: A3 fails
-   there (probe 261230-210139-5b60e5), and either fix moves the head.
+1. The evidence round at db97aa3ba (ids in Evidence): A2 live test, lone voter, fails-without at the no-gate mutant
+   05e3dddd1 (also A1: the 500 at P_H > P_b); A3 kill9 1-6; A4 TSan; A5 CI. Then the correctness review.
 
 ## Blocked on
 
-Lead: where A3's second path (an install's activation, above) is fixed. The outcome's rule, bytes visible before
-the index entry that names them, is broken inside strata's activate(); Xapiand's readable() gate cannot see it.
-1. strata (recommended, the cause): install.hh activate() replaces the staged set files before ix.install, and
-   group-install.md "Activation" steps 1-2 swap. A reader in between sees the old index over the image's files, which
-   extend the replica's own byte for byte (one log's deterministic placement; the replica is behind the image). A
-   crash repeat already tolerates it: staged_damage treats a missing staged set file as moved (required = false), and
-   activate skips it. A strata quest (its crash tests), then a pin bump that this quest lands with.
-2. Xapiand only, this file set: Shard::storage_get_stored reads a short record once more on the group's chore
-   (task::schedule_on{group.chore()}, after the activation's chore item), and a record still short answers 500.
-   Error path only, no hot-path cost, but a retry that covers the library's order rather than fixing it.
-Open either way: a reader holding the replica's old locator into a volume the image omits, which adopt's
-files_.recover removes after the install, gets no such file. Not seen in the probes; I would leave it to strata's
-quest under option 1.
+Lead: CMakeLists.txt in the set after footprint-residue lands (the strata pin bump db97aa3ba is on this branch).
 
 ## Evidence
 
@@ -168,6 +133,8 @@ and what it leaves open. Results and how it works go in the docs of the reposito
   return): read right after open_blocking, before the open lists the index, so no checkpoint moves them.
 - R7 The mutant ref is a local branch, mutant/blob-read-at-catchup-no-gate (the gate's 3 lines removed atop the
   head); never pushed.
+- R8 No local build this round: since the passing probe 261230-210128-992e8f the code changed only by the strata
+  pin (header-compatible) and a master test file; the round's jobs build incrementally in the quest's slot.
 
 ## Rulings (lead)
 
