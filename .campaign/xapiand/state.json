@@ -74985,6 +74985,38 @@
       "updated": "2026-11-21T11:27:36",
       "worktree": ""
     },
+    "torn-founding": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:Build + unit + smoke",
+          "level": "light",
+          "minutes": 150,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/cluster/identity.cc",
+        "src/cluster/identity.h",
+        "tests/cluster/test_cluster_node.cc",
+        "docs/design/cluster-membership.md",
+        "docs/mechanisms/cluster-identity*"
+      ],
+      "landed": [],
+      "lenses": [
+        "durability"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "A node whose founding a power cut tore restarts and founds again",
+      "updated": "2026-12-31T15:11:28"
+    },
     "traceback-arm64-unwind": {
       "accepted": {},
       "after": [],
