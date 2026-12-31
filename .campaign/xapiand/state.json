@@ -67923,16 +67923,17 @@
       ],
       "landed": [],
       "lenses": [],
-      "milestone": "first-release",
+      "milestone": "",
       "needs": [
         "root-close-answers-pending"
       ],
       "provides": [],
+      "reason": "D247: not a release criterion breach; after the release",
       "repo": ".",
       "risk": "normal",
       "status": "planned",
       "title": "A stale journal's refusal names the stale journal, not the pre-D2 layout",
-      "updated": "2026-12-30T04:43:16"
+      "updated": "2026-12-31T06:56:22"
     },
     "stash-claim-hint-d64": {
       "accepted": {},
