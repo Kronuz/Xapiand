@@ -27825,7 +27825,8 @@
       "files": [
         "docs/gates/cluster-release.md",
         "harness/cluster/gate*",
-        "harness/cluster/cluster.py"
+        "harness/cluster/cluster.py",
+        "harness/power_loss_check.sh"
       ],
       "history": [
         {
@@ -28038,7 +28039,7 @@
       "risk": "critical",
       "status": "active",
       "title": "The release's cluster gate",
-      "updated": "2026-12-31T06:56:02",
+      "updated": "2026-12-31T12:57:10",
       "worktree": "../Xapiand-wt/xapiand/cluster-gate"
     },
     "cluster-gate-rows": {
