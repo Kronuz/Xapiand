@@ -1,6 +1,6 @@
 # deposed-turn-held: journal
 
-State: blocked on lead: the holder and its fix are in strata (group.hh adopt); see Blocked on
+State: blocked on adopt-answers-waiters (strata fix), blob-read-at-catchup and tsan-unit-races (file sets); see Blocked on.
 Quest: .campaign/xapiand/quests/deposed-turn-held.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -60,6 +60,12 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
    the leader's log alone; run it at the old pin for the FAIL line (A2), then A3/A4 jobs.
 
 ## Blocked on
+
+Lead, 2026-12-31: answered. Option 1 is the fix, in strata quest adopt-answers-waiters (its own quest, not folded
+into install-activation-reads, which has landed); this quest lands after it. When it lands and blob-read-at-catchup
+has landed, the lead adds CMakeLists.txt (the strata pin), src/database/shard.cc (the A2 hold after the schema
+record read) and src/database/shard_group.cc (compacted -> 503 at propose_entry; after tsan-unit-races, which also
+takes shard_group.cc) to the file set. A2 here is the Xapiand-level test; the strata unit tests are that quest's.
 
 The holder and its fix are in strata (another repository; the quest's file set has no strata path). Lead: open a
 strata quest (or fold into install-activation-reads, which changes the same activation path on strata main), then
