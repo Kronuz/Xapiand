@@ -1,6 +1,6 @@
 # root-close-answers-pending: journal
 
-State: waiting on jobs (evidence round at 01d39ec9a; ids follow)
+State: waiting on jobs 261231-062414-d7776a 261231-062418-8379ce 261231-062423-b2a206 261231-062428-3f55e5 261231-062433-50717f 261231-062438-9528a3 261231-062443-242451 261231-062449-f98699 261231-062453-7e1224 261231-062459-50a13e 261231-062502-c2ad95 261231-062505-2fc768 261230-234241-7c2c0d 261230-234259-603042 261230-234309-3bb24c (evidence round at fb590772c)
 Quest: .campaign/xapiand/quests/root-close-answers-pending.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -113,6 +113,20 @@ after af0737909.
 Jobs prove criteria by their tags (`--for A1`); paste `campaign brief`'s generated table here. A row cites only
 what proves its criterion. Name the other jobs examined below the table; answer each message by its id (msg-N).
 
+Round 3c (code Xapiand:01d39ec9a, evidence round at fb590772c; G2): suite build-test 261231-062414-d7776a; teardown
++ test_node 261231-062418-8379ce (A1-A3, with the new past-the-bound case); mutants on 01d39ec9a (`<name>-r3c`, same
+patch-ids), each `--for A3 --fails-without` (must FAIL): b2a206 pre-drain (dcfe1abf2), 3f55e5 graces (2a34bf6ae),
+50717f cancel at S (0d0c489ca), 9528a3 Stop 2 at S (b78b860be), 242451 wait and join at S (7fbd4adc1; N6: both
+tests run, either failing fails it), f98699 unbind at S (bbba8b9a0), 7e1224 no reserve (4c08857d1; N7: both
+counted), 50a13e abandon-only, G2's mutant (r3-cancel-abandon-reverted, 4aed84ec0). Probes (--long): ASan
+past-the-bound 3x at the head 261231-062502-c2ad95 (must pass), at 4aed84ec0 261231-062505-2fc768 (must FAIL or
+show the use-after-free). 7c2c0d, 603042, 3bb24c still queued and left (src unchanged since af0737909). Superseded
+by 01d39ec9a, not cancelled (contributors cancel nothing here; the lead's call): round 3b's f74231 (running),
+b3619d and the seven -r3b mutants 9a8366 ed6a85 e40595 e85e83 df5e12 aaaa27 5a0f40.
+Design re-check nits: N6, N7 fixed in the job commands above. N8 (no test of join's recompute after a left
+quiesce, manager.cc:1550; a mutant dropping it costs a left quiesce 1.5 s of grace): not done, optional per the
+review; it needs a quiesce held past its slice in a process test, not trivial.
+
 Round 3b (code Xapiand:fe34407a5, evidence round at fc36e8230): suite build-test 261231-060749-f74231; teardown +
 test_node 261231-060806-b3619d (A1-A3); the seven mutants rebased on fe34407a5 (`<name>-r3b`), each `--for A3
 --fails-without` (must FAIL): 9a8366 pre-drain at master's bound (4909b591e), ed6a85 graces from D (090d41f42),
@@ -132,11 +146,11 @@ fail: ASan's use-after-free, or the test's FAIL). Superseded by af0737909: 26123
 
 | Criterion | Evidence |
 |---|---|
-| A1 | <b3619d (close-join)>; fails without: 261230-073845-979c10 |
-| A2 | <b3619d (close-run, close-record)>; fails without: 261230-073849-3f951b, 261230-073852-6d878a |
-| A3 | <b3619d (unbind-bound, unbind-bound-closed, unbind-reserve, closed_unbind, test_node)>; fails without: 261230-073842-ab2100, 261230-073855-4c7971, <9a8366, ed6a85, e40595, e85e83, df5e12, aaaa27, 5a0f40> |
+| A1 | <8379ce (close-join)>; fails without: 261230-073845-979c10 |
+| A2 | <8379ce (close-run, close-record)>; fails without: 261230-073849-3f951b, 261230-073852-6d878a |
+| A3 | <8379ce (unbind-bound, unbind-bound-closed, unbind-reserve, closed_unbind, test_node)>; fails without: 261230-073842-ab2100, 261230-073855-4c7971, <b2a206, 3f55e5, 50717f, 9528a3, 242451, f98699, 7e1224, 50a13e> |
 | A4 | <none passed: 288abb failed (seed-rejoin x100, lead's, not examined)>; 261230-010311-07a688 (500 ms mutant) |
-| A5 | [ci] CI on the pushed branch; suite <f74231>; TSan 25x <7c2c0d> |
+| A5 | [ci] CI on the pushed branch; suite <d7776a>; TSan 25x <7c2c0d> |
 | A6 | `docs/mechanisms/node-teardown.md`, `docs/mechanisms/stop.md` ("The bound of each step") |
 
 Round 2's failures (code Xapiand:4a9b40b93): suite 261230-141650-fd7747 failed test_node's
@@ -155,6 +169,11 @@ closed-close-no-deadline (Xapiand:43af7f428), save-reload-500ms (Xapiand:b72dca6
 (Xapiand:de041755c), abandon-at-reserve (Xapiand:b7c427e00), unbind-reserve-reverted-r3 (Xapiand:b117fd48b).
 
 Review findings, by id (closed ones and round 1-2 sizing in the history):
+- Design re-check (at fe34407a5, CHANGES), G2 fixed in Xapiand:01d39ec9a. Class: the D16 bound shared by sequential
+  steps, goes on vs abandons; each abandoning row needs a case that reaches its abandon. Sites: quiesce (master's,
+  value in the unit test), Stop 1's wait and Stop 3 (registry/shutdown tests), the cancel (new: past the bound),
+  Stop 2 (autocommit test, Stop 2's own end), unbind (unbind-bound-closed). Test: `a_chore_running_past_the_bound_
+  abandons_the_stop`; mutant 4aed84ec0 (abandon only), plain 50a13e and ASan 2fc768.
 - Design review (reviews/root-close-answers-pending-design.md at 96698255b, CHANGES), fixed in Xapiand:af0737909:
   - D1: the chores' cancel keeps D and abandons on false (no close, no destroy_roots). Class: the D16 bound shared by
     sequential steps, goes on vs abandons; sites: every row of the table, each now by `stop_bounds`. Test:
