@@ -21217,6 +21217,21 @@
         "todo": "e1719e50"
       },
       "text": "to do, critical path first:\ntodo: resume footprint-residue (its journal waits on jobs 261231-022318-263fa2 and 261231-022319-cbada4, which passed 0 min ago; new): `campaign status footprint-residue`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T04:49:02",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T04:49:02",
+      "by": "campaign",
+      "closed": "answered in its journal (Lead, 2026-12-31, A4's 504s); State is stale until the running contributor's next commit",
+      "id": "msg-1650",
+      "settles": {
+        "todo": "8c0e9a86"
+      },
+      "text": "to do, critical path first:\ntodo: answer put-fresh-409 (its journal waits on the lead: blocked on lead: A4's 504s are a relayed write outliving its forward's share; the fix is outside the file set (Blocked on); it asks: A4's 504s (above): the fix is where a relayed write's deadline is made, outside the file set (quest Decisions). Options:; new): `campaign status put-fresh-409`, answer it (`campaign message put-fresh-409 TEXT`), or park it with a reason"
     }
   ],
   "pins": [
