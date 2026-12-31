@@ -1,6 +1,6 @@
 # cluster-gate: journal
 
-State: evidence round at 8f091a7a3
+State: waiting on jobs 261231-123958-6e61af 261231-124002-6b4fcd 261231-124006-33ff8a 261231-124010-461588 261231-124032-4ee566 261231-124038-e571d5 261231-124046-e5206f 261231-124050-615df8 261231-124056-4858d7 261231-124104-8c1e04 261231-124115-1a18ef 261231-124201-58ca7c 261231-124207-a88098 261231-124214-87640a (evidence round at 8f091a7a3; jobs at 52772cf8f): A1 VM checklist 6e61af, A1 cluster check 1a18ef, A2/A3 partition seeds 1-5 6b4fcd, A2 power loss seeds 3 and 4 33ff8a, 461588, A9 fuzz builds 4ee566, 615df8 and smokes e571d5 (fuzz_rpc_methods), e5206f (fuzz_index_pattern), 4858d7 (RPC lane), A13 8c1e04, A2/A3 kill9 seeds 1-18 58ca7c, a88098, 87640a (the 9455e9abb runs predate the master merge's src)
 Quest: .campaign/xapiand/quests/cluster-gate.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -114,19 +114,19 @@ Jobs prove criteria by their tags (`--for A1`). Round 2's ids are in docs/gates/
 
 | Criterion | Evidence |
 |---|---|
-| A1 | processes 261230-043748-d78774 (the `cluster` check); VMs 261230-200539-269f04 at c5dcd6317 (after the Linux build 261230-200539-2fa606) |
-| A2 | at c5dcd6317 (report "Jobs", "Round 3"): 63 process reruns 261230-200027-cae68c to 261230-200109-e3c7bc (5 of the 68 passed earlier at 9455e9abb), 20 power-loss and 40 partition jobs (canary 261230-200554-c92c4e), all after host build 261230-200328-086f34 or Linux build 261230-200539-2fa606 |
-| A3 | the same process and partition jobs (gate_faults.py checks leaders per term and digests) |
+| A1 | processes: `cluster` check 261231-124115-1a18ef; VMs 261231-123958-6e61af (after the Linux build 261230-200539-2fa606), both at 52772cf8f |
+| A2 | the gate sample (D247): kill9 seeds 1-18 261231-124201-58ca7c, -124207-a88098, -124214-87640a at 52772cf8f and 19-24 261230-200027-cae68c; SIGSTOP seeds 1-24 261230-200045-7b62f7, -200046-889d9a, -200047-84c40a, -200047-0a53ed at c5dcd6317; partition seeds 1-5 261231-124002-6b4fcd; power loss seeds 3 and 4 261231-124006-33ff8a, -124010-461588 (Rulings 12), at 52772cf8f. Past the sample: Blocked on 2 (F5) and 3 (waivers) |
+| A3 | the same process and partition jobs (gate_faults.py checks leaders per term and digests); F5 fails it in SIGSTOP seeds 146 and 151 (full tier) |
 | A4 | not runnable: group_sim_test takes no seed range (report "R4"); group-heal's 261123-161744-632918 is at strata:04e52312, pin is b0d2321f |
 | A5 | not run: harness missing (report "R5, R8, R10") |
 | A6 | needs a rerun under load: cluster's A6 jobs at Xapiand:63b37b04e, none under the consensus-fetch-macos load |
 | A7 | never run: no T11/T12/Q14 job exists (261124-160825-6198e5 and -b2b5ef are RESTORE A/B/A at rf = 1 only) |
 | A8 | not run: alpha.11 Linux build and the ingest/search/agg driver missing |
-| A9 | fuzz 261230-043700-29bd09, 261230-043704-21a3b7, 261230-043708-9be12a, 261230-043713-7e1487, 261230-043717-95445c (shard RPC), 261230-043725-b1ed6d, 261230-043730-b4f34e, 261230-043735-4d2052 (RPC lane); index patterns blocked (Blocked on 2); sanitizers: CI |
+| A9 | 10-minute smokes at 52772cf8f: fuzz_rpc_methods 261231-124038-e571d5, fuzz_index_pattern 261231-124046-e5206f (build 261231-124032-4ee566), RPC lane 261231-124056-4858d7 (build 261231-124050-615df8); sanitizers: CI |
 | A10 | not run: samplers missing |
 | A11 | D113 (PLAN.md): Q4 is 3 to 5 local VMs, R8 against the Xapian-era cluster, scale rows after the release (D35) |
 | A12 | docs/gates/cluster-release.md |
-| A13 | pins: strata b0d2321f contains strata-journal-behind's a16bd14f; consensus 1f288fc1 pins no strata; probe 261230-043740-3ab75d |
+| A13 | pins: strata b0d2321f contains strata-journal-behind's a16bd14f; consensus 1f288fc1 pins no strata; probe 261231-124104-8c1e04 at 52772cf8f |
 
 Examined, not evidence (round 1, report "Jobs" last paragraph): 261230-003907-7ca8ce (F2, exit 2), 261230-003926-11b6ac
 (Linux build: deadline, then OOM), 261230-003941-e8d2b1 (probe path), 261230-004422-5d40eb (fuzz link),
