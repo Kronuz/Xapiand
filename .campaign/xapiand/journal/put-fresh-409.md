@@ -1,6 +1,6 @@
 # put-fresh-409: journal
 
-State: working: A4's TSan run 261231-011520-35fba4 failed on 504s; diagnosing which bound fires
+State: blocked on lead: A4's 504s are a relayed write outliving its forward's share; the fix is outside the file set (Blocked on)
 Quest: .campaign/xapiand/quests/put-fresh-409.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -18,12 +18,13 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   refused until the deadline is busy, 503 with Retry-After over HTTP (local: 26 checks ok, 19 s).
   request-deadline.md's replacement is under Result. Mutant ref mutant/put-fresh-409 (Xapiand:41db58c2a):
   head with handler.cc and index_resolver_lru.{cc,h} at master, the tests kept.
+- A4's 504s diagnosed on a marker TSan build (.scratch/put-fresh-409): a relayed write's serving node keeps its
+  own 8 s while the relayer's forward has its share; "Cause of A4's 504s" and Blocked on. No code changed.
 
 ## Next
 
-1. A4 failed (261231-011520-35fba4): test_put_fresh_http under TSan, 1-4 of 144 PUTs per index answered 504
-   "shard rpc: timed_out" (fresh_none0/2, fresh_quorum1/2), every document read back. Find which bound fires
-   (marker TSan build in .scratch/put-fresh-409), then fix or rule; one evidence round.
+1. On the lead's ruling below (Blocked on): (a) in this quest or another, then rerun A4; (c) the test's contract and
+   one evidence round.
 
 ## Cause (A1)
 
@@ -48,9 +49,54 @@ A second effect of the same shape (tests/test_put_fresh_http.py, every document 
 in prepare (handler.cc:551-561) loses to concurrent offers of other fields and gives up after SCHEMA_RETRIES (10):
 500 "Cannot update schema while preparing: Too many retries" for 1 of 160 PUTs on one node, 22 of 160 on three.
 
+## Cause of A4's 504s
+
+261231-011520-35fba4 (TSan, ctest -j4 beside other jobs): 1-4 of 144 PUTs per index answered 504 "shard rpc:
+timed_out", each document stored. Local repro on a marker TSan build (.scratch/put-fresh-409, markers.patch, reverted):
+3 concurrent runs of the three-node case beside 8 hogs, 32 of 2592 PUTs answered 504; one run on a quiet host, 0 of
+2592 in 3 rounds (longest forward 1.7 s, prepare up to 1.66 s with 14 refusals).
+
+The two bounds disagree:
+
+1. The relayer's forward ends at its share of the request's 8 s (src/cluster/write_route.cc:309, `share(deadline,
+   possible)`, max_attempts 2): 4 s for a first forward, 2.9-3.2 s for one after a not_leader. Past it the call fails
+   timed_out and the relayer answers 504 (sent, so unknown outcome).
+2. The serving node never sees that deadline: serve_forward_write (write_route.cc:377-440) ignores
+   `call->deadline()`, and HttpRelay::run (src/server/http_relay.cc:158-181) builds a new Request, so
+   `bound_of` gives it 8 s from its own arrival (search_views.cc:164-175). This quest's schema offers retry to that
+   deadline (handler.cc prepare, update_schema, write_schema, DocIndexer::take).
+
+At the 32 504s: the forward ended at its share (median 3.99 s, min 2.94 s); at the serving node the prepare's offers
+took median 4.35 s (max 5.45 s, 4-14 refusals) with median 3.64 s (min 2.54 s) left on its own deadline; every write
+was stored and the serving node answered 202/204 a median 0.78 s (0.05-1.53 s) after the relayer had answered 504.
+So the inner retry outlives the RPC that answers the client: the class "a relayed write's serving node waits no
+longer than its relayer waits for it", whose sites are every wait under the serving node's bound (the schema offers,
+take_turn's turn_deadline, the settings joins, the shard map reads, ack=none's caught_up). Before this quest the
+offers stopped at 10 refusals with a 500, so the mismatch was hidden here, not absent.
+
 ## Blocked on
 
-Nothing. Both items answered by the lead (2026-12-31, under Rulings): option (a), and the schema offers accepted.
+A4's 504s (above): the fix is where a relayed write's deadline is made, outside the file set (quest Decisions).
+Options:
+
+- (a) Recommended. The serving node of a relayed write takes the relay call's deadline: serve_forward_write passes
+  `call->deadline()` into `LocalWrites::serve`/`serve_stream` (src/cluster/write_route.{h,cc}), HttpRelay sets it on
+  the view's Request (src/server/http_relay.{h,cc}), and `deadline_of` takes the earlier of its own budget and that
+  (src/server/search_views.{h,cc}); docs: shard-groups.md's `bound_of` row ("a relayed part at its serving node")
+  and request-deadline.md (held by root-close-answers-pending). No wire change: the transport already carries the
+  call's deadline. Every serving-node wait then ends inside the relayer's share and answers 503 busy. One point for
+  the lead: the served deadline is the call's timeout from receipt, so a busy decided at that instant reaches the
+  relayer after its own timer (still 504); the serving node needs a reply allowance (for example its deadline less
+  a fixed allowance, or less a fraction of the call's timeout). Tests: test_put_fresh_http as it is (A2), plus a
+  test that a relayed write refused past its forward's share answers 503, not 504.
+- (b) In the set: the offers end at `share(until, max_attempts)`. Couples handler.cc to write_route's shares,
+  halves an in-place write's offers, and leaves the class's other sites. Not recommended.
+- (c) Rule the 504 honest (the write may still apply, and it did): test_put_fresh_http accepts 504 at a relayed
+  PUT if its document reads back by value (every 2xx too), still never 409/500. Leaves the mismatch for a later
+  quest.
+
+F1 (batching concurrent offers per index, schemas_lru.cc) would cut the median 9 refusals, so 504s get rarer,
+but it does not fix the mismatch.
 
 ## Evidence
 
@@ -66,7 +112,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | A1 | [artifact] `.campaign/xapiand/journal/put-fresh-409.md` "Cause (A1)", from the R8 driver's local repro with markers (r8/out-mark) |
 | A2 | 261231-011437-31600f test_put_fresh_http at head; 261231-011450-4343ef fails-without at mutant/put-fresh-409 (Xapiand:41db58c2a); local: master run6 76 x 409, fix run5 ok |
 | A3 | 261231-011443-745852 test_put_fresh_node at head (25 refusals land, above the old count of 10; refused until the deadline: busy, 503 + Retry-After); 261231-011456-2849ac fails-without at the mutant; no count raised, no bound widened (the diff: SCHEMA_RETRIES removed, the write's own deadline) |
-| A4 | 261231-011520-35fba4 TSan, 25 rounds of test_put_fresh_{http,node}, test_restore_batch, test_indexing_restructure_{apply,counted,turn} |
+| A4 | <pending the lead's ruling (Blocked on); 261231-011520-35fba4 failed: 504s, cause above> |
 | A5 | CI on the pushed branch at 80060515c+ |
 
 Findings for the lead:
