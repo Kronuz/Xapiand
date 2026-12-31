@@ -21662,6 +21662,21 @@
       "id": "msg-1675",
       "notice": "skill landed bad2c79146b86ce55e6044a063a5d8aaffef19a0",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:bad2c79 campaign: land prune-clock (#94)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T15:32:47",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T15:32:47",
+      "by": "campaign",
+      "closed": "blob-read: 10 of 11 passed; A3 rerun with its host build (01873d, 6a518f)",
+      "id": "msg-1679",
+      "settles": {
+        "todo": "a6aa8880"
+      },
+      "text": "to do, critical path first:\ntodo: resume blob-read-at-catchup (its journal waits on jobs 261231-130505-768cb8, 261231-130506-612bde, 261231-130506-277d41, 261231-130507-3ec45f, 261231-151422-36ca5c, 261231-130508-092325, 261231-130508-62e25f, 261231-130509-3a89ea, 261231-130509-fdd9f2, 261231-130509-9137d7 and 261231-130510-d1098f, which ended (done, failed) 1 min ago; new): `campaign status blob-read-at-catchup`, read them, or park it with a reason"
     }
   ],
   "pins": [
