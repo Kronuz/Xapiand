@@ -48,7 +48,7 @@ States of one index's schema at one node: **none** (no cached record), **cached 
 | A document write that adds no field | read the record (one RPC; cached v) | shard from the schema, route; no root call | as cached v (its own proposal is another request's) |
 | A write that adds fields (A' = A merged with them) | read the record, then as cached v | propose `attributes` at v -> proposing v | a second writer proposes on its own at v |
 | `attributes` applied at v' | - | - | keep the answer's record at v' (cached v'); the write routes by A' |
-| Refused: version_conflict, current c | - | - | forget, read (cached c), merge again: no change left -> route by A_c; a type conflict -> 400 as a single node; else propose at c; at most `SCHEMA_RETRIES` rounds (DatabaseHandler), then its "Too many retries" error, as a single node |
+| Refused: version_conflict, current c | - | - | forget, read (cached c), merge again: no change left -> route by A_c; a type conflict -> 400 as a single node; else propose at c; again until the write's deadline (DatabaseHandler, `offer_refused`), then busy (503), as a single node |
 | Refused: unknown (no root leader, no answer) | - | - | 503 with Retry-After; the document is not written |
 | Root epoch moves, the path named or a whole drop (path invalidation below) | - | drop -> none | the answer still settles it; the cache drops |
 | Redirect, unknown group, incarnation mismatch | - | forget -> none | as left |
