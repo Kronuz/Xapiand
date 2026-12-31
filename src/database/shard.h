@@ -159,12 +159,16 @@ public:
 	void collect_failure(const engine::Error& error, std::exception_ptr& eptr, size_t& valid, bool writes);
 
 	// What follows a write: its refresh level (DB_REFRESH, DB_REFRESH_WAIT_FOR), then its commit when it asked for
-	// one, else the debounced autocommit. A commit whose turn times out leaves the write standing (logged) for the
-	// autocommit; the caller is not failed.
+	// one, else the debounced autocommit. A step whose wait does not end in time (busy, not_available) leaves the
+	// write standing (logged) for what follows it; the caller is not failed.
 	task::task<void> finish_write(bool commit_);
 
 	// Commits what is applied; a commit that covers this caller's writes and is already in flight is joined.
 	task::task<bool> commit();
+
+	// The commit writes asked for: one whose wait does not end in time (busy, not_available) leaves the applied
+	// writes standing, logged, for the autocommit, whatever their flags, and does not fail them (false).
+	task::task<bool> commit_writes();
 
 	// A delete with an expected version removes the document only while it has that version (0: it does not exist).
 	task::task<void> delete_document(engine::docid shard_did, bool commit_ = false, std::optional<engine::rev> expected_ = std::nullopt);
