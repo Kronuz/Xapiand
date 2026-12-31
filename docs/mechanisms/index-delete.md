@@ -47,8 +47,8 @@ docs/design/one-delete.md):
    holders, waits for their answers, and answers `503` while the tombstone stays), patterns skip it, and the root
    refuses to create it again.
 3. Each holder leaves: it reads the tombstone, takes its own remove gate, writes a `leave.` intent, drops the
-   replicas of the record's shards, deletes its settings documents and caches, removes the intent, releases the
-   gate, and acks with a compare-and-set at the stamp. The last ack erases the record. The coordinator asks every
+   replicas of the record's shards, deletes its settings documents and caches, removes the intent, acks with a
+   compare-and-set at the stamp, and releases the gate. The last ack erases the record. The coordinator asks every
    holder that is up at once (a relayed DELETE, 5 s each), its own leave inline, and answers `204` after them;
    it holds no gate while it asks.
 4. A holder that was down leaves at its next start (`index_delete::reconcile`, the root's `tombstones` op), and
@@ -58,8 +58,9 @@ docs/design/one-delete.md):
    stops the node and its reachability probe). A cluster of one is its tombstones' only holder: its start leaves
    each one it finds, so a restart mid-delete completes it once.
 
-A holder's leave releases its gate before its ack, so a create that waited at the gate runs while the tombstone
-still stands, until the last ack erases the record. A create therefore places first and writes after: its resolve
+A holder's leave acks under its gate, so a create or a second leave that waited at that gate meets no tombstone
+naming this node (R6): the last ack erased the record, or the tombstone names only the holders still to leave. A
+second leave then acks nothing. A create places first and writes after: its resolve
 (`resolve_index_endpoints_impl`) asks the root to place the index before it stores the index's settings document or
 follows a record, and a refused place (`deleted` for a tombstone, 503) has written nothing on this node. After the
 erase the place records a new index, and the create writes it whole: settings, shards and documents. No settings
@@ -107,7 +108,7 @@ this node under its gate, as below, with the same `leave.` intent a holder write
 | DELETE whose drop fails past its first replica | `204`, the leave logged; the tombstone keeps the path fenced | `500`, the intent kept, the gate released |
 | DELETE, the root does not answer | `503`, nothing touched | (no root read) |
 | a write (PUT, POST, PATCH, document DELETE, COMMIT) while a leave is pending | `503` with Retry-After until the tombstone is gone (`pass_gates`) | waits at the gate |
-| a foreign schema's save or `--restore` into the index while a leave is pending | `503`: the placement answers `deleted` for a tombstoned record (`ShardMap::place`), before the create writes anything here | waits at the gate (a save); `--restore` takes no gate |
+| a foreign schema's save or `--restore` into the index while a leave is pending | `503` while the tombstone stands (a save that waited at this node's gate meets it only while another holder's leave is pending): the placement answers `deleted` for a tombstoned record (`ShardMap::place`), before the create writes anything here | waits at the gate (a save); `--restore` takes no gate |
 
 ### The root read's states
 
@@ -314,7 +315,7 @@ gate, held exclusive to its end. Its first replica's pin (`DatabasePool::begin_d
 or cancel, and then nothing is dropped: the intent goes and the request answers 503. Once that pin returns, the
 index is handed back marked `dropping`, so its next open deletes it: the drop is decided. The rest (that drop to its
 end, each later replica, the settings documents, the caches, the intent) is unrequested work the request waits for.
-A holder's leave runs the same steps under its own remove gate, released before it acks the tombstone.
+A holder's leave runs the same steps under its own remove gate and acks the tombstone before it releases it.
 
 | State \ event | first pin fails (deadline, cancel, any error) | first pin returns (or no replica) | the rest ends | the rest fails | a create at the path | the next start |
 |---|---|---|---|---|---|---|
