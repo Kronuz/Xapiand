@@ -1,8 +1,8 @@
 # root-close-answers-pending review: correctness
 
-Commit: Xapiand:ef1a2307d0d78aea3745b283c836919c23e4e6a1
-Verdict: CHANGES
-Date: 2026-12-30
+Commit: Xapiand:01d39ec9ae42210d0dedd966f52de96818f03c9c
+Verdict: APPROVE
+Date: 2026-12-31
 
 APPROVE: lands as is, at this commit's code, with no blocking finding. CHANGES: lands once each
 blocking finding's fix and its test pass the suite at the fixed commit; with only nits, an APPROVE.
@@ -125,3 +125,91 @@ Each event leads to the state the table says. A root left is final in both calls
 - The manager's abandoned exit after an unbind past its bound is read, not run (journal Rulings 6).
 - The session is a subagent of the lead, not a session titled `xapiand · reviewer root-close-answers-pending
   correctness`.
+
+## Re-check at 01d39ec9a (Commit: Xapiand:01d39ec9ae42210d0dedd966f52de96818f03c9c)
+
+Commit: Xapiand:01d39ec9ae42210d0dedd966f52de96818f03c9c
+Verdict: APPROVE
+Date: 2026-12-31
+
+The round above reviewed Xapiand:ef1a2307d and left F2. This one reviews its fix and every round since, against
+`git diff ef1a2307d..01d39ec9a -- src tests docs` (src/manager.cc, src/manager.h, src/cluster/server.h, test_node.cc,
+test_cert_renewal.cc, test_cluster_node.cc, the docs), and the stop in `XapiandManager::join` (manager.cc:1515-1700)
+with Node's unbind behind it. test_ca_replace.py's one change in that range is master's 8f2e0a87e. The branch head
+Xapiand:7e29102fc differs from 01d39ec9a only in the journal. The design lens reviewed the stop's table at the same
+commit; I cite its re-check where it covers the same ground.
+
+### Evidence I relied on
+
+- 261231-062414-d7776a: the suite at fb590772c (code = 01d39ec9a), 347 of 347.
+- 261231-062418-8379ce at 01d39ec9a: unbind-reserve (3.29 s), unbind-bound, unbind-bound-closed, close-run/record/
+  join, cluster_server_closed_unbind and test_node (all its cases) pass.
+- Mutants, each done with exit 1: 7e1224 (Xapiand:4c08857d1, no reserve: `before_unbind` returns the deadline;
+  unbind-reserve and the table both counted), f98699 (unbind given `before_unbind`), b2a206 (pre-drain at master's
+  bound), 3f55e5 (graces from D), 50717f (the cancel at `before_unbind`), 9528a3 (Stop 2 at `before_unbind`),
+  242451 (wait and join at `before_unbind`), 50a13e (Xapiand:4aed84ec0, the cancel's false goes on: FAIL
+  `CHECK(!destroyed)`).
+- ASan+UBSan in its own tree: the chore-past-the-bound test passes 3x at fb590772c (261231-083516-2744ba) and
+  fails at 4aed84ec0 with `use-after-poison` (261231-083518-c80873).
+- The round above's F1 evidence (aa77ae, ab2100) for the closed root's bounded close at unbind.
+- CI at 7e29102fc red only on cluster_ca_replace_process_cold-resigning, the hunt.md:877 recurrence.
+
+### What I checked myself
+
+No probe job: the question F2 left (does the manager hand unbind a spent deadline when the stop did its work in
+time) is now answered by a pure function's unit test and a Node-level test that, together, cover the path; nothing
+in between takes a bound of its own (point 2).
+
+Q2, F2. Lead ruling 14 took the round above's option (a): keep D16's one bound and reserve its last slice for
+unbind.
+- Where every step ends by S = D - `unbind_reserve`, unbind gets at least 1.5 s: the steps that go on end by S by
+  construction (`pre_drain` = S - http_stop, graces sized from S; manager.cc:418-420), the steps that abandon end
+  when their work does, and unbind takes D (manager.cc:1679). The idle closed root's close takes 0.41-0.59 s, 0.74 s
+  at worst (node-teardown.md:56-59, macOS). Master's exit 0 is kept there.
+- Tests that fail without it: unbind-reserve quiesces by S, sleeps to S, then calls `unbind(D)` and expects true
+  and the root gone (test_cert_renewal.cc:640-656); 7e1224 fails it. The stop_bounds unit test pins
+  `pre_drain`/`graces` to D - reserve and `unbind` to D (test_node.cc:1468-1492); f98699, b2a206 and 3f55e5 fail it.
+- 75 where a step abandoned: every abandon sets `abandoned_` before `_Exit(EX_TEMPFAIL)` (Stop 1 :1600-1606, cancel
+  :1612-1618, Stop 2 :1636-1639, Stop 3 :1663-1670, quiesce and unbind :1678-1683), each row tested (the design
+  re-check's point 2), the cluster's two at Node level only (C3).
+- What is still not master's: an abandoning step (Stop 1's wait, the cancel, Stop 2, Stop 3) that finishes between
+  S and D leaves unbind less than the reserve, and the stop may exit 75 where master exits 0. The converge ruling,
+  the journal's Round 3 table and node-teardown.md:55-56 state it; D245 does not (C1). The ruling refused a floor
+  past D, so this is the owner's call, not a defect of the fix.
+- closed_unbind's two comments now say what it tests (test_cluster_node.cc:48, 2008-2010), and the warning names
+  "the seeds' drain or the root's close" (manager.cc:1549, the round above's N7).
+
+Q3, what the rounds introduced.
+1. Use-after-free: none found. The cancel's false (round 3) now abandons: `close()`, `destroy_roots()`, Stop 2 and
+   the control loop's `destroy_roots` are skipped, and `_Exit` precedes every reset (manager.cc:1611-1647,
+   1686-1692). 2744ba vs c80873 shows the difference under ASan. Stop 3 still runs after it, as after Stop 1's
+   abandon on master, and touches no HTTP task.
+2. A step that overruns D: none past a poll. `cancel_all` polls each 1 ms (pool.cc:243-260), the drains 10 ms,
+   Stop 3's join clamps to [1, 10] ms, and unbind's waits end by its deadline plus one 5 ms sleep (the round
+   above's Q1). The bounds come from one function, read once per step (design re-check point 3).
+3. An exit code that lies: none found. `abandoned_` is only ever set to true, and exit 0 follows only when Stop 1
+   finished, `cancel_all` answered true, the drains left nothing running, Stop 3's join answered true and unbind
+   answered true. One loss in the tests, not the code: test_root_close's "leaves no root close" checks look for
+   round 0's old warning text (C2).
+
+### Findings
+
+| ID | Blocking | Kind | Introduced | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|---|
+| F2 | no | defect | this branch | Closed. Unbind keeps the last 1.5 s of the bound from the steps that go on, so a closed cluster of one whose steps end by S closes its root and exits 0, as on master. | unbind-reserve (8379ce pass, 7e1224 FAIL); test_node.cc:1468-1492 (f98699, b2a206, 3f55e5 FAIL); manager.cc:414-429, 1679; server.h:143-150 | done | no caller passes an expired deadline to the root's close | round 1 (Xapiand:6a1869a9f) |
+| C1 | no | nit | this branch | An abandoning step that finishes in (S, D) leaves unbind less than the reserve: exit 75 where master exits 0. The converge ruling states it, but PLAN D245 does not record that it narrows root-close-deadline F2's closure. It narrows user-visible behavior, so it is the owner's call (the design lens's N5). | PLAN.md:445; node-teardown.md:55-56; manager.cc:1663, 1679 | Owner: keep it and record it in D245 (recommended), or floor unbind past D (refused by Rulings 14). | no caller passes an expired deadline to the root's close | |
+| C2 | no | nit | this branch | `ROOT_CLOSE_LEFT` holds the quiesce warning's pre-c334b93bf text, so test_root_close.py:81 and :140 can no longer fail. run_case's DEADLINE_LINE still fails every case on the new line. cluster-membership.md:106 still says a closed root closes at unbind "with no deadline", which D245 changed. (Design N9, N10.) | test_cluster_process.py:398-400, 3711, 3943-3945; test_root_close.py:81, 140; cluster-membership.md:106; manager.cc:1549 | Update the constant, harness_selftest.py:46 and the doc row. | | |
+| C3 | no | gap | main | The manager's exit 75 after a left quiesce or a false unbind is read, not run, in any process test; both lines are master's (Rulings 6). (Design N11.) | manager.cc:1544-1551, 1678-1683 | Hunt candidate. | every wait in `unbind(deadline)` ends by its deadline | |
+| C4 | no | gap | this branch | `unbind_reserve` (1.5 s) is twice a worst case measured on loaded macOS only. Linux and FreeBSD closes are not measured. | server.h:143-145; node-teardown.md:56-59 | Measure the idle closed root's close on Linux and FreeBSD before release, or name the platform in the doc. | | |
+| N1 | no | gap | this branch | Carried: `drain`'s free-loop branch, unexercised (lead's call, Rulings 9). | node.cc:785-797 | Lead: accept | every wait in `unbind(deadline)` ends by its deadline | |
+| N6, N7 | no | gap, nit | this branch | Closed: node-teardown.md's unbind-stop row names the index's `close()` (line 39); the warning is reworded. | node-teardown.md:39; manager.cc:1549 | done | | |
+
+### Not run
+
+1. No process-level stop of a closed cluster of one whose steps run to S, or past it: F2's outcome rests on the
+   unit and Node-level tests above, which cover each half of that path.
+2. TSan 25x (261230-234241-7c2c0d, A5) is still queued at af0737909; this verdict does not stand in for it. Branch
+   CI at 7e29102fc is red on the ca_replace flake only.
+3. `unbind_reserve` on Linux or FreeBSD (C4).
+4. This session is a subagent of the lead, not a session titled `xapiand · reviewer root-close-answers-pending
+   correctness`.

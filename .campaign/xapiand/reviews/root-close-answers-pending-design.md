@@ -1,7 +1,7 @@
 # root-close-answers-pending review: design
 
-Commit: Xapiand:fe34407a574ef43e6794cc59519eff87cd47aa4b
-Verdict: CHANGES
+Commit: Xapiand:01d39ec9ae42210d0dedd966f52de96818f03c9c
+Verdict: APPROVE
 Date: 2026-12-31
 
 APPROVE: lands as is, at this commit's code, with no blocking finding. CHANGES: lands once each
@@ -143,3 +143,86 @@ ends 1.25 s before the cancel's bound).
    ended when I read them. This verdict does not stand in for them, and CI at 3f9b27056 was still running.
 3. Not re-checked: the correctness lens's Node-level paths (F1, A1-A3), the `unbind_reserve` sizing, N3, N4 and N5
    (owner's calls or hunt).
+
+## Re-check at 01d39ec9a (Commit: Xapiand:01d39ec9ae42210d0dedd966f52de96818f03c9c)
+
+Commit: Xapiand:01d39ec9ae42210d0dedd966f52de96818f03c9c
+Verdict: APPROVE
+Date: 2026-12-31
+
+The round above reviewed Xapiand:fe34407a5 and left G2. This one reviews G2's fix (Xapiand:01d39ec9a, tests only:
+`git diff fe34407a5..01d39ec9a -- src tests docs` is tests/test_node.cc alone) and, since the fix closes a branch of
+the stop's lifecycle, the whole stop in `XapiandManager::join` again (manager.cc:1515-1700 at 01d39ec9a) against the
+converge ruling. The branch head Xapiand:7e29102fc differs from 01d39ec9a only in the journal.
+
+### Evidence I relied on
+
+- 261231-062414-d7776a: the suite at fb590772c (code = 01d39ec9a), 347 of 347.
+- 261231-062418-8379ce: test_node (190 s, both held-chore tests and the stop_bounds unit test among its cases),
+  unbind-reserve, unbind-bound(-closed), close-run/record/join and cluster_server_closed_unbind, all pass.
+- 261231-062459-50a13e: G2's mutant Xapiand:4aed84ec0 (the cancel keeps D; at false it warns and goes on to
+  `close()`/`destroy_roots()`), FAIL `tests/test_node.cc:1718: CHECK(!destroyed)`. I read the mutant's diff: it
+  reverts only the abandon half (manager.cc:1612-1618), the bound unchanged.
+- 261231-083516-2744ba: the chore-past-the-bound test 3x under ASan+UBSan at fb590772c, in its own tree
+  (build-asan, .deps-asan), 5 checks pass each time. 261231-083518-c80873: the same at 4aed84ec0, FAIL
+  `CHECK(!destroyed)` and `AddressSanitizer: use-after-poison`.
+- The per-row mutants b2a206 (pre-drain), 3f55e5 (graces), 50717f (cancel at `before_unbind`), 9528a3 (Stop 2),
+  242451 (wait and join), f98699 (unbind), 7e1224 (no reserve): each done, exit 1.
+- CI at 7e29102fc failed only on cluster_ca_replace_process_cold-resigning "0 rounds judged" under ASan, recorded
+  in hunt.md:877 (the ca_replace sampling-race family); test_ca_replace.py's one change on this branch is master's
+  8f2e0a87e.
+
+### What I checked myself
+
+No probe job: the jobs above settle each question, and the rest is `file:line`.
+
+1. G2, closed. D1's class has two halves, and each now has a test that fails without it.
+   - The bound half (the cancel keeps D). The unit test checks `b.cancel == deadline` with and without an unbind
+     at 35 s and 2 s (test_node.cc:1468-1492), and the in-bound test (chore released at S + 250 ms, expects exit 0
+     and no chores' warning) fails when the cancel ends at S: 50717f.
+   - The abandon half (at false, nothing is destroyed). `test_a_chore_running_past_the_bound_abandons_the_stop`
+     releases the chore at D + 500 ms (test_node.cc:1706-1722). The frame's own destructor writes "CHORE_FRAME
+     destroyed under its chore" while `running` is set (test_node.cc:1633-1638), so the line survives `_Exit`. The
+     test expects 75, the warning and no such line. At 4aed84ec0 it fails (50a13e) and ASan sees the freed frame
+     (c80873); at the head it passes 3x under ASan (2744ba). The 500 ms margin makes the mutant's failure
+     deterministic: `cancel_all` returns false at D (pool.cc:243-260, 1 ms polls) and `destroy_roots` runs while
+     the chore still sleeps.
+2. The other seven rows and their branches.
+   - pre-drain and graces: no branch (they go on); unit-tested values, mutants b2a206 and 3f55e5.
+   - Stop 1's wait: finished, abandoned (`shutdown_abandons`), interrupted (`second_signal`).
+   - Stop 2: abandons at D (`autocommit_during_the_shutdown_drain`, `drained_in`), mutant 9528a3.
+   - Stop 3: abandons at D (`registry_that_cannot_close`), mutant 242451.
+   - unbind: true in every cluster test; false at Node level only (`unbind-bound`, `unbind-bound-closed`). The
+     manager's `abandoned_ = root_left || !unbind(...)` (manager.cc:1678-1683) is master's line (master
+     manager.cc:1653), run by no process test (journal history Rulings 6): N11.
+   - quiesce: true everywhere; its false branch (`root_left`: the warning, the bounds' recompute, exit 75 without
+     unbind, manager.cc:1544-1551) is reached by no process test either. The branch is master's, the recompute is
+     this branch's (N8). The only process checks that name it look for an old text (N9).
+3. The table is one mechanism. `stop_bounds` (manager.cc:414-429, manager.h:157-173) is the only source: join reads
+   `bounds.quiesce` :1547, `pre_drain` :1573, `wait` and `graces` :1588-1589, `cancel` :1612, `drains` :1627-1628,
+   `join` :1659/1663, `unbind` :1679. `deadline` appears in join only as stop_bounds' argument (:1541, :1550), and
+   `before_unbind` only inside stop_bounds (:418). `http_stop`, its one other input, comes from the full bound
+   (:1539), as on master.
+4. The abandon path does not free under the chore. After the cancel's false, `abandoned_` skips `close()`,
+   `destroy_roots()`, Stop 2 and the control loop's `destroy_roots`, and `_Exit(EX_TEMPFAIL)` comes before every
+   reset (manager.cc:1618-1647, 1686-1692). Stop 3 still runs, as after Stop 1's abandon on master, and with
+   `bounds.join` = D already reached it makes one 1 ms join. Overshoot past D: 1 ms at the cancel, 10 ms at Stop 3.
+
+### Findings
+
+| ID | Blocking | Kind | Introduced | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|---|
+| G2 | no | gap | this branch | Closed. The abandon half of the chores' cancel has its own fails-without test, and the bound half keeps its unit and in-bound tests. | test_node.cc:1706-1722; 50a13e (FAIL), c80873 (ASan FAIL), 2744ba (ASan pass 3x), 50717f; manager.cc:1611-1619 | done | the D16 stop bound shared by sequential steps: goes on vs abandons | round 3 (Xapiand:af0737909) |
+| N8 | no | nit | this branch | Carried: no test drops the bounds' recompute after a left quiesce. | manager.cc:1548-1551 | Optional, as above. | the D16 stop bound shared by sequential steps: goes on vs abandons | |
+| N9 | no | nit | this branch | Round 0 (Xapiand:c334b93bf) reworded the quiesce's warning to "The cluster's quiesce (the seeds' drain or the root's close) did not end by the stop's deadline". `ROOT_CLOSE_LEFT` still holds the old "The cluster's root close did not end ...", so test_root_close.py's two "node1 leaves no root close" checks can no longer fail. harness_selftest.py's DEADLINES list "as it logs it" keeps the old line too. Nothing is lost today: run_case fails every case on any line matching DEADLINE_LINE's "did not end by the stop's deadline", which the new text has. | test_cluster_process.py:398-400, 3711, 3943-3945; test_root_close.py:81, 140; harness_selftest.py:46; manager.cc:1549 | Point `ROOT_CLOSE_LEFT` and the selftest's line at the new text. | | |
+| N10 | no | nit | this branch | cluster-membership.md's `close()` row still says a closed node's own root closes at unbind "with no deadline ... must not be cut by a stop deadline already spent", and names the old warning. This branch passes the stop's deadline to that close (D245, F1). Rulings 7 left the file to the lead. | docs/mechanisms/cluster-membership.md:106; node.cc unbind's `root_->close(deadline)` | Reword to D245 and the reserve (node-teardown.md's text). | | |
+| N11 | no | gap | main | The manager's two cluster abandon branches, a left quiesce and an unbind that answers false, end in exit 75 by reading. No process test reaches either; their Node-level halves are tested. Master has both lines. | manager.cc:1544-1551, 1678-1683; journal history Rulings 6 | Hunt candidate: a process test that holds the root's close (quiesce) and one that holds a loop at unbind, each expecting 75. | | |
+| N3, N4, N5 | no | as above | as above | Unchanged: two tail reserves (owner's call), the unbounded tail after the drains (hunt), and an abandoning step that finishes in (S, D) exiting 75 where master exits 0, still not recorded in D245 (owner's call). | as above | as above | | |
+
+### Not run
+
+1. No probe job, so `.scratch/xapiand/review-root-close-answers-pending-design/` was not created.
+2. TSan 25x (261230-234241-7c2c0d, A5) is still queued at af0737909, and the older ASan pair 603042/3bb24c is
+   queued too. This verdict does not stand in for A5. Branch CI at 7e29102fc is red on the ca_replace flake only.
+3. No process-level run of the manager's quiesce or unbind abandon (N11).
+4. This session is a subagent of the lead, not a session titled `xapiand · reviewer root-close-answers-pending design`.
