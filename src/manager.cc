@@ -419,7 +419,7 @@ XapiandManager::stop_bounds(std::chrono::steady_clock::time_point deadline, std:
 	StopBounds bounds;
 	bounds.quiesce = std::min(deadline, std::max(deadline - http_stop, now + SHUTDOWN_GRACE_MIN));
 	bounds.pre_drain = goes_on - http_stop;
-	bounds.graces = goes_on;
+	bounds.graces = deadline;
 	bounds.wait = deadline;
 	bounds.cancel = deadline;
 	bounds.drains = deadline;
