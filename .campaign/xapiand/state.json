@@ -45776,7 +45776,7 @@
       "risk": "high",
       "status": "landed",
       "title": "cluster_node_leader_none: the leader_change bound under load",
-      "updated": "2026-12-22T03:41:22",
+      "updated": "2026-12-30T21:51:53",
       "worktree": ""
     },
     "lib-doc-nits": {
