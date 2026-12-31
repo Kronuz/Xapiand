@@ -1,6 +1,6 @@
 # tsan-unit-races: journal
 
-State: working: fix 2 option a (ack under the remove gate), R6 test and doc rewrite
+State: evidence round at 6ef1bac80
 Quest: .campaign/xapiand/quests/tsan-unit-races.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
