@@ -1,6 +1,6 @@
 # blob-read-at-catchup: journal
 
-State: waiting on jobs (evidence round at 924bceb29; ids follow)
+State: waiting on jobs 261231-045606-b09e17 261231-045610-a09948 261231-045614-e8ac23 261231-045617-8a18ba 261231-045621-8485d1 261231-045623-28aedc 261231-045627-25519a 261231-045630-93c38e 261231-045633-43f892 261231-045636-a4c49b 261231-045639-233d47 261231-045643-c34e06 (evidence round at 924bceb29, run at 6f24bf09d, --inputs src/**,CMakeLists.txt,cmake/**,tests/**)
 Quest: .campaign/xapiand/quests/blob-read-at-catchup.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -71,9 +71,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. The probes above. Then the evidence round at the new head: Debug live, lone voter, fails-without at a mutant of the
-   head; host build with A3; TSan build with its six runs; each build with its dependents in one call, test jobs with
-   --inputs; then the correctness review.
+1. The evidence round at 924bceb29 (ids in State). Then the correctness review.
 
 ## Blocked on
 
@@ -90,13 +88,13 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261231-013833-ab4a60 (fails-without at the no-gate mutant 05e3dddd1: the 500 at a follower with P_H > P_b); the read named in Doing (shard.cc open's NotLeader return, before readable()) |
-| A2 | 261231-013744-bda99d (live test), 261231-013745-ad9b4e (in-process lone voter), 261231-013833-ab4a60 (fails-without, mutant 05e3dddd1) |
-| A3 | 261231-013756-cfaff6 (kill9 seeds 1-6, GATE 3e5d9b74e; host build 261231-013755-c5cfe9) |
-| A4 | 261231-013821-39974a (TSan 25x in-process + test_pool blob cases); live 5x5: 261231-013822-eb2b3b, 261231-013823-17b65f, 261231-013824-6152ba, 261231-013825-c6fc62, 261231-013825-6d7345 (TSan build 261231-013820-884d30) |
-| A5 | [ci] quest branch pushed at 4f28efd5d |
+| A1 | 261231-045614-e8ac23 (fails-without at the no-gate mutant e1e931166: the 500 at a follower with P_H > P_b); the read named in Doing (shard.cc open's NotLeader return, before readable()) |
+| A2 | 261231-045606-b09e17 (live test, the replay held for a read), 261231-045610-a09948 (in-process lone voter), 261231-045614-e8ac23 (fails-without, mutant e1e931166) |
+| A3 | 261231-045621-8485d1 (kill9 seeds 1-6, GATE 3e5d9b74e; host build 261231-045617-8a18ba) |
+| A4 | 261231-045627-25519a (TSan 25x in-process + test_pool blob cases); live 5x5: 261231-045630-93c38e, 261231-045633-43f892, 261231-045636-a4c49b, 261231-045639-233d47, 261231-045643-c34e06 (TSan build 261231-045623-28aedc) |
+| A5 | [ci] quest branch pushed at 6f24bf09d's successor |
 
-Examined, not evidence: the round at 88dc5e52a/a7e185224 (its rows were 261230-185453-87b21e, 261230-185456-a05885, 261230-185501-625869, 261230-185513-ea9492, 261230-185526-2ba7ff and the live TSan sets, superseded by this round); probes 261230-210128-992e8f (live test at 5d0e05ff3, passed), 261230-210139-5b60e5
+Examined, not evidence: the round at db97aa3ba (261231-013744-bda99d, 261231-013745-ad9b4e, 261231-013833-ab4a60, 261231-013756-cfaff6, 261231-013821-39974a and the sets eb2b3b 17b65f c6fc62 6d7345 passed; 261231-013824-6152ba failed, the window missed); probes 261231-042803-d1ecc1, 261231-042805-489484, 261231-042806-5089ce; the round at 88dc5e52a/a7e185224 (its rows were 261230-185453-87b21e, 261230-185456-a05885, 261230-185501-625869, 261230-185513-ea9492, 261230-185526-2ba7ff and the live TSan sets, superseded by this round); probes 261230-210128-992e8f (live test at 5d0e05ff3, passed), 261230-210139-5b60e5
 (A3 diagnostic at d2243ed41, its 4 short-read lines), 261230-210131-e355df (its build); the failed round at 88dc5e52a:
 261230-185453-87b21e, 261230-185501-625869 (both the forced-state check), 261230-185513-ea9492 (A3, 6 short reads),
 261230-185546-c11fe6 (TSan set 5, the forced-state check); probes 261230-184319-c0e5f2 (fix, passed), 261230-184326-bf68b6 (mutant, failed as
