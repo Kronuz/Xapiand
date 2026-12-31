@@ -21787,6 +21787,12 @@
       "id": "msg-1686",
       "notice": "skill landed 972aeb457df324f2338bc517997ca539ac08cfcf",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:972aeb4 campaign: land rerun-after (#96)"
+    },
+    {
+      "at": "2026-12-31T17:20:03",
+      "by": "campaign",
+      "closed": "its to-do is done",
+      "id": "msg-1687"
     }
   ],
   "pins": [
@@ -75250,9 +75256,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "A node whose founding a power cut tore restarts and founds again",
-      "updated": "2026-12-31T15:12:20",
+      "updated": "2026-12-31T17:40:59",
       "worktree": "../Xapiand-wt/xapiand/torn-founding"
     },
     "traceback-arm64-unwind": {
