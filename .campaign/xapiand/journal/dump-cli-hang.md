@@ -1,6 +1,6 @@
 # dump-cli-hang: journal
 
-State: waiting on jobs 261230-205517-473e79 261230-205521-d93d64 261230-205524-fd0438 (evidence round at b7f2c8583)
+State: ready for review at b7f2c8583 (473e79 16 ok; fails-without d93d64 3 FAIL; probe fd0438 passed)
 Quest: .campaign/xapiand/quests/dump-cli-hang.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
