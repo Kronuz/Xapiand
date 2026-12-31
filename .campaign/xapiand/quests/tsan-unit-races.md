@@ -40,6 +40,19 @@ None.
 
 The lead: no test is deleted, skipped or narrowed; a timeout changes only with a measured reason.
 
+The lead, 2026-12-31 (fix 2): option a. The leave acks under its remove gate, so the gate frees only once the
+tombstone no longer names this holder; test_a_stale_leave_keeps_a_recreated_index is rewritten to that (the
+re-created index still stays) and docs/mechanisms/index-delete.md's R6 states the new order. One invariant, and it
+stays out of manager.cc (option b).
+
+The lead, 2026-12-31 (fix 1): src/database/shard_group.cc joins the file set when blob-read-at-catchup lands (this
+quest lands after it); run_blocking drops the work's frame and every reference to the error before it wakes its
+caller, the journal's diff.
+
+The lead, 2026-12-31 (failure 3, D247): test_node.cc:4142 (ack_none placement) did not reproduce in 40 local TSan
+runs and has no named cause; it moves to hunt.md with its runs. A1 and A2 cover failures 1 and 2; A5's CI is the
+check that it stays rare.
+
 ## May land early
 
 None.

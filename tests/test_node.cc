@@ -79,6 +79,8 @@
 #include "cluster/bounds.h"         // for cluster::testing::Bounds
 #include "cluster/deadline.h"       // for std::chrono::seconds(6)
 #include "cluster/groups.h"         // for cluster::Groups
+#include "cluster/server.h"         // for cluster::Server::unbind_reserve
+#include "engine/host_asio.h"       // for engine::AsioHost
 #include "database/shard_group.h"
 #include "database/utils.h"
 #include "database/wide_search.h"
@@ -1459,6 +1461,36 @@ static void test_the_http_grace_follows_the_time_left_in_the_budget() {
 	CHECK_EQ(XapiandManager::http_shutdown_grace(20000ms).count(), 7500);
 }
 
+// The stop's lifecycle table (docs/mechanisms/stop.md, "The bound of each step"): the steps that go on past their end
+// (the control's first drain, Stop 1's graces) leave unbind its reserve while an unbind follows; the steps whose end
+// abandons the stop (Stop 1's wait, the chores' cancel, Stop 2, Stop 3, unbind) keep the bound; the quiesce has the
+// slice ahead of the graces.
+static void test_the_stop_bounds_follow_the_lifecycle_table() {
+	const auto t0 = std::chrono::steady_clock::time_point(std::chrono::hours(1));
+	const auto reserve = cluster::Server::unbind_reserve;
+	for (const auto bound : {XapiandManager::default_shutdown_write_bound(), std::chrono::milliseconds(2000)}) {
+		const auto deadline = t0 + bound;
+		const auto http_stop = 2 * XapiandManager::http_shutdown_grace(bound);
+		for (const bool unbinds : {true, false}) {
+			const auto b = XapiandManager::stop_bounds(deadline, t0, http_stop, unbinds);
+			const auto goes_on = unbinds ? deadline - reserve : deadline;
+			CHECK(b.quiesce == std::min(deadline, std::max(deadline - http_stop, t0 + 250ms)));
+			CHECK(b.pre_drain == goes_on - http_stop);
+			CHECK(b.graces == goes_on);
+			CHECK(b.wait == deadline);
+			CHECK(b.cancel == deadline);
+			CHECK(b.drains == deadline);
+			CHECK(b.join == deadline);
+			CHECK(b.unbind == deadline);
+		}
+	}
+	// The default bound, 35 s: the quiesce until 5 s in, the drain until 3.5 s in with an unbind to follow.
+	const auto b = XapiandManager::stop_bounds(t0 + 35s, t0, 30000ms, true);
+	CHECK(b.quiesce == t0 + 5s);
+	CHECK(b.pre_drain == t0 + 3500ms);
+	CHECK(b.graces == t0 + 33500ms);
+}
+
 // A write admitted before the stop that waits for its turn is let finish while the budget has time and its request's
 // deadline holds (D238: the turn wait keeps its request deadline, request_budget, during a stop too): its turn comes
 // 5 s into a 25 s budget, within the write's deadline and the HTTP stop's first grace (10 s). The write applies, the
@@ -1556,8 +1588,9 @@ static void test_a_write_whose_turn_comes_after_its_deadline_answers_503_during_
 // A detached task (a timer's autocommit) that fires while the shutdown drains the control loop runs on that loop,
 // not on the draining thread: there it would wait for the turn or the commit of a task of that loop, which only that
 // thread resumes. The drain before the HTTP stop leaves it its two graces (2 x 250 ms in a 2 s bound), though the
-// autocommit cannot end. The stop ends in its bound, abandoning the index whose checkpoint cannot run, and leaves the
-// autocommit suspended in that checkpoint running: destroying its frame would leave the group a waiter to resume.
+// autocommit cannot end. Stop 2 waits for it to the bound, not to unbind's reserve; the stop ends in its bound,
+// abandoning the index whose checkpoint cannot run, and leaves the autocommit suspended in that checkpoint running:
+// destroying its frame would leave the group a waiter to resume.
 static void test_an_autocommit_during_the_shutdown_drain_runs_on_the_control_loop() {
 	const char* log_path = "node_late_autocommit.log";
 	const auto result = run_child([&] { late_autocommit_child(log_path); }, 90s);
@@ -1569,10 +1602,121 @@ static void test_an_autocommit_during_the_shutdown_drain_runs_on_the_control_loo
 	const auto http_in = stop_ms(log, "Stop 1: the HTTP service");
 	CHECK_GE(http_in, 0);
 	CHECK_LE(http_in, 2000 - 2 * 250 + 300);   // not at the deadline, with no time left for the requests
+	// Stop 2's end, not the process's: Stop 3's join waits for the held index to the bound either way.
+	const auto drained_in = stop_ms(log, "The control loop's unfinished tasks are left running");
+	CHECK_GE(drained_in, 2000 - 100);   // Stop 2 waited for the autocommit until the bound
 	const auto stopped_in = stop_ms(log);
-	CHECK_GE(stopped_in, 0);
+	CHECK_GE(stopped_in, drained_in);
 	CHECK_LT(stopped_in, 2000 + 800);
-	if (result.code != 75 || !left || http_in < 0 || http_in > 2000 - 2 * 250 + 300 || stopped_in < 0 || stopped_in >= 2000 + 800) {
+	if (result.code != 75 || !left || http_in < 0 || http_in > 2000 - 2 * 250 + 300 || drained_in < 2000 - 100 || stopped_in < drained_in || stopped_in >= 2000 + 800) {
+		std::fprintf(stderr, "%s\n", log.c_str());
+	}
+}
+
+// The child: a task on an HTTP loop awaits an index chore that runs, held, until `release` after the shutdown starts.
+// Prints whether the task's frame, where the chore's awaiter is, was destroyed while the chore still ran: the frame's
+// destructor writes it at once, since a stop that abandons ends the process before the child's own report.
+struct HeldChore {
+	std::mutex m;
+	std::condition_variable cv;
+	bool released = false;
+	std::atomic<bool> entered{false};
+	std::atomic<bool> running{false};
+	std::atomic<bool> frame_alive{false};
+	std::atomic<bool> destroyed_under_chore{false};
+};
+static HeldChore held_chore;
+
+static task::task<void> await_the_held_chore(IndexChores& chores) {
+	struct Frame {
+		Frame() { held_chore.frame_alive = true; }
+		~Frame() {
+			held_chore.frame_alive = false;
+			if (held_chore.running) {
+				std::fputs("CHORE_FRAME destroyed under its chore\n", stderr);
+			}
+		}
+	} frame;
+	co_await chores.run(engine::ChoreClass::query, [] {
+		held_chore.running = true;
+		held_chore.entered = true;
+		std::unique_lock<std::mutex> lk(held_chore.m);
+		held_chore.cv.wait(lk, [] { return held_chore.released; });
+		if (!held_chore.frame_alive) {
+			held_chore.destroyed_under_chore = true;   // its awaiter's frame is gone: the resume reads freed memory
+		}
+		held_chore.running = false;
+	});
+}
+
+[[noreturn]] static void held_chore_child(const char* log_path, std::chrono::milliseconds release) {
+	std::freopen(log_path, "w", stderr);
+	std::setvbuf(stderr, nullptr, _IONBF, 0);
+	Logging::handlers.push_back(std::make_unique<StderrLogger>());
+	RunningNode node("node_held_chore_data", std::to_string(abandon_port.port()));
+	if (!node.ready()) {
+		std::_Exit(2);
+	}
+	const auto bound = 4000ms;
+	manager()->shutdown_write_bound = bound;
+	auto* chores = new IndexChores(manager()->database_pool->work_pool());   // left: the process ends with it
+	auto& host = *manager()->http_hosts.at(0);
+	host.post_call([](void* arg) {
+		auto* c = static_cast<IndexChores*>(arg);
+		manager()->http_hosts.at(0)->spawn(await_the_held_chore(*c));
+	}, chores);
+	if (!eventually([] { return held_chore.entered.load(); })) {
+		std::_Exit(3);
+	}
+	const auto now = static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count());
+	L(-LOG_NOTICE, NOTICE_COL, "SHUTDOWN_AT {}", now);
+	manager()->shutdown(now, now);
+	std::this_thread::sleep_for(release);
+	{
+		std::lock_guard<std::mutex> lk(held_chore.m);
+		held_chore.released = true;
+	}
+	held_chore.cv.notify_all();
+	if (!eventually([&] { return node.exited(); }, 60s)) {
+		std::_Exit(7);
+	}
+	const int code = node.join();
+	std::fprintf(stderr, "CHORE_FRAME %s\n", held_chore.destroyed_under_chore ? "destroyed" : "kept");
+	Logging::finish();
+	Logging::join();
+	std::_Exit(code);
+}
+
+// The chores' cancel abandons the stop at the bound, never earlier: a task suspended on an HTTP loop awaits a chore
+// that runs past the bound less unbind's reserve and ends before the bound. The stop waits for it and goes on, and
+// the task's frame, where the chore's awaiter is, is not destroyed under the running chore (run it under ASan too).
+static void test_a_chore_running_into_unbinds_reserve_is_waited_for() {
+	const char* log_path = "node_held_chore.log";
+	const auto result = run_child([&] { held_chore_child(log_path, 4000ms - cluster::Server::unbind_reserve + 250ms); }, 90s);
+	CHECK(result.exited);
+	CHECK_EQ(result.code, 0);
+	const auto log = read_file(log_path);
+	CHECK(log.find("Index chores were still running") == std::string::npos);
+	CHECK(log.find("CHORE_FRAME kept") != std::string::npos);
+	if (result.code != 0 || log.find("CHORE_FRAME kept") == std::string::npos) {
+		std::fprintf(stderr, "%s\n", log.c_str());
+	}
+}
+
+// A chore still running at the bound abandons the stop: the same held chore, released 500 ms past the bound. The
+// stop exits 75 at the bound with the chores' warning, and the task's frame, where the chore's awaiter is, is never
+// destroyed under the running chore (run it under ASan too: going on to destroy_roots frees it).
+static void test_a_chore_running_past_the_bound_abandons_the_stop() {
+	const char* log_path = "node_held_chore_past.log";
+	const auto result = run_child([&] { held_chore_child(log_path, 4000ms + 500ms); }, 90s);
+	CHECK(result.exited);
+	CHECK_EQ(result.code, 75);   // EX_TEMPFAIL
+	const auto log = read_file(log_path);
+	const bool warned = log.find("Index chores were still running") != std::string::npos;
+	const bool destroyed = log.find("CHORE_FRAME destroyed") != std::string::npos;
+	CHECK(warned);
+	CHECK(!destroyed);
+	if (result.code != 75 || !warned || destroyed) {
 		std::fprintf(stderr, "%s\n", log.c_str());
 	}
 }
@@ -4758,6 +4902,9 @@ int main(int argc, char** argv) {
 		{"test_the_stop_runs_in_its_stated_order", test_the_stop_runs_in_its_stated_order},
 		{"test_a_registry_that_cannot_close_ends_the_stop_at_the_bound", test_a_registry_that_cannot_close_ends_the_stop_at_the_bound},
 		{"test_the_http_grace_follows_the_time_left_in_the_budget", test_the_http_grace_follows_the_time_left_in_the_budget},
+		{"test_the_stop_bounds_follow_the_lifecycle_table", test_the_stop_bounds_follow_the_lifecycle_table},
+		{"test_a_chore_running_into_unbinds_reserve_is_waited_for", test_a_chore_running_into_unbinds_reserve_is_waited_for},
+		{"test_a_chore_running_past_the_bound_abandons_the_stop", test_a_chore_running_past_the_bound_abandons_the_stop},
 		{"test_an_autocommit_during_the_shutdown_drain_runs_on_the_control_loop", test_an_autocommit_during_the_shutdown_drain_runs_on_the_control_loop},
 		{"test_a_write_waiting_for_its_turn_is_let_finish_while_the_budget_has_time", test_a_write_waiting_for_its_turn_is_let_finish_while_the_budget_has_time},
 		{"test_a_write_whose_turn_comes_after_its_deadline_answers_503_during_a_stop", test_a_write_whose_turn_comes_after_its_deadline_answers_503_during_a_stop},

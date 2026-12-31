@@ -46,6 +46,7 @@
 #include "database/utils.h"        // for DB_SLOT_VERSION
 #include "engine/document.h"       // for engine::Document
 #include "engine/error.h"          // for engine::Error, engine::errc
+#include "engine/host.h"           // for engine::sleep_for
 #include "engine/strata/document.h"  // for engine::strata::read_log_form, engine::strata::set_value
 #include "engine/strata/io_options.h"  // for engine::strata::posix_io_options
 #include "engine/strata/shard.h"   // for engine::strata::append_logged
@@ -246,6 +247,59 @@ place_blobs(const ShardGroupState& state, const Command& command, std::uint64_t 
 }
 
 
+
+namespace {
+
+// A test's switch (XAPIAND_GROUP_APPLY_HOLD=SECONDS): the first write with blobs a group applies waits on its chore
+// until a stored blob's read meets a replica that is not readable (blob_read_arrives), at most SECONDS, so that read
+// lands inside the replay (tests/test_blob_visibility_http.py). Inert when unset.
+std::chrono::seconds
+apply_hold() noexcept
+{
+	static const auto hold = [] {
+		const char* text = std::getenv("XAPIAND_GROUP_APPLY_HOLD");
+		return std::chrono::seconds(text != nullptr ? std::strtoull(text, nullptr, 10) : 0);
+	}();
+	return hold;
+}
+
+std::atomic<std::uint64_t> unreadable_reads{0};   // stored blob reads that met a replica not readable, while armed
+std::atomic<bool> hold_done{false};
+
+
+void
+hold_apply()
+{
+	if (apply_hold().count() == 0 || hold_done.load(std::memory_order_acquire)) {
+		return;
+	}
+	const auto until = std::chrono::steady_clock::now() + apply_hold();
+	while (unreadable_reads.load(std::memory_order_acquire) == 0 && std::chrono::steady_clock::now() < until) {
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
+	}
+	if (!hold_done.exchange(true, std::memory_order_acq_rel)) {
+		const auto met = unreadable_reads.load(std::memory_order_acquire);
+		if (met != 0) {
+			L_INFO("A group's apply held at its first write with blobs resumes: a stored blob's read met the replica not "
+				"readable (XAPIAND_GROUP_APPLY_HOLD)");
+		} else {
+			L_INFO("A group's apply held at its first write with blobs resumes after {} s with no stored blob's read "
+				"(XAPIAND_GROUP_APPLY_HOLD)", apply_hold().count());
+		}
+	}
+}
+
+}  // namespace
+
+
+void
+blob_read_arrives(ShardGroup* shard_group) noexcept
+{
+	if (apply_hold().count() != 0 && shard_group != nullptr && !shard_group->group.readable()) {
+		unreadable_reads.fetch_add(1, std::memory_order_acq_rel);
+	}
+}
+
 void
 ShardApplication::effects(const state& s, const strata::group::entry& e, strata::group::file_set& files)
 {
@@ -301,6 +355,9 @@ ShardApplication::effects(const state& s, const strata::group::entry& e, strata:
 	}
 	// Each in-place record at the offset the state names; a volume rotated out is sealed after its last record.
 	const auto placement = place_blobs(s, command, id);
+	if (std::any_of(command.writes.begin(), command.writes.end(), [](const auto& write) { return !write.blobs.empty(); })) {
+		hold_apply();
+	}
 	for (std::size_t w = 0; w < command.writes.size(); ++w) {
 		for (std::size_t b = 0; b < command.writes[w].blobs.size(); ++b) {
 			const auto& record = command.writes[w].blobs[b].record;
@@ -1138,6 +1195,29 @@ caught_up(ShardGroup& shard_group, task::cancel_token cancel)
 	co_await task::schedule_on{home};
 	if (error) {
 		std::rethrow_exception(error);
+	}
+}
+
+
+task::task<void>
+readable(ShardGroup& shard_group, std::chrono::steady_clock::time_point deadline, task::cancel_token cancel)
+{
+	// The group offers readable() and no waiter: only a reopen's replay holds it false, so the rare read that meets it
+	// polls, one atomic load a millisecond.
+	constexpr auto poll = std::chrono::milliseconds(1);
+	auto& group = shard_group.group;
+	while (!group.readable()) {
+		if (cancel.requested()) {
+			throw task::cancelled{};
+		}
+		if (group.damaged()) {
+			throw engine::Error(engine::errc::corrupt, group.damage_reason());
+		}
+		if (std::chrono::steady_clock::now() >= deadline) {
+			throw engine::Error(engine::errc::not_available, "The shard's replica here replays its log (applied through " +
+				std::to_string(group.applied()) + "): its stored blobs are not readable yet");
+		}
+		co_await engine::sleep_for(poll);
 	}
 }
 

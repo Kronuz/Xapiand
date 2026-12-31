@@ -411,6 +411,23 @@ XapiandManager::http_shutdown_grace(std::chrono::milliseconds left)
 	return std::max(std::chrono::duration_cast<std::chrono::milliseconds>(SHUTDOWN_GRACE_MIN), (left - SHUTDOWN_RESERVE) / 2);
 }
 
+XapiandManager::StopBounds
+XapiandManager::stop_bounds(std::chrono::steady_clock::time_point deadline, std::chrono::steady_clock::time_point now,
+	std::chrono::milliseconds http_stop, bool unbinds) noexcept
+{
+	const auto goes_on = unbinds ? cluster::Server::before_unbind(deadline) : deadline;
+	StopBounds bounds;
+	bounds.quiesce = std::min(deadline, std::max(deadline - http_stop, now + SHUTDOWN_GRACE_MIN));
+	bounds.pre_drain = goes_on - http_stop;
+	bounds.graces = goes_on;
+	bounds.wait = deadline;
+	bounds.cancel = deadline;
+	bounds.drains = deadline;
+	bounds.join = deadline;
+	bounds.unbind = deadline;
+	return bounds;
+}
+
 // The manager's Asio control-plane state, kept out of manager.h (which stays Asio-free).
 // One reactor, the control loop, and everything that runs on it as a task on its host (D13): the setup, the
 // shutdown checks, the signal reader, the housekeeping and the debounced autocommit. Nothing there waits;
@@ -1519,14 +1536,18 @@ XapiandManager::join()
 	// sizes them from what is left), the close the shortest grace at least: one behind a learner's install flight
 	// that does not answer is left there, to the next leader, and the process exits without unbinding (below).
 	const auto http_stop = http_service ? 2 * http_shutdown_grace(shutdown_write_bound) : std::chrono::milliseconds(0);
+	// Each step's share of the bound (stop_bounds): unbind keeps the last slice from the steps that go on past their end.
+	const auto began = std::chrono::steady_clock::now();
+	auto bounds = stop_bounds(deadline, began, http_stop, cluster_server != nullptr);
 	bool root_left = false;
 	if (cluster_server) {
 		cluster_server->set_replicas(nullptr);
 		cluster_server->set_writes(nullptr);
 		cluster_server->set_searches(nullptr);
-		root_left = !cluster_server->quiesce(std::min(deadline, std::max(deadline - http_stop, std::chrono::steady_clock::now() + SHUTDOWN_GRACE_MIN)));
+		root_left = !cluster_server->quiesce(bounds.quiesce);
 		if (root_left) {
-			L_WARNING("The cluster's root close did not end by the stop's deadline: left to the next root leader");
+			L_WARNING("The cluster's quiesce (the seeds' drain or the root's close) did not end by the stop's deadline: left to the next root leader");
+			bounds = stop_bounds(deadline, began, http_stop, false);   // no unbind follows: nothing is reserved for it
 		}
 	}
 
@@ -1546,10 +1567,10 @@ XapiandManager::join()
 	// The index registry's tasks that timers start (an idle close, a commit) still go to the control loop, which
 	// the drains run here: run on this thread instead, one could wait for a turn or a commit that a task of that
 	// loop holds, which only this thread resumes. The control is cleared when its scheduler closes (Stop 2).
-	// This drain has the root close's bound (above), ahead of the HTTP stop's graces: a detached task that
-	// cannot end (it waits for an index that a request or a held chore keeps) must not take the requests' time;
-	// Stop 2 drains what is left to the deadline.
-	drain_control(_rx->tasks, "control", deadline - http_stop, false);
+	// This drain ends ahead of the HTTP stop's graces and unbind's reserve: a detached task that cannot end (it waits
+	// for an index that a request or a held chore keeps) must not take the requests' time; Stop 2 drains what is left
+	// to the deadline.
+	drain_control(_rx->tasks, "control", bounds.pre_drain, false);
 
 	// This method should finish and wait for all objects and threads to finish
 	// their work. Order of waiting for objects here matters!
@@ -1563,8 +1584,10 @@ XapiandManager::join()
 		// stalled peer still holds, lets them finish for another grace, then stops and joins the reactors. The
 		// writes admitted are let finish within that; what is still running at the deadline is reported and abandoned.
 		// A SIGINT or SIGTERM that arrives from here on is an insistence: it ends the wait and the registry's.
-		const auto left = std::max(std::chrono::milliseconds(1), std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()));
-		http_service->set_shutdown_grace(http_shutdown_grace(left));   // before stop() starts, which reads it
+		const auto now = std::chrono::steady_clock::now();
+		const auto left = std::max(std::chrono::milliseconds(1), std::chrono::duration_cast<std::chrono::milliseconds>(bounds.wait - now));
+		const auto graces = std::max(std::chrono::milliseconds(1), std::chrono::duration_cast<std::chrono::milliseconds>(bounds.graces - now));
+		http_service->set_shutdown_grace(http_shutdown_grace(graces));   // before stop() starts, which reads it
 		// The poll every 50 ms runs the control loop: the catalog's timers (a wake a busy index retries) fire there.
 		auto report = shutdown_wait::wait(left, [service = http_service.get()] { service->stop(); }, [this] { return unfinished_work(); }, [this, &insisted] {
 			run_control(0ms);
@@ -1583,13 +1606,16 @@ XapiandManager::join()
 	// The requests left suspended on the stopped HTTP loops (on a turn, a chore, a body read) are destroyed now,
 	// before the indexes close, which releases their shard uses and turns (task's cancellation D8): the chores
 	// they may wait on are cancelled and drained, then the service closes every loop's scheduler (phase 2) and
-	// destroys the tasks still suspended on them (phase 3).
+	// destroys the tasks still suspended on them (phase 3). A chore still running at the deadline runs in the awaiter
+	// of a task suspended there, which it resumes when it ends: the stop is abandoned and no task is destroyed.
 	if (http_service && !abandoned_) {
-		if (!IndexChores::cancel_all(deadline)) {
+		if (IndexChores::cancel_all(bounds.cancel)) {
+			http_service->close();
+			http_service->destroy_roots();
+		} else {
 			L_WARNING("Index chores were still running at the shutdown deadline");
+			abandoned_ = true;
 		}
-		http_service->close();
-		http_service->destroy_roots();
 	}
 
 	////////////////////////////////////////////////////////////////////
@@ -1598,8 +1624,8 @@ XapiandManager::join()
 	if (!abandoned_) {
 		L(-LOG_NOTICE, NOTICE_COL, "Stop 2: the autocommits");
 		_rx->autocommits->stop();
-		drain_control(_rx->autocommits->tasks(), "autocommit", deadline);
-		drain_control(_rx->tasks, "control", deadline);
+		drain_control(_rx->autocommits->tasks(), "autocommit", bounds.drains);
+		drain_control(_rx->tasks, "control", bounds.drains);
 	}
 
 
@@ -1630,11 +1656,11 @@ XapiandManager::join()
 		L_MANAGER_TIMED(1s, "Is taking too long to finish the database pool...", "Database pool finished!");
 		for (;;) {
 			run_control(0ms);   // the catalog's timers, which its shutdown may arm, fire on the control loop
-			const auto remaining = deadline - std::chrono::steady_clock::now();
+			const auto remaining = bounds.join - std::chrono::steady_clock::now();
 			if (database_pool->join(std::clamp(std::chrono::duration_cast<std::chrono::milliseconds>(remaining), std::chrono::milliseconds(1), std::chrono::milliseconds(10)))) {
 				break;
 			}
-			if (insisted() || std::chrono::steady_clock::now() >= deadline) {
+			if (insisted() || std::chrono::steady_clock::now() >= bounds.join) {
 				L_WARNING("Shutdown abandoned the indexes that are still in use{}:", insisted() ? " (stopped by a second signal)" : "");
 				for (const auto& line : database_pool->busy()) {
 					L_WARNING("    {}", line);
@@ -1645,12 +1671,15 @@ XapiandManager::join()
 		}
 	}
 
-	// The requests drained and the shard groups closed: a closed node's own root closes, with no deadline (it serves
-	// no cluster port, so no learner's flight holds it, and the stop's deadline may be spent by now), then the
-	// cluster's transport drains and unbinds. A root close left running on the loops (above) keeps them: nothing is
-	// unbound or destroyed, as after an abandoned stop.
+	// The requests drained and the shard groups closed: a closed node's own root closes, then the cluster's transport
+	// drains and unbinds, both by the stop's one bound (D16, D245), whose last slice the steps that go on left them. A
+	// root close left running on the loops (above or here), or a drain past the bound, keeps them: nothing is unbound
+	// or destroyed, as after an abandoned stop (docs/mechanisms/node-teardown.md).
 	if (cluster_server && !abandoned_) {
-		abandoned_ = root_left || !cluster_server->unbind();
+		abandoned_ = root_left || !cluster_server->unbind(bounds.unbind);
+		if (abandoned_ && !root_left) {
+			L_WARNING("The cluster's unbind (a closed node's root close or the transport's drain) did not end by the stop's deadline: its tasks are left running");
+		}
 	}
 
 	////////////////////////////////////////////////////////////////////

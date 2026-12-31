@@ -41,10 +41,17 @@ ATTEMPTS = 12
 STOP_BUDGET = 35.0  # default_shutdown_write_bound (src/manager.cc): DB_TIMEOUT 30 s plus the 5 s reserve
 
 
-def token_ids(nodes: list[t.Process]) -> list[str]:
-    """The ids `token list` names at the root leader."""
-    r = t.at_leader(nodes, "list")
-    return [line.split("\t")[0] for line in r.stdout.splitlines()[1:]] if r.returncode == 0 else []
+def token_ids(nodes: list[t.Process], seconds: float = 60.0) -> list[str] | None:
+    """The ids `token list` names at the root leader; None when no leader answers it within `seconds`."""
+    deadline = time.monotonic() + seconds
+    while True:
+        r = t.at_leader(nodes, "list")
+        if r.returncode == 0:
+            return [line.split("\t")[0] for line in r.stdout.splitlines()[1:]]
+        if time.monotonic() >= deadline:
+            print(f"token list failed ({r.returncode}): {r.stderr.strip()[:300]}")
+            return None
+        time.sleep(0.5)
 
 
 def test_held_learner(binary: str, root: Path) -> None:
@@ -95,7 +102,11 @@ def test_held_learner(binary: str, root: Path) -> None:
             t.check(roles.get("node3") == "voter", f"node3 is a root voter ({roles})")
             after = token_ids(nodes)
             t.check(
-                len(tokens) == 2 and after == tokens,
+                tokens is not None and after is not None,
+                f"token list answers before and after the stop ({tokens}, then {after})",
+            )
+            t.check(
+                tokens is None or after is None or (len(tokens) == 2 and after == tokens),
                 f"the root keeps what it committed before the stop ({tokens}, then {after})",
             )
         finally:

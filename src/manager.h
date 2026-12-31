@@ -154,6 +154,23 @@ public:
 	std::chrono::milliseconds shutdown_write_bound = default_shutdown_write_bound();
 	// The HTTP service's shutdown grace for `left` of the shutdown's budget: its stop takes at most twice that.
 	static std::chrono::milliseconds http_shutdown_grace(std::chrono::milliseconds left);
+	// Each step of the stop's one bound (D16), as join() reads it (docs/mechanisms/stop.md, "The bound of each step").
+	// A step that goes on past its end ends by the bound less unbind's reserve while an unbind follows; a step whose
+	// end abandons the stop keeps the bound, since no unbind follows an abandon.
+	struct StopBounds {
+		std::chrono::steady_clock::time_point quiesce;     // the cluster's quiesce: the slice ahead of Stop 1's graces
+		std::chrono::steady_clock::time_point pre_drain;   // the control drain ahead of Stop 1 (goes on)
+		std::chrono::steady_clock::time_point graces;      // what Stop 1's graces are sized from (goes on)
+		std::chrono::steady_clock::time_point wait;        // Stop 1's wait for the work in flight (abandons)
+		std::chrono::steady_clock::time_point cancel;      // the chores' cancel (abandons)
+		std::chrono::steady_clock::time_point drains;      // Stop 2's drains (abandons)
+		std::chrono::steady_clock::time_point join;        // Stop 3's pool join (abandons)
+		std::chrono::steady_clock::time_point unbind;      // the cluster's unbind (abandons)
+	};
+	// `now` is when the stop starts, `http_stop` Stop 1's two graces at the full bound, `unbinds` whether an unbind
+	// follows (a cluster whose quiesce was not left).
+	static StopBounds stop_bounds(std::chrono::steady_clock::time_point deadline, std::chrono::steady_clock::time_point now,
+		std::chrono::milliseconds http_stop, bool unbinds) noexcept;
 
 	// How often the idle housekeeping runs (a minute); read when the node starts serving.
 	std::chrono::milliseconds housekeeping_period = std::chrono::minutes(1);

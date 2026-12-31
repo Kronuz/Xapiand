@@ -45,7 +45,7 @@
 //              stays whole on its loop once the step runs (RootRecords::close)
 //   close_loop_late  a root close whose group close is still queued on its loop at its deadline is left:
 //              the group stays whole on its loop once the close runs (RootRecords::close)
-//   closed_unbind  a closed node's stop closes its own root at unbind, whatever time the stop has left
+//   closed_unbind  a closed node's quiesce past its deadline keeps its own root, which unbind then closes
 //   xapiand_cluster_test_server [case]
 // The multicast cases exit 77 (skipped) where neither loopback nor the default interface carries
 // multicast, and fail instead where CI or XAPIAND_MULTICAST_REQUIRE is set.
@@ -2005,8 +2005,9 @@ void test_close_loop_late() {
 	});
 }
 
-// F2 (root-close-deadline): a closed node's stop closes its own root at unbind with no deadline, so a stop whose
-// deadline is spent by then still closes it: quiesce and unbind answer true and the root's group is gone.
+// A closed node's quiesce past its deadline keeps its own root open; unbind, here with no deadline, closes it:
+// quiesce and unbind answer true and the root's group is gone. The process's unbind takes the stop's deadline, whose
+// last slice is its own (unbind-reserve in test_cert_renewal.cc).
 void test_closed_unbind() {
 	in_child([] {
 		Cluster c(false, false, 1);
