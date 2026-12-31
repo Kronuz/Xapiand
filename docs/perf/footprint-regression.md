@@ -270,3 +270,19 @@ Peak RSS is level (medians 399.3, 406.5 and 400.1 MiB). The heap saves 1.6% of t
 inside the rounds' spread. Moving the pending documents off the Region does not bring the peak to e5864abe0's:
 heapdocs' whole range lies above e5864abe0's maximum. Not taken (PLAN D246): the Region keeps its blocks, and the
 rest of the gap to e5864abe0 (12% smaller, 6.3% slower) is memory that buys speed.
+
+### The pin against master (A2, A3)
+
+Master 70b46bc1c against the head 4555da3f5 (master with the msgpack 6893226 pin), C-wiki 50,000, 7 paired rounds,
+each ratio head/master in the same round:
+
+| Host | Peak | Anonymous / RSS | docs/s | Mix p50 |
+|---|---|---|---|---|
+| macOS, phys_footprint (261230-231711-fbd148, exclusive) | 0.888-1.006 (0.960) | RSS 0.981-1.083 (1.017) | 0.978-1.085 (1.001) | 0.901-1.208 (1.063) |
+| Linux VM, cgroup memory.peak (261231-022318-263fa2, 261231-022319-cbada4) | 0.949-1.039 (1.001) | anon 0.894-1.029 (0.972) | 0.927-1.021 (0.999) | |
+
+On macOS the pin's peak footprint is 4% below master's. On Linux the cgroup peak is level (its range straddles 1)
+and the anonymous maximum is 2.8% lower: the medium-zone pages the pin saves are a macOS allocator effect
+(Mechanism 2), and glibc's arenas do not show them in the peak. Throughput is level on both; the mix p50's range
+straddles 1 on macOS.
+

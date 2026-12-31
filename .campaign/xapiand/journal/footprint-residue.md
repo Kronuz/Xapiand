@@ -1,6 +1,6 @@
 # footprint-residue: journal
 
-State: waiting on jobs 261231-022318-263fa2 261231-022319-cbada4 (evidence round at 4555da3f5); macOS fbd148 passed
+State: ready to land (A2/A3 passed at 4555da3f5; docs/perf/footprint-regression.md "The pin against master")
 Quest: .campaign/xapiand/quests/footprint-residue.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -93,8 +93,8 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | [decision] PLAN D246: the Region keeps its blocks (its fix measured 1.012 of master, reverted at Xapiand:fdbf7ee12); the gap's sites in docs/perf/footprint-regression.md "Where the gap's bytes are" and "Pending documents on the heap" |
-| A2 | pending: macOS 261230-231711-fbd148 (exclusive, master 70b46bc1c vs head 4555da3f5, 7 rounds; after builds 261230-231532-a81819, 261230-231544-56feec); Linux cgroup memory.peak 261231-022318-263fa2 (rounds 1-4), 261231-022319-cbada4 (5-7), after VM builds 261230-231549-e607bd, 261231-022318-d6d515 |
-| A3 | pending: 261230-231711-fbd148 (speed-floor's driver, 3 latency runs: docs/s, mix p50/p99, paired by round) |
+| A2 | macOS 261230-231711-fbd148 (exclusive, 7 rounds: peak footprint 0.960 of master, 0.888-1.006); Linux cgroup memory.peak 261231-022318-263fa2 (rounds 1-4) and 261231-022319-cbada4 (5-7): peak 1.001 (0.949-1.039), anon 0.972 |
+| A3 | 261230-231711-fbd148 (speed-floor's driver: docs/s 1.001, mix p50 1.063 with range 0.901-1.208, paired by round) |
 | A4 | CI on the pushed head; the last failure (52789678073 at 31092e274: ASan cluster_ca_replace_process_cold-resigning) is pre-existing: master CI 52748894896 and 52688482681 failed the same test |
 
 Other jobs: the round at refs dc1676a2f/40e412e6c (before umask-state-dirs Xapiand:992c3a586): macOS 261230-144326-c4dcb2 passed (head/master peak median 0.986, range 0.931-1.012), Linux 261230-144352-d20293 and 261230-144358-b0947a failed (xapiand exit 78, the shared-directory refusal), superseded by the round above (master 70b46bc1c merged, head 4555da3f5); builds 261230-144309-01d0ef, 261230-144320-6dc9fd, 261230-144341-880248, 261230-144346-d7002c. The heapdocs A/B 261230-123659-3ff74c (passed; in the doc, no criterion) after builds 261230-123658-b63638,
