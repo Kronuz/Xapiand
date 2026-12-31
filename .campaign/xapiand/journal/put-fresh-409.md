@@ -1,6 +1,6 @@
 # put-fresh-409: journal
 
-State: waiting on jobs (evidence round at d688ee8a5; ids follow): the lead reruns A2, A3, relay and A4 TSan after the master merge (blob-read-at-catchup) and the two async_allowlist rows (search_views.cc routed_write_left and relayed_write_delay).
+State: waiting on jobs 261231-155827-54eefb 261231-155828-f66623 261231-155829-f75973 261231-155830-8368c1 (evidence round at d688ee8a5): A2 54eefb, A3 f66623, relay f75973, A4 TSan 8368c1, reruns after the master merge (blob-read-at-catchup) and the two async_allowlist rows (search_views.cc routed_write_left and relayed_write_delay).
 Quest: .campaign/xapiand/quests/put-fresh-409.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
