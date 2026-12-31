@@ -1,6 +1,6 @@
 # cluster-gate-sim: journal
 
-State: evidence round at 4fef28729d06
+State: waiting on jobs 261230-212626-6e3e6a (A1), 261230-212620-181a35 and 261230-212623-2427c9 (A2, expected to FAIL: see Blocked on); sizing job 261230-211408-d1115d
 Quest: .campaign/xapiand/quests/cluster-gate-sim.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,15 +12,26 @@ round at <sha>, waiting on jobs <ids>, ready for review, fixing <findings>, bloc
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
+- A1 done and pushed (quest/xapiand/cluster-gate-sim at 4fef28729d06); local sizing: ~130k events/s, so 10^7 steps over 1,000 seeds is ~2 min per voter count; one job per voter count, no split needed. Local scan (same binary) of seeds 1-1000 at 10000 events found failures (below).
 - A1: arguments in strata test/group/sim_test.cc (parse, `args` row), ctest registration in sim/CMakeLists.txt (outside the quest's file set; see Rulings).
 
 ## Next
 
-1. Build group_sim_test locally under quiet light, run args and a small range; commit; then A2 sizing run.
+1. When the jobs end: write docs/perf/group-sim-gate.md (command, strata commit 4fef28729d06, ranges, job ids, result incl. the failing seeds) and commit it; set State ready for review (A2 cannot pass until the defects below are fixed).
 
 ## Blocked on
 
-Nothing.
+The gate run FAILS: invariant failures at larger seeds (local scan of `group_sim_test faults V 1 1000 10000`; the jobs are to confirm). Per the lead's ruling, a defect quest in strata, not fixed here. Each reproduces alone and deterministically with `build/group_sim_test faults V S S [EVENTS]`:
+
+| voters | seed | at 2000 events (today's budget) | at 10000 | failure |
+|---|---|---|---|---|
+| 3 | 374 | fails | fails | "the cluster settles once the clients are answered", "node 2 applied what node 1 did" (116 vs 118), "node 2's digest equals the replay" (a digest divergence) |
+| 3 | 523 | passes | fails | "the cluster settles" (node 3 applied 126 vs 128) |
+| 5 | 73 | fails | fails | "the cluster settles" (node 5 applied 94 vs 99) |
+| 5 | 322 | passes | fails | "the cluster settles" |
+| 5 | 617 | fails | fails | "the cluster settles" |
+
+Seed 374 is the serious one (a replica's digest differs from the replay); the rest are the settle step not converging after heal. Three of five fail at today's 2000-event budget, so the existing code fails them without my change (seeds 1-8 pass). Options for the lead: defect quest in strata for these seeds; meanwhile A2 cannot pass.
 
 ## Evidence
 
