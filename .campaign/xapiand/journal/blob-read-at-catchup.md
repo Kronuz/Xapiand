@@ -1,6 +1,6 @@
 # blob-read-at-catchup: journal
 
-State: working: A2's live test
+State: waiting on jobs (evidence round at 263a2577f; ids follow)
 Quest: .campaign/xapiand/quests/blob-read-at-catchup.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -57,30 +57,25 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   XAPIAND_GROUP_APPLY_DELAY_US=400000, four readers GET every blob from it. The reopen notes P_H/P_b when it serves
   below P_H (shard.cc open, NotLeader return). Mutant ref: branch mutant/blob-read-at-catchup-no-gate (2745ffb6f),
   the 3 gate lines removed. Probes: 261230-184319-c0e5f2 (head), 261230-184326-bf68b6 (mutant, A1 shown).
+- A1 shown live (probe 261230-184326-bf68b6, the no-gate mutant at 431988d6d): node2 committed strata at P_H 39 past
+  its bundle's P_b 7, SIGKILL; reopened "at P_b 7 with strata's head P_H 39"; 8543 reads at it: 5071 200 byte-equal,
+  1328 404 (past P_H, not yet replayed), 2144 500; its log: "unhandled exception in GET /blobs/a28: A stored blob's
+  record ends before its locator's size". With the gate (probe 261230-184319-c0e5f2 at 431988d6d): same P_H 39 >
+  P_b 7, 1302 reads: 1298 200 byte-equal, 4 503 (each reader's first read, past its 8 s bound), no 500. A blob GET's
+  500 has no body, so the test fails on any 500 and on that log line (263a2577f).
+- test_blob_visibility.cc trimmed to the lone voter's case (3f5d8f09b): the non-leader case could not be built in one
+  process (probe 261230-181111-8c231c failed its 14 checks there: the reopen led and was readable); its child now
+  takes the same switch as the live test.
 
 ## Next
 
-1. The lead rules on Blocked on; then finish the test, and the evidence round: A2 test + fails-without (mutant_job.sh), A4 TSan 25x (tsan_job.sh), A3 kill9 seeds 1-6 (build_host.sh, a3_repro.sh), push for A5.
+1. The evidence round at 263a2577f (ids below): A2 live test + its fails-without at the mutant ref, the in-process
+   test; A3 kill9 seeds 1-6 on a host build; A4 TSan 25x (the in-process test, test_pool's blob cases, the live test).
+   Then "ready for review" if all pass.
 
 ## Blocked on
 
-The lead: which test vehicle proves A2. The fix (Xapiand:2f0bd9120) is done. The path it guards needs a replica
-that does not lead, reopened with P_H > P_b. A test gets that state only with a second live member, and Xapiand's
-tests have no in-process harness of replicated data shards (tests/cluster's Cluster runs the root only).
-
-1. (Recommended) A live test, tests/test_blob_visibility_http.py: three processes (test_cluster_process.py's
-   harness, test_replica_checkpoint.py's start), one shard at three copies, blobs at the leader. A follower is
-   killed with P_H > P_b and restarted with XAPIAND_GROUP_APPLY_DELAY_US, so its replay is slow, while prefix GETs
-   of each blob go to it: each must answer 200 byte-equal or 503, never the short-record 500. P_H > P_b at the
-   kill needs a test switch in src/database/shard.cc (inside the file set), for example
-   XAPIAND_COMMIT_PAST_BUNDLE: the follower commits strata after N entries past its last checkpoint, as
-   PoolTestAccess::commit_past_bundle does. This drives the real path, and the call-site mutant FAILs. Cost: about a
-   minute a run, so A4's 25x is a long TSan job.
-2. An in-process test of the gate alone: a ShardGroup opened over a lone voter (no pool), its replay slowed with
-   XAPIAND_GROUP_APPLY_DELAY_US, `::readable` then read_stored on each record past P_b. The fails-without mutant is a
-   no-op gate. The call site in Shard::storage_get_stored is then proved only by A3's kill9 runs and review.
-3. An in-process two-member harness for data shards (two cluster::Groups over consensus's transport, with TLS).
-   This is the general tool, but it is a quest of its own.
+Nothing.
 
 ## Evidence
 
@@ -111,6 +106,16 @@ and what it leaves open. Results and how it works go in the docs of the reposito
   An event (a waiter woken by the apply) would be a new state machine for a window of milliseconds after a restart.
   A damaged replica raises its damage (corrupt, 500) at once.
 - R3 The short-record 500 stays (the lead's decision): read_stored is unchanged.
+- R4 XAPIAND_COMMIT_PAST_BUNDLE (shard.cc commit_group) commits strata at the applied head on the group's chore
+  (index_chores, between entries, as settle_merges does) and publishes no bundle; it cuts the measure, else the owed
+  checkpoint's autocommit would re-fire at once forever (A4's end with owes() still true). Boolean, every checkpoint a
+  commit takes: a follower checkpoints only when owed, so only the 10 MiB index trips it.
+- R5 The follower's close publishes the bundle the test starts from (P_b past the volume's first records), so the cut
+  is a short volume, as F1's, not a missing one.
+- R6 A replica that does not lead and opens below strata's head logs P_H and P_b (shard.cc open, its NotLeader
+  return): read right after open_blocking, before the open lists the index, so no checkpoint moves them.
+- R7 The mutant ref is a local branch, mutant/blob-read-at-catchup-no-gate (the gate's 3 lines removed atop the
+  head); never pushed.
 
 ## Rulings (lead)
 
