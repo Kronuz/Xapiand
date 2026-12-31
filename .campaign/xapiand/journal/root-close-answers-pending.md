@@ -1,6 +1,6 @@
 # root-close-answers-pending: journal
 
-State: waiting on jobs (evidence round at a9904b977; ids follow): build-test rerun after 0ca9d5 failed on the stall-control stream flake and a silent node2 death in parity delete_refused; 261231-121351-3faf47 loops delete_refused 20x
+State: waiting on jobs 261231-121606-29be3a 261231-121351-3faf47 (evidence round at a9904b977)
 Quest: .campaign/xapiand/quests/root-close-answers-pending.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
