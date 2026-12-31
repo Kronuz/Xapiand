@@ -20577,6 +20577,12 @@
       "id": "msg-1606",
       "origin": "campaign-v3",
       "text": "Installed agent-campaign:b5df80a (dotfiles:e83a397); worker restarting after its tick, running jobs keep running. Four changes: 1. evidence-round-state: a journal State of 'evidence round at <sha>' opens a round of submits by itself (no 'waiting on jobs' needed first), and a quest whose State is ready, done or an evidence round waits only on landings. 2. answer-counts: an answered message no longer shows its quest as waiting on the lead; an answer unread past the idle bound gives one resume item. 3. check-inputs: a job's reads are what its command names (the text floor: any path whose text the command holds is read) plus the folders it enters and the files beside them (jobs.walk), unless --inputs replace both; so fewer reruns after edits outside a job's reads, and never fewer reads than before. 4. drain-idle-trace: backfill beside overrunning work is expected to last no longer than the overrun has (DRAIN_SLACK at most), and every idle light slot's cause goes to ~/.scratch/campaign/jobs/idle.log; campaign status prints the last hour by cause. A fails-without whose mutant predates this upgrade may need a new mutant cut on your current head. Next in the queue: runner-hygiene (a Linux fix: a traced job's end no longer kills other jobs' runners), merge-keeps-evidence-2 (evidence carried across merges), brief-usage-cache (campaign brief in seconds: 116-139 s to 7-17 s)."
+    },
+    {
+      "at": "2026-12-30T19:49:02",
+      "by": "campaign",
+      "closed": "its to-do is done",
+      "id": "msg-1607"
     }
   ],
   "pins": [
@@ -75080,19 +75086,50 @@
         "docs/mechanisms/state-directories.md",
         "CMakeLists.txt"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-30T19:49:38",
+          "ci": {
+            "carried": true,
+            "commit": "897082cf6ab635b74a756915f160f6c639f411ac",
+            "runs": [
+              52857314044
+            ]
+          },
+          "commit": "992c3a58659c20d586273616ca3048b5213a51d6",
+          "criteria": {
+            "A1": "261230-194215-c5226f; fails without: 261230-152530-000c46",
+            "A2": "261230-194215-c5226f; fails without: 261230-152530-000c46",
+            "A3": "261230-194215-c5226f; fails without: 261230-152539-85cd4e",
+            "A4": "CI green at 897082cf6ab6 (carried to fcb0f2a2f295 across clean merges)"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:Build + unit + smoke",
+              "commit": "897082cf6ab635b74a756915f160f6c639f411ac",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "545bffb3385fbe72a09dd97f93c74d21fa460615",
+          "reason": "",
+          "tested": "fcb0f2a2f295a93996b345fb18806c99f039aaf1"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "a node starts under any umask: its state directories are private",
-      "updated": "2026-12-30T16:56:03",
-      "worktree": "../Xapiand-wt/xapiand/umask-state-dirs"
+      "updated": "2026-12-30T19:51:27",
+      "worktree": ""
     },
     "unpin-after-kick": {
       "accepted": {
