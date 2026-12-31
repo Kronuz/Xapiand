@@ -76,8 +76,7 @@ offers stopped at 10 refusals with a 500, so the mismatch was hidden here, not a
 
 ## Blocked on
 
-- lead: request-deadline.md and shard-groups.md after root-close-answers-pending lands (their passages and the wait
-  gate's rows are under Result; request_deadline_waits fails on those 4 rows until then, and A5 waits for it).
+(none)
 
 msg-1648 answered: the lead added tests/cluster/test_route.cc; FakeGroup's parameter is Xapiand:f010e5830.
 
@@ -110,110 +109,20 @@ Findings for the lead:
 
 ## Result
 
-Pending the round's jobs. Docs changed: docs/design/shard-group-host/schema-record.md (the refused
-row), docs/perf/x7-loop-stalls.md (the RESTORE accept). For the lead to apply: docs/mechanisms/request-deadline.md
-lines 111-145 (held by root-close-answers-pending), replaced by the text between the markers (the rest of the
-section, from "What is watched", stays as it is):
+Docs changed: docs/design/shard-group-host/schema-record.md (the refused row), docs/perf/x7-loop-stalls.md (the
+RESTORE accept). Applied at the master merge (root-close's edits to both notes were elsewhere, no overlap):
 
-<!-- request-deadline.md:111-145 replacement begins -->
-## Shared settings loads and saves (A8 W2, D208's shape)
-
-D208: shared work is `unrequested`; each requester waits under its own token. An index's settings
-are read and saved by work detached from every request (`SingleFlight::join`, src/single_flight.h):
-the first requester posts the work to the pool's control loop and every requester, that one
-included, waits for it by its own bound (`bounded` in index_resolver_lru.cc: a token at the bound's
-deadline on the requester's host). Past its bound a requester answers 503 with Retry-After (`busy`);
-the work goes on to its end and publishes into the cache. Three flights take this shape:
-
-- `settings_loads`, keyed by the index: a first use's read, shared by every use that misses the cache
-  meanwhile (D11's one read).
-- `settings_saves`, keyed by the index: a save (`save_and_publish`: `save_settings` with its
-  `save_shards`, then the cache). Saves of one index take turns: a requester joins the save in flight,
-  then puts its own settings over the ones that save stored and saves again only if they change them.
-  Concurrent first writes of a new index so make one save, not one each: their saves never race in
-  the settings document's read-merge-write (put-fresh-409: that race's conflict escaped as a 409).
-- `settings_own`, keyed by a number per flight: a request's own reload (after a version conflict). A
-  reload is per request, so no other request joins it.
-
-A requester answered 503 may still see its save land: the save runs to its end, stores the settings
-in the cache (unless an invalidation ran after the request's read), and a retry finds them saved.
-A token ends only its own requester's wait, never the shared work.
-
-A save holds the index's gate for its own life (`save_gate`: an `enter`, taken by the requester before
-it joins or posts the save and passed into the save's frame), as the request's own write held it before
-the save was detached. So a delete waits for a save already in flight, by its own bound (G1, busy past
-it), and runs after it: a request answered 503 never leaves a save that lands after a delete of its
-index. The requester holds the path's write gate already, so its `enter` is taken at once; a caller
-holding none waits only while a delete holds the path.
-
-SingleFlight has two shapes. `join` (above) detaches the work because a settings read or save is no one
-request's: a requester that leaves by its bound must not end it. `run` keeps the work inline under its
-first caller's bound because its loads (schemas_lru's schema reads, `leaves`) take that caller's gates
-and handler, which a detached frame would outlive; a joiner there still leaves by its own token.
-
-| State \ event | a requester arrives | the work ends (value or error) | a requester's bound or token ends | the pool stops |
-|---|---|---|---|---|
-| none | `settings_loads`: the probe's cached value as the work's, else flying(1), the work posted detached (`unrequested`); `settings_saves`, `settings_own`: flying(1) | (none) | (none) | (none) |
-| flying(k) | `settings_loads`, `settings_saves`: joins, flying(k+1) (a joined save's requester then saves its own settings over it if they differ) | the value published to the cache first, then every waiter wakes with it or its error; the flight is erased: none | that requester leaves with 503 (past its deadline) or cancelled: flying(k-1); the work goes on, and at 0 it still ends and publishes | the work's frame ends (run, or destroyed unrun): its `Lead`, the work's parameter, ends the flight as abandoned and every waiter runs it again, inline once no loop takes it |
-<!-- request-deadline.md:111-145 replacement ends -->
-
-The relay's deadline (the lead's ruling on A4's 504s). For the lead to apply with root-close-answers-pending's
-hold: each passage below replaces the lines its markers name, or adds after them where they say so.
-
-<!-- request-deadline.md:9-10 replacement begins -->
-`deadline_of(request)` (src/server/search_views.cc) is `max(Request::begins, Request::received) +
-request_budget`, and a relayed request's is its relay's (below). `received` is set when the request's body is complete:
-<!-- request-deadline.md:9-10 replacement ends -->
-
-<!-- request-deadline.md:31-32 replacement begins -->
-- A relayed request's serving node builds its own Request when the relay arrives and runs it by the relay's
-  deadline (`relayed_deadline`, src/server/http_relay.h), never a fresh budget: at a peer, the forward's call
-  deadline less `reply_allowance` (250 ms, src/cluster/write_route.h: the reply's serialization and one hop back);
-  in process, the relayer's own. Every wait at the serving node so ends before its relayer stops waiting, and its
-  answer, 2xx or 503 busy, reaches the relayer within the forward's share. A forward that arrives, or whose body
-  ends, with less than the allowance left is refused busy (`unavailable`) before it runs (`serve_forward_write`).
-<!-- request-deadline.md:31-32 replacement ends -->
-
-<!-- request-deadline.md, added after line 41 begins -->
-tests/test_relay_deadline_http.py: three nodes, one shard at three copies; a relayed write whose serving node waits
-past its forward's share (XAPIAND_RELAYED_WRITE_DELAY) answers 2xx with the document stored, or 503 busy inside the
-share with it absent, never 504; a forward routed 100 ms before its deadline (XAPIAND_ROUTED_WRITE_LEFT) is refused
-busy at once, its document absent.
-<!-- request-deadline.md, added after line 41 ends -->
-
-<!-- shard-groups.md:260 replacement begins -->
-never its own timeout: a forward's serving node runs the write by the forward's call deadline less `reply_allowance`
-(250 ms), so its answer reaches the relayer inside the forward's share, and one that arrives with less left is refused
-busy, unrun. A bulk's parts each take the budget from their own start: each is a document's write arriving
-<!-- shard-groups.md:260 replacement ends -->
-
-<!-- shard-groups.md:263-264 replacement begins -->
-The in-place serve at a leader (no forward) runs by the request's own deadline, as a forward's serving node runs by
-its call's; a cut-off leader is bounded by CheckQuorum stepping it down within `election_max`.
-<!-- shard-groups.md:263-264 replacement ends -->
-
-<!-- shard-groups.md:271 replacement begins -->
-| `bound_of(request)` | the request's deadline: `request_budget` from its arrival, or a relayed request's relay's (`relayed_deadline`: its forward's call deadline less `reply_allowance` at a peer, the relayer's own in process) | an HTTP view; a relayed request at its serving node (it is one request, never a fresh budget) |
-<!-- shard-groups.md:271 replacement ends -->
-
-<!-- shard-groups.md:363-364 replacement begins -->
-`LocalWrites` is `HttpRelay` (src/server/http_relay.*): it rebuilds the relayed request as an
-`http::Request` marked relayed in its user data, with the deadline it runs by, and runs `SearchService::handle` on an HTTP reactor (the
-<!-- shard-groups.md:363-364 replacement ends -->
-
-The wait gate's table (tests/test_request_deadline_waits.py reads it; at this head it fails on these four lines,
-three of the settings saves (last round) and two of the test switches; with the rows below applied to a copy of
-the note it reports 227 matches, 171 rows, 0 failures):
-
-<!-- request-deadline.md, added after line 197 begins -->
-| src/server/search_views.cc | `engine::sleep_for(wait)` | a test's switch (XAPIAND_ROUTED_WRITE_LEFT) | no wait unset: a test's delay, to a given time before the request's deadline |
-| src/server/search_views.cc | `engine::sleep_for(until - now)` | a test's switch (XAPIAND_RELAYED_WRITE_DELAY) | no wait unset: a test's delay, to the request's deadline at most (busy past it) |
-<!-- request-deadline.md, added after line 197 ends -->
-
-<!-- request-deadline.md:332 replacement begins -->
-| src/index_resolver_lru.cc | `settings_saves.join(` | the shared settings save, by index (W2) | detached `unrequested` work; each requester its own bound, as a token. A save holds the index's gate to its end |
-| src/index_resolver_lru.cc | `settings_own.join(` | a request's own settings reload (W2) | detached `unrequested` work; the requester its bound, as a token |
-<!-- request-deadline.md:332 replacement ends -->
+- request-deadline.md: "Shared settings loads and saves" section replaced (settings_saves flight and the
+  save-turns rule; the table's rows); "When the deadline starts" intro (`deadline_of`, a relayed request's is its
+  relay's); the relayed-stream bullet replaced by the relayed request's deadline bullet
+  (`relayed_deadline`, `reply_allowance`, `serve_forward_write`); the test_relay_deadline_http.py paragraph after
+  the Tests paragraph; the two test-switch rows in the wait table (XAPIAND_ROUTED_WRITE_LEFT,
+  XAPIAND_RELAYED_WRITE_DELAY); the `settings_saves.join(` row and the `settings_own.join(` row reworded.
+- shard-groups.md: the "never its own timeout" sentence (the forward's share less `reply_allowance`), the in-place
+  serve sentence (by the request's own deadline), the `bound_of(request)` row, and the `LocalWrites` sentence.
+- Checked against the merged code: `deadline_of` returns `relayed_deadline` first (search_views.cc:169),
+  `LocalWrites` is documented as run by the request's own or the forward's less `reply_allowance`
+  (write_route.h:120). Root-close's rows (node.cc drains, manager.cc) touch none of these passages.
 
 ## Rulings I made
 
