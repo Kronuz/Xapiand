@@ -1,6 +1,6 @@
 # cluster-gate: journal
 
-State: waiting on jobs 261231-123958-6e61af 261231-124002-6b4fcd 261231-124006-33ff8a 261231-124010-461588 261231-124032-4ee566 261231-124038-e571d5 261231-124046-e5206f 261231-124050-615df8 261231-124056-4858d7 261231-124104-8c1e04 261231-124115-1a18ef 261231-124201-58ca7c 261231-124207-a88098 261231-124214-87640a (evidence round at 8f091a7a3; jobs at 52772cf8f): A1 VM checklist 6e61af, A1 cluster check 1a18ef, A2/A3 partition seeds 1-5 6b4fcd, A2 power loss seeds 3 and 4 33ff8a, 461588, A9 fuzz builds 4ee566, 615df8 and smokes e571d5 (fuzz_rpc_methods), e5206f (fuzz_index_pattern), 4858d7 (RPC lane), A13 8c1e04, A2/A3 kill9 seeds 1-18 58ca7c, a88098, 87640a (the 9455e9abb runs predate the master merge's src)
+State: waiting on jobs (evidence round at b5bb3ef95; ids follow): the lead's power-loss fix (Blocked on 1, option a) reruns seeds 3, 4 and 1; the round at 8f091a7a3 otherwise stands: 261231-123958-6e61af 261231-124002-6b4fcd 261231-124032-4ee566 261231-124038-e571d5 261231-124046-e5206f 261231-124050-615df8 261231-124056-4858d7 261231-124104-8c1e04 261231-124115-1a18ef 261231-124201-58ca7c 261231-124207-a88098 261231-124214-87640a
 Quest: .campaign/xapiand/quests/cluster-gate.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -89,7 +89,9 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Blocked on
 
-1. `harness/power_loss_check.sh` is outside my file set. Its random-entry replays sample entries before the log's
+1. Answered by the lead, 2026-12-31: option (a); harness/power_loss_check.sh joined the file set and the lead
+   applied the fix at Xapiand:b5bb3ef95 (samples past the mkfs mark, prints the node log on a failure).
+   Was: `harness/power_loss_check.sh` is outside my file set. Its random-entry replays sample entries before the log's
    `mkfs` mark (12 of 13 failures), and it never keeps the guest's ~/node.log (seed 13's exit 78 is unexplained).
    Options: (a) add it to cluster-gate's file set: sample `range(mkfs + 1, entries)` from the `#N mark mkfs`
    point, copy ~/node.log to the out dir and name the replay in the error; (b) the lead or a harness quest makes
