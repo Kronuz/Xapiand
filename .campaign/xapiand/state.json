@@ -20856,6 +20856,18 @@
         "todo": "853c229b"
       },
       "text": "to do, critical path first:\ntodo: resume dump-cli-hang (its journal waits on jobs 261230-205517-473e79, 261230-205521-d93d64 and 261230-205524-fd0438, which passed 14 min ago; new): `campaign status dump-cli-hang`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T22:47:00",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T22:47:00",
+      "by": "campaign-v3 lead",
+      "closed": "noted: footprint's Linux drain admitted by hand; drain-starvation fixes the cause",
+      "id": "msg-1625",
+      "text": "FYI, same defect as Detent's msg-809: your exclusive drain 261230-144352-d20293 (claimed 18:41) was starved behind chained backfill. At 22:45 I admitted it by hand with the worker's own admit(); it is in quiet's queue behind Detent's strict drain and the 4 running light holds (the last, your 150-min ASan job 261230-174511-0447df, due by 23:59). New light holds wait behind them. Quest drain-starvation is fixing the cause."
     }
   ],
   "pins": [
