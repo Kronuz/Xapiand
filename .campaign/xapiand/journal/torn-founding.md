@@ -1,6 +1,6 @@
 # torn-founding: journal
 
-State: waiting on jobs 261231-161054-456b9b 261231-161107-a06b42 261231-161116-d438e3 261231-161117-69bf21 (evidence round at c774f1156): A2 456b9b, fails-without a06b42 (mutant cea346a77), Linux build d438e3, A4 seed 1 69bf21. Lead's resubmits: f6c231 and bc022e built without -DBUILD_TESTS=ON (unknown target); 39a438's cc1plus was killed (out of memory in the VM).
+State: waiting on jobs (evidence round at 482d30886; ids follow): the lead reruns A2 456b9b, the Linux build d438e3 and A4 seed 1 69bf21 after the master merges and the allowlist row (harness/async_allowlist.tsv joins the file set once put-fresh-409, its holder, lands). Fails-without a06b42 at mutant cea346a77 failed as it must.
 Quest: .campaign/xapiand/quests/torn-founding.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -73,7 +73,7 @@ discarding still reads as torn founding. Also in docs/mechanisms/cluster-identit
 |---|---|
 | A1 | the "A1" section above (identity.cc and consensus 1f288fc1 admission_join.h at file:line); docs/mechanisms/cluster-identity.md |
 | A2 | 261231-152852-f6c231 (cluster_server_resolve runs resolve_torn, with state_files, join, clusters, at 36e0fd2cb, pending); fails-without 261231-152901-bc022e (the same at mutant `torn-founding-no-discard` cea346a77: the call removed, pending) |
-| A3 | the "A3" section above (identity.cc:317, server.cc:817-850) |
+| A3 | `.campaign/xapiand/journal/torn-founding.md`: "## A3: no peer holds the cluster id before founding completes" (identity.cc:317, server.cc:817-850) |
 | A4 | 261231-152925-8aad68 (power_loss_check.sh seed 1 from cluster-gate's branch ba9d5fa29, `--ref GATE`, copying its gate.sh, gate_linux.sh and power_loss_check.sh into the checkout), after the Linux build 261231-152913-39a438 of this commit (pending) |
 | A5 | CI on the pushed branch |
 
