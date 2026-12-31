@@ -20724,6 +20724,12 @@
         ]
       },
       "text": "set cluster-gate-sim: unlocks frees test/group/sim_test.cc, docs/perf/group-sim-gate.md for cluster-gate-sim"
+    },
+    {
+      "at": "2026-12-30T20:54:24",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1617"
     }
   ],
   "pins": [
@@ -26982,6 +26988,8 @@
     "cluster-gate-rows": {
       "accepted": {},
       "after": [],
+      "base": "c8a8cf1b993cb0191cc95d2b9440ea6cfa3edc96",
+      "branch": "quest/xapiand/cluster-gate-rows",
       "checks": [
         {
           "cmd": "ci:Build + unit + smoke",
@@ -27002,9 +27010,10 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "planned",
+      "status": "active",
       "title": "The cluster gate's failover, Xapian-era comparison and scale rows have a harness and run at the release candidate",
-      "updated": "2026-12-30T20:53:55"
+      "updated": "2026-12-30T20:55:20",
+      "worktree": "../Xapiand-wt/xapiand/cluster-gate-rows"
     },
     "cluster-gate-sim": {
       "accepted": {},
