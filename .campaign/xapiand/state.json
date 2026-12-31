@@ -20801,6 +20801,19 @@
         "todo": "5b46d33c"
       },
       "text": "to do, critical path first:\ntodo: resume cluster-gate-rows (its jobs ended: waiting on jobs 261230-213026-99c0c0 261230-213027-7e36e2 261230-213029-fc3277; new): `campaign status cluster-gate-rows`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T21:52:17",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T21:52:17",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: merge-keeps-evidence-2 landed, awaiting install",
+      "id": "msg-1622",
+      "notice": "skill landed 309d2136c6e31272f96870c11b41bf124abf43e4",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:309d213 campaign: land merge-keeps-evidence-2 (#81)"
     }
   ],
   "pins": [
