@@ -76181,7 +76181,36 @@
       "updated": "2026-11-20T05:28:59"
     },
     "tsan-unit-races": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-31T16:23:30",
+          "base": "b770ffce752132a8b6ce02b8cc112fe9ab7f79ca",
+          "blobs": {
+            "docs/mechanisms/index-delete.md": "100644:59cd373948b3300a46859f9dd30f60abdeecd1f2",
+            "src/database/index_delete.cc": "100644:3171a3c08b7ec4f03a9fe23d6430854e84223632",
+            "src/database/index_delete.h": "100644:f35b6a7bbcae65735173cf0fa10178beee250ad9",
+            "src/database/shard_group.cc": "100644:670bc39362472cd131081a515d0ff99b403e6a30",
+            "tests/test_index_delete_node.cc": "100644:26db34b510bdbed6c5726ea0964e8b4db34f6339",
+            "tests/test_linearizable_rejected.cc": "100644:ef3d56288143c2cae48eef334cf075c70877bf77"
+          },
+          "by": "review",
+          "commit": "c8547ffb3a905602d09094d7eb3d1266d74bce68",
+          "criteria": "4dc5b7b59b8b1882",
+          "diffs": {
+            "docs/mechanisms/index-delete.md": "0649ac4582580f08",
+            "src/database/index_delete.cc": "5ec1825a919332a4",
+            "src/database/index_delete.h": "d032f227dd666802",
+            "src/database/shard_group.cc": "1a2b41e35dd9994e",
+            "tests/test_index_delete_node.cc": "a281d582b304d01a",
+            "tests/test_linearizable_rejected.cc": "0e3b4697d84e600e"
+          },
+          "findings": {},
+          "note": "",
+          "review": "a1bdcdf25b6ccc6a20d187f28910c5d0c75edb3e",
+          "reviewed": "c8547ffb3a905602d09094d7eb3d1266d74bce68",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [
         "blob-read-at-catchup"
       ],
@@ -76218,7 +76247,7 @@
       "risk": "high",
       "status": "review",
       "title": "master's TSan unit job green: the three recurring races named and fixed",
-      "updated": "2026-12-31T16:15:23",
+      "updated": "2026-12-31T16:23:30",
       "worktree": "../Xapiand-wt/xapiand/tsan-unit-races"
     },
     "tuple-buffer-restructure": {
