@@ -63080,7 +63080,43 @@
         "harness/async_allowlist.tsv",
         "tests/cluster/test_cluster_node.cc"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-31T12:49:58",
+          "ci": {
+            "commit": "a9904b97709a251ac4d41478554c2273786bc11d",
+            "runs": [
+              52997926192
+            ]
+          },
+          "commit": "77bae86a518970be405128896b72a8fe62661c4d",
+          "criteria": {
+            "A1": "261231-101620-8bbb23, 261231-101620-bbd826, 261231-101621-4b6e6f, 261231-101621-4bfc02; fails without: 261230-073845-979c10",
+            "A2": "261231-101620-8bbb23, 261231-101620-bbd826, 261231-101621-4b6e6f, 261231-101621-4bfc02; fails without: 261230-073849-3f951b, 261230-073852-6d878a",
+            "A3": "261231-101620-8bbb23, 261231-101620-bbd826, 261231-101621-4b6e6f, 261231-101621-4bfc02; fails without: 261230-073842-ab2100, 261230-073855-4c7971, 261230-141638-0cfbb2, 261230-234124-98844e, 261230-234131-2842ab, 261230-234141-03d4f8, 261230-234159-91eb0e, 261230-234211-5340a6, 261230-234220-2c7146, 261231-062423-b2a206, 261231-062428-3f55e5, 261231-062433-50717f, 261231-062438-9528a3, 261231-062443-242451, 261231-062449-f98699, 261231-062453-7e1224, 261231-062459-50a13e",
+            "A4": "261231-101621-5fca16; fails without: 261230-010311-07a688",
+            "A5": "CI green at a9904b97709a",
+            "A6": "`docs/mechanisms/node-teardown.md`, `docs/mechanisms/stop.md` (\"The bound of each step\")"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "ce90ab9b60f26f22fd1f8b3a6c0d54eb44aa4c8c",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261231-121606-29be3a",
+              "level": "light",
+              "seconds": 1476.2,
+              "state": "done",
+              "what": "root-close-answers-pending check build-test at ce90ab9b60f2"
+            }
+          ],
+          "final": true,
+          "from": "44b919ec4bc79249b9a68300084c1e6a862ab5c1",
+          "reason": "",
+          "tested": "60f5aa8f927f02e72783f9b19d4626ca0ef6bf6a"
+        }
+      ],
       "lenses": [
         "correctness",
         "design"
@@ -63104,9 +63140,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "landed",
       "title": "A closing root answers every call still in progress, and a node's teardown never throws",
-      "updated": "2026-12-31T10:15:06",
+      "updated": "2026-12-31T12:50:47",
       "worktree": "../Xapiand-wt/xapiand/root-close-answers-pending"
     },
     "root-close-deadline": {
