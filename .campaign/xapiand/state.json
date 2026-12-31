@@ -57978,6 +57978,8 @@
     "put-fresh-409": {
       "accepted": {},
       "after": [],
+      "base": "a7092f8b4a02d918a6e92db35f5b23845271139a",
+      "branch": "quest/xapiand/put-fresh-409",
       "checks": [
         {
           "cmd": "ci:Build + unit + smoke",
@@ -58004,9 +58006,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "A PUT of a new document id is stored, never answered 409 version mismatch",
-      "updated": "2026-12-30T22:49:54"
+      "updated": "2026-12-30T22:50:15",
+      "worktree": "../Xapiand-wt/xapiand/put-fresh-409"
     },
     "query-dsl-fixes": {
       "accepted": {
