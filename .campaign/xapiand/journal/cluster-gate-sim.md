@@ -1,6 +1,6 @@
 # cluster-gate-sim: journal
 
-State: waiting on jobs 261230-213651-159bab (A1), 261230-213656-3ea145 (A2, 3 voters) and 261230-213701-689989 (A2, 5 voters); the A2 jobs are expected to FAIL (Blocked on)
+State: working: A5 (cherry-picked group-sim-seeds note strata:8cd4fc76, applied truncation-policy patch, five seed rows in sim/CMakeLists.txt); old-head jobs 261230-213651-159bab, 261230-213656-3ea145, 261230-213701-689989 (and 181a35, 2427c9, 6e3e6a) superseded
 Quest: .campaign/xapiand/quests/cluster-gate-sim.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
