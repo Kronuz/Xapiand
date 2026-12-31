@@ -21744,6 +21744,21 @@
         ]
       },
       "text": "blob-read-at-catchup landed: unlocks put-fresh-409 (until blob-read-at-catchup met: `campaign set put-fresh-409 status=active`); tsan-unit-races (until blob-read-at-catchup met: `campaign set tsan-unit-races status=active`)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T16:00:25",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T16:00:25",
+      "by": "campaign",
+      "closed": "tsan-unit-races unparked with shard_group.cc",
+      "id": "msg-1684",
+      "settles": {
+        "todo": "01f7b6f0"
+      },
+      "text": "to do, critical path first:\ntodo: unpark tsan-unit-races (until blob-read-at-catchup met; new): `campaign set tsan-unit-races status=active`, or park it again with a reason"
     }
   ],
   "pins": [
