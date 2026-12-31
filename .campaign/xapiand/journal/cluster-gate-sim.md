@@ -1,6 +1,6 @@
 # cluster-gate-sim: journal
 
-State: evidence round at d062ff20d87a
+State: waiting on jobs 261230-213651-159bab (A1), 261230-213656-3ea145 (A2, 3 voters) and 261230-213701-689989 (A2, 5 voters); the A2 jobs are expected to FAIL (Blocked on)
 Quest: .campaign/xapiand/quests/cluster-gate-sim.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -44,8 +44,8 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | job 261230-212626-6e3e6a (ctest: args, range, range_empty, faults_3, corruption) at 4fef28729d06; local pass 5/5 |
-| A2 | jobs 261230-212620-181a35 (3 voters) and 261230-212623-2427c9 (5 voters), 1-1000 x 10000 steps; local scan FAILS (Blocked on) |
+| A1 | job 261230-213651-159bab (ctest: args, range, range_empty, faults_3, corruption) at 4fef28729d06; local pass 5/5 |
+| A2 | jobs 261230-213656-3ea145 (3 voters) and 261230-213701-689989 (5 voters), 1-1000 x 10000 steps; local scan FAILS (Blocked on) |
 | A3 | strata docs/perf/group-sim-gate.md (d062ff20) |
 | A4 | CI on quest/xapiand/cluster-gate-sim, pushed at 4fef28729d06 |
 
@@ -54,6 +54,10 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 <When the round's jobs pass: what changed, its measured effect with numbers and the jobs behind them,
 and what it leaves open. Results and how it works go in the docs of the repository it changed
 (docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
+
+## Notes
+
+The first three evidence jobs (261230-212620-181a35, 261230-212623-2427c9, 261230-212626-6e3e6a) were skipped: I chained them --after the sizing job, which failed (5 voters seed 73, expected). Resubmitted after A1 instead, at d062ff20d87a.
 
 ## Rulings I made
 
