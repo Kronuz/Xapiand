@@ -34870,6 +34870,33 @@
       "updated": "2026-11-19T21:23:30",
       "worktree": ""
     },
+    "dump-cli-hang": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:Build + unit + smoke",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/main.cc",
+        "tests/test_dump_cli*"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "normal",
+      "status": "planned",
+      "title": "xapiand --dump of an existing index exports and exits",
+      "updated": "2026-12-30T19:55:26"
+    },
     "duplicate-boot-clock": {
       "accepted": {
         "correctness": {
