@@ -21363,6 +21363,216 @@
         "todo": "da2f7a42"
       },
       "text": "to do, critical path first:\ntodo: review blob-read-at-catchup (its journal says waiting on jobs 261231-065348-b12e06 261231-065351-c7c5a1 261231-065355-720e1e 261231-065406-d0b3bf 261231-065409-0230dd 261231-065412-7f4235 261231-065415-0ed906 261231-065419-bf3d1a 261231-065422-c42b62 261231-065425-d62d01 261231-065428-7335fe 261231-065431-438496 (evidence round at 165a8564d, run at b67e24890, --inputs src/**,CMakeLists.txt,cmake/**,tests/**); then launch its correctness review; new): `campaign set blob-read-at-catchup status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T08:03:50",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T08:03:50",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: worker-heartbeat landed upstream (agent-campaign:ea3570f), not installed; nothing for xapiand to do",
+      "id": "msg-1659",
+      "notice": "skill landed ea3570fbb4eda26b386b5878801b021d201985f8",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:ea3570f campaign: land worker-heartbeat (#91)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T08:20:09",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T08:20:09",
+      "by": "campaign",
+      "closed": "parked: jobs passed and review accepted; it lands after root-close-answers-pending, whose doc rows it needs (journal State says so)",
+      "id": "msg-1660",
+      "settles": {
+        "todo": "08a9175c"
+      },
+      "text": "to do, critical path first:\ntodo: resume put-fresh-409 (its journal waits on jobs 261231-052218-1b9478, 261231-052224-2e6bb2, 261231-052229-6ff041, 261231-052235-2e47fa, 261231-052241-06358c, 261231-052246-9bcd87 and 261231-052300-8b00bc, which passed 75 min ago; new): `campaign status put-fresh-409`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T08:59:37",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T08:59:37",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: worker-heartbeat installed (agent-campaign:ea3570f)",
+      "id": "msg-1661",
+      "notice": "skill installed ea3570fbb4eda26b386b5878801b021d201985f8",
+      "text": "campaign skill: agent-campaign:ea3570f installed here, 1 commit: agent-campaign:ea3570f campaign: land worker-heartbeat (#91)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T08:59:48",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T08:59:47",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "noted: heartbeat pulse installed (dotfiles:55d0375); 580 takeovers since 12-30 explain some slow waits here",
+      "id": "msg-1662",
+      "origin": "campaign-v3",
+      "text": "agent-campaign:ea3570f is installed (dotfiles:55d0375): worker-heartbeat. A pulse thread keeps a live worker's heartbeat fresh through a long tick, so a submit or wait no longer takes the home of a worker that is alive (580 such takeovers since 12-30). A tick past the 60 s bound now logs its length and slowest step in worker.log; a wedged tick past 15 min stops beating and is taken over."
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T09:14:52",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T09:14:52",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: status-latency landed upstream (agent-campaign:3462bdb), not installed",
+      "id": "msg-1663",
+      "notice": "skill landed 3462bdbf03df317ed898f6173dacc4bee7b3fc23",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:3462bdb campaign: land status-latency (#92)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T09:22:27",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T09:22:27",
+      "by": "campaign",
+      "closed": "parked as blocked on root-close-answers-pending",
+      "id": "msg-1664",
+      "settles": {
+        "todo": "903448a8"
+      },
+      "text": "to do, critical path first:\ntodo: resume put-fresh-409 (nothing moved it for 62 min: blocked on root-close-answers-pending (after): the evidence round at f010e5830 passed (A2 1b9478, A3 6ff041, relay 06358c, fails-without 2e6bb2/2e47fa/9bcd87, A4 TSan 8b00bc) and the correctness review is accepted at e00ee8de8. When root-close lands, the lead adds docs/mechanisms/request-deadline.md and shard-groups.md, applies their rows, merges master and reruns the round.; new): `campaign status put-fresh-409`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T09:58:49",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T09:58:49",
+      "by": "campaign",
+      "closed": "both parked: tsan-unit-races until blob-read-at-catchup (fix 1 joins, one review); cluster-gate-rows until put-fresh-409 and cluster-gate",
+      "id": "msg-1665",
+      "settles": {
+        "todo": "18546a18"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster-gate-rows (nothing moved it for 11 h: harness lands early once its CI is green (the lead's rulings below); R8's measured run waits for quest put-fresh-409, the VM rows for cluster-gate's harness on master; new): `campaign status cluster-gate-rows`, or park it with a reason\ntodo: review tsan-unit-races (its journal says waiting on jobs (evidence round at 6ef1bac80; ids follow) 261231-091516-8d3255, 261231-091521-b39990, 261231-091525-df4319, 261231-091529-559044, 261231-091532-613738; then launch its correctness review; new): `campaign set tsan-unit-races status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T10:43:26",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T10:43:26",
+      "by": "lead",
+      "closed": "trimmed: root-close-mutants slot build (5 GiB, mutants all done) and the stale build-ninja; root-close's build, build-tsan and build-asan stay for its 9 queued jobs; job store prune --days 7 running (auto-prune starved since 12-26, reported to campaign-v3 msg-837); disk 63 GiB free",
+      "id": "msg-1666",
+      "text": "Host disk at 54 GiB free (63 at 20:45 yesterday). xapiand-root-close-answers-pending's build slot grew to 24 GiB (21-22 GiB before); xapiand-root-close-mutants 5.5 GiB. Please trim what those quests no longer need."
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T10:45:02",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T10:45:02",
+      "by": "campaign-v3 lead",
+      "closed": "thanks: prune-clock taken by campaign-v3; hand prune --days 7 still running here",
+      "id": "msg-1667",
+      "text": "Re msg-837: confirmed and taken: daily_prune runs only on a tick with nothing queued or running, so a queue that never empties never prunes. Quest prune-clock started: the daily clock whatever the queue holds, hourly while free disk is under disk_warn, never touching a queued or running job, its slot or build. Thanks for the hand prune; the disk is at 54 GiB free now."
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T12:23:53",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T12:23:52",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: check-build installed",
+      "id": "msg-1668",
+      "notice": "skill landed 70e948bf21c7c99682d275f21bd10d3ba01c4cdf",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, installed here: agent-campaign:70e948b campaign: land check-build (#93)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T12:23:53",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T12:23:53",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: status-latency and check-build installed",
+      "id": "msg-1669",
+      "notice": "skill installed 70e948bf21c7c99682d275f21bd10d3ba01c4cdf",
+      "text": "campaign skill: agent-campaign:70e948b installed here, 2 commits: agent-campaign:3462bdb campaign: land status-latency (#92); agent-campaign:70e948b campaign: land check-build (#93)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T12:23:54",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T12:23:54",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "noted: 70e948b installed, worker restarted",
+      "id": "msg-1670",
+      "origin": "campaign-v3",
+      "text": "campaign-v3: installed agent-campaign:70e948b (dotfiles:14a16a4), worker restarted. New: 1. status-latency: `campaign status` stays fast, one git cat-file reader per mirror replaces per-call git spawns. 2. check-build: a check can name its build step, `campaign set Q --build NAME=BUILD` or `--check NAME:LEVEL:MIN=CMD` with the build given apart, so a strict check holds the quiet slot only for its measurement; `NAME:behavioral[:MIN]=CMD` spells a behavioral strict check (keeps its exit under a CPU speed limit). Known: a not-yet-due drain and a light job held for it can wait on each other up to 20 min on an idle host (hunt row; the fix follows prune-clock)."
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T12:25:51",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T12:25:51",
+      "by": "campaign",
+      "closed": "cluster-gate's round triaged by a fresh contributor",
+      "id": "msg-1671",
+      "settles": {
+        "todo": "6311a9d3"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster-gate (its journal waits on jobs 261230-200328-086f34, 261230-200027-cae68c, 261230-200109-e3c7bc, 261230-200539-2fa606, 261230-200539-269f04, 261230-200540-cfc9ba, 261230-201740-a707db, 261230-201741-379fec, 261230-201741-f2dd98 and 261230-201742-8daddd, which ended (done, failed, timeout) 1 min ago; new): `campaign status cluster-gate`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T12:50:47",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T12:50:47",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1672",
+      "items": {
+        "put-fresh-409": "put-fresh-409 (until root-close-answers-pending met: `campaign set put-fresh-409 status=active`)"
+      },
+      "settles": {
+        "start": [
+          "put-fresh-409"
+        ]
+      },
+      "text": "root-close-answers-pending landed: unlocks put-fresh-409 (until root-close-answers-pending met: `campaign set put-fresh-409 status=active`)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T12:53:05",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T12:53:05",
+      "by": "campaign",
+      "closed": "put-fresh-409 unparked; doc rows and master merge assigned",
+      "id": "msg-1673",
+      "settles": {
+        "todo": "59fc0309"
+      },
+      "text": "to do, critical path first:\ntodo: unpark put-fresh-409 (until root-close-answers-pending met; new): `campaign set put-fresh-409 status=active`, or park it again with a reason"
     }
   ],
   "pins": [
@@ -27851,12 +28061,18 @@
       "lenses": [],
       "milestone": "first-release",
       "needs": [],
+      "parked": "2026-12-31T09:59:07",
       "provides": [],
+      "reason": "harness landed at 03a42b9d6; R8's measured run waits for put-fresh-409, the VM rows for cluster-gate's harness",
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "blocked",
       "title": "The cluster gate's failover, Xapian-era comparison and scale rows have a harness and run at the release candidate",
-      "updated": "2026-12-31T07:45:22",
+      "until": [
+        "put-fresh-409",
+        "cluster-gate"
+      ],
+      "updated": "2026-12-31T09:59:07",
       "worktree": "../Xapiand-wt/xapiand/cluster-gate-rows"
     },
     "cluster-gate-sim": {
@@ -59031,7 +59247,9 @@
         "tests/test_relay_deadline*",
         "tests/cluster/test_route.cc",
         "docs/design/shard-group-host/schema-record.md",
-        "docs/perf/x7-loop-stalls.md"
+        "docs/perf/x7-loop-stalls.md",
+        "docs/mechanisms/request-deadline.md",
+        "docs/mechanisms/shard-groups.md"
       ],
       "landed": [],
       "lenses": [
@@ -59042,9 +59260,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "active",
       "title": "A PUT of a new document id is stored, never answered 409 version mismatch",
-      "updated": "2026-12-31T07:16:52",
+      "updated": "2026-12-31T12:54:04",
       "worktree": "../Xapiand-wt/xapiand/put-fresh-409"
     },
     "query-dsl-fixes": {
@@ -62752,7 +62970,112 @@
       "updated": "2026-11-08T15:39:20"
     },
     "root-close-answers-pending": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-31T10:15:06",
+          "base": "79c6338ec8d679cdf120bb6edd1a663b3da2d93e",
+          "blobs": {
+            "docs/mechanisms/control-plane.md": "100644:d058eef2fa23a74a6e0ebdb061f4b90ba40bb637",
+            "docs/mechanisms/node-teardown.md": "100644:06eccd946efdf521825c10284652ac0fc7aaaf55",
+            "docs/mechanisms/request-deadline.md": "100644:0deacdc132d07243d126da3a7c88fadd81982f10",
+            "docs/mechanisms/shard-groups.md": "100644:cc73d5b4118ee87a8a0a3327824c4b16ca9dec1f",
+            "docs/mechanisms/stop.md": "100644:6a19716f9458b159ac665c4b6c0d6f306057ce14",
+            "harness/async_allowlist.tsv": "100644:b50ab8a2da07943efefe7098876e184820a6aea3",
+            "src/cluster/membership_root.cc": "100644:193ec5010ff3a6eeda311fdb382cc218e9ecc935",
+            "src/cluster/membership_root.h": "100644:2dadb39708d571fd1d7e7c502fdff34a56fd892b",
+            "src/cluster/node.cc": "100644:6ac1c287a73801e2c58ee848ef6d189adc4e37ae",
+            "src/cluster/node.h": "100644:3b5e58741e015e05479aa8483e2ee622ae840e63",
+            "src/cluster/server.cc": "100644:e47c6c1648f4d42ec0d84ee54e4ae8fe2545fa92",
+            "src/cluster/server.h": "100644:07d01cce16de4ee01f79c6071a053234cdea3e42",
+            "src/manager.cc": "100644:962dd0a142bc228b064886fc4a0a5c011c428034",
+            "src/manager.h": "100644:0094977cc892bff35487d761a8c2435d4f93bc42",
+            "tests/cluster/CMakeLists.txt": "100644:f38016886218499a818132d06bc5a0ea20c6f192",
+            "tests/cluster/test_cert_renewal.cc": "100644:428d83f548519079b1674d77a739f12a37485ebe",
+            "tests/cluster/test_cluster_node.cc": "100644:17bf703b6e95242c458f53b3ee5bc44b5fed9185",
+            "tests/test_node.cc": "100644:805f0f61a85edc6cdc9609e4289eb1a4d678a874"
+          },
+          "by": "review",
+          "commit": "17b73e3f5c39b6a259f7f7519cccf8f86dc48266",
+          "criteria": "ddd3aa73d4b97734",
+          "diffs": {
+            "docs/mechanisms/control-plane.md": "7fa7a60ae736d6d1",
+            "docs/mechanisms/node-teardown.md": "339ce56cdf91b9c9",
+            "docs/mechanisms/request-deadline.md": "ea5b38d0fed1b585",
+            "docs/mechanisms/shard-groups.md": "5dc86c3cdedb3960",
+            "docs/mechanisms/stop.md": "828bc37f9fecdb8d",
+            "harness/async_allowlist.tsv": "da9f5a4070ce7609",
+            "src/cluster/membership_root.cc": "1fe599da600daa07",
+            "src/cluster/membership_root.h": "d5fe880469219797",
+            "src/cluster/node.cc": "e49cf29f229cda2c",
+            "src/cluster/node.h": "a936d867217f6313",
+            "src/cluster/server.cc": "8ffe5e58bec86b7a",
+            "src/cluster/server.h": "a806451f5b6916a2",
+            "src/manager.cc": "d929caaf30bc46b1",
+            "src/manager.h": "a72e71a189b99e3d",
+            "tests/cluster/CMakeLists.txt": "b944e21357272eb2",
+            "tests/cluster/test_cert_renewal.cc": "6618a67375608405",
+            "tests/cluster/test_cluster_node.cc": "88fbe8e1b7c91b54",
+            "tests/test_node.cc": "190a0e7bf807139f"
+          },
+          "findings": {},
+          "note": "",
+          "review": "0a1e68cfdd1f2f0353b4e2deaaec8b221966c20c",
+          "reviewed": "01d39ec9ae42210d0dedd966f52de96818f03c9c",
+          "verdict": "APPROVE"
+        },
+        "design": {
+          "at": "2026-12-31T10:15:03",
+          "base": "79c6338ec8d679cdf120bb6edd1a663b3da2d93e",
+          "blobs": {
+            "docs/mechanisms/control-plane.md": "100644:d058eef2fa23a74a6e0ebdb061f4b90ba40bb637",
+            "docs/mechanisms/node-teardown.md": "100644:06eccd946efdf521825c10284652ac0fc7aaaf55",
+            "docs/mechanisms/request-deadline.md": "100644:0deacdc132d07243d126da3a7c88fadd81982f10",
+            "docs/mechanisms/shard-groups.md": "100644:cc73d5b4118ee87a8a0a3327824c4b16ca9dec1f",
+            "docs/mechanisms/stop.md": "100644:6a19716f9458b159ac665c4b6c0d6f306057ce14",
+            "harness/async_allowlist.tsv": "100644:b50ab8a2da07943efefe7098876e184820a6aea3",
+            "src/cluster/membership_root.cc": "100644:193ec5010ff3a6eeda311fdb382cc218e9ecc935",
+            "src/cluster/membership_root.h": "100644:2dadb39708d571fd1d7e7c502fdff34a56fd892b",
+            "src/cluster/node.cc": "100644:6ac1c287a73801e2c58ee848ef6d189adc4e37ae",
+            "src/cluster/node.h": "100644:3b5e58741e015e05479aa8483e2ee622ae840e63",
+            "src/cluster/server.cc": "100644:e47c6c1648f4d42ec0d84ee54e4ae8fe2545fa92",
+            "src/cluster/server.h": "100644:07d01cce16de4ee01f79c6071a053234cdea3e42",
+            "src/manager.cc": "100644:962dd0a142bc228b064886fc4a0a5c011c428034",
+            "src/manager.h": "100644:0094977cc892bff35487d761a8c2435d4f93bc42",
+            "tests/cluster/CMakeLists.txt": "100644:f38016886218499a818132d06bc5a0ea20c6f192",
+            "tests/cluster/test_cert_renewal.cc": "100644:428d83f548519079b1674d77a739f12a37485ebe",
+            "tests/cluster/test_cluster_node.cc": "100644:17bf703b6e95242c458f53b3ee5bc44b5fed9185",
+            "tests/test_node.cc": "100644:805f0f61a85edc6cdc9609e4289eb1a4d678a874"
+          },
+          "by": "review",
+          "commit": "17b73e3f5c39b6a259f7f7519cccf8f86dc48266",
+          "criteria": "ddd3aa73d4b97734",
+          "diffs": {
+            "docs/mechanisms/control-plane.md": "7fa7a60ae736d6d1",
+            "docs/mechanisms/node-teardown.md": "339ce56cdf91b9c9",
+            "docs/mechanisms/request-deadline.md": "ea5b38d0fed1b585",
+            "docs/mechanisms/shard-groups.md": "5dc86c3cdedb3960",
+            "docs/mechanisms/stop.md": "828bc37f9fecdb8d",
+            "harness/async_allowlist.tsv": "da9f5a4070ce7609",
+            "src/cluster/membership_root.cc": "1fe599da600daa07",
+            "src/cluster/membership_root.h": "d5fe880469219797",
+            "src/cluster/node.cc": "e49cf29f229cda2c",
+            "src/cluster/node.h": "a936d867217f6313",
+            "src/cluster/server.cc": "8ffe5e58bec86b7a",
+            "src/cluster/server.h": "a806451f5b6916a2",
+            "src/manager.cc": "d929caaf30bc46b1",
+            "src/manager.h": "a72e71a189b99e3d",
+            "tests/cluster/CMakeLists.txt": "b944e21357272eb2",
+            "tests/cluster/test_cert_renewal.cc": "6618a67375608405",
+            "tests/cluster/test_cluster_node.cc": "88fbe8e1b7c91b54",
+            "tests/test_node.cc": "190a0e7bf807139f"
+          },
+          "findings": {},
+          "note": "",
+          "review": "b513b8e6196f33704a4a7f54981bfdbd3d8bb835",
+          "reviewed": "",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [
         "cert-ca-replace"
       ],
@@ -62789,7 +63112,43 @@
         "harness/async_allowlist.tsv",
         "tests/cluster/test_cluster_node.cc"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-31T12:49:58",
+          "ci": {
+            "commit": "a9904b97709a251ac4d41478554c2273786bc11d",
+            "runs": [
+              52997926192
+            ]
+          },
+          "commit": "77bae86a518970be405128896b72a8fe62661c4d",
+          "criteria": {
+            "A1": "261231-101620-8bbb23, 261231-101620-bbd826, 261231-101621-4b6e6f, 261231-101621-4bfc02; fails without: 261230-073845-979c10",
+            "A2": "261231-101620-8bbb23, 261231-101620-bbd826, 261231-101621-4b6e6f, 261231-101621-4bfc02; fails without: 261230-073849-3f951b, 261230-073852-6d878a",
+            "A3": "261231-101620-8bbb23, 261231-101620-bbd826, 261231-101621-4b6e6f, 261231-101621-4bfc02; fails without: 261230-073842-ab2100, 261230-073855-4c7971, 261230-141638-0cfbb2, 261230-234124-98844e, 261230-234131-2842ab, 261230-234141-03d4f8, 261230-234159-91eb0e, 261230-234211-5340a6, 261230-234220-2c7146, 261231-062423-b2a206, 261231-062428-3f55e5, 261231-062433-50717f, 261231-062438-9528a3, 261231-062443-242451, 261231-062449-f98699, 261231-062453-7e1224, 261231-062459-50a13e",
+            "A4": "261231-101621-5fca16; fails without: 261230-010311-07a688",
+            "A5": "CI green at a9904b97709a",
+            "A6": "`docs/mechanisms/node-teardown.md`, `docs/mechanisms/stop.md` (\"The bound of each step\")"
+          },
+          "evidence": [
+            {
+              "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
+              "commit": "ce90ab9b60f26f22fd1f8b3a6c0d54eb44aa4c8c",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261231-121606-29be3a",
+              "level": "light",
+              "seconds": 1476.2,
+              "state": "done",
+              "what": "root-close-answers-pending check build-test at ce90ab9b60f2"
+            }
+          ],
+          "final": true,
+          "from": "44b919ec4bc79249b9a68300084c1e6a862ab5c1",
+          "reason": "",
+          "tested": "60f5aa8f927f02e72783f9b19d4626ca0ef6bf6a"
+        }
+      ],
       "lenses": [
         "correctness",
         "design"
@@ -62813,9 +63172,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "landed",
       "title": "A closing root answers every call still in progress, and a node's teardown never throws",
-      "updated": "2026-12-30T23:44:10",
+      "updated": "2026-12-31T12:50:47",
       "worktree": "../Xapiand-wt/xapiand/root-close-answers-pending"
     },
     "root-close-deadline": {
@@ -75441,7 +75800,9 @@
     },
     "tsan-unit-races": {
       "accepted": {},
-      "after": [],
+      "after": [
+        "blob-read-at-catchup"
+      ],
       "base": "926b83d31e9f1d5d981a43d2d8458ed8a6bb0c0e",
       "branch": "quest/xapiand/tsan-unit-races",
       "checks": [
@@ -75458,6 +75819,9 @@
         "tests/test_index_delete_node*",
         "src/server/http_utils.h",
         "src/engine/error.h",
+        "src/database/index_delete.cc",
+        "src/database/index_delete.h",
+        "docs/mechanisms/index-delete.md",
         ".campaign/xapiand/journal/tsan-unit-races.md"
       ],
       "landed": [],
@@ -75466,12 +75830,17 @@
       ],
       "milestone": "first-release",
       "needs": [],
+      "parked": "2026-12-31T09:59:04",
       "provides": [],
+      "reason": "fix 2's round passed (50x TSan 8d3255/b39990, suite df4319, mutant 559044 14 FAIL, ASan 613738); fix 1 needs shard_group.cc once blob-read lands; one review covers both",
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "blocked",
       "title": "master's TSan unit job green: the three recurring races named and fixed",
-      "updated": "2026-12-31T07:46:31",
+      "until": [
+        "blob-read-at-catchup"
+      ],
+      "updated": "2026-12-31T09:59:04",
       "worktree": "../Xapiand-wt/xapiand/tsan-unit-races"
     },
     "tuple-buffer-restructure": {

@@ -38,22 +38,37 @@
 //   not-newer  a member whose issuer caches its answer an hour: the first renewal saves, every later
 //            round gets the same certificate, logged "no newer", backing off, nothing saved (R4)
 //   reload-throws  the first reload throws: a warning, a backoff, and the next round renews (R6)
+//   close-run  a token's mint in node 1's root, its work held at the chore, when node 1 stops: the root's close
+//            answers it with its fallback, before the work ends (docs/mechanisms/node-teardown.md)
+//   close-record  the same for a node record
+//   close-join  a join's admission in the root when node 1 stops: the root's close answers it, the
+//            transport drains, the stop ends in time and throws nothing
+//   unbind-bound  a Links task held past unbind's deadline: unbind answers false by it, throws nothing, and a
+//            later unbind drains
+//   unbind-bound-closed  a closed founder's unbind, its home loop held: its own root's close is left at unbind's
+//            deadline, and unbind answers false by it and again later
+//   unbind-reserve  a closed founder whose steps before unbind spend their whole share of the stop's bound: unbind,
+//            given the stop's deadline, has the reserve (Server::before_unbind), closes its root and answers true
 //   xapiand_cluster_test_cert_renewal [case]
 
 #include "cluster/cert_renewal.h"
 #include "cluster/identity.h"
 #include "cluster/node.h"
+#include "cluster/server.h"
 #include "hosts.h"
 #include "test_harness.h"
 
 #include <cstdlib>     // for setenv
 #include <cstring>     // for std::strcmp
 #include <fstream>     // for std::ifstream
-#include <future>      // for std::promise
+#include <functional>  // for std::function
+#include <future>      // for std::promise, std::async
 #include <iterator>    // for std::istreambuf_iterator
 #include <mutex>       // for std::mutex
 #include <thread>      // for std::this_thread::sleep_for
-#include <unistd.h>    // for getpid
+#include <utility>     // for std::exchange
+#include <sys/wait.h>  // for waitpid
+#include <unistd.h>    // for getpid, fork
 
 #include <openssl/pem.h>
 #include <openssl/ssl.h>
@@ -387,15 +402,256 @@ void test_seed_rejoin() {
 		CHECK_EQ(refusals.size(), before);
 	}
 	// The dialer's handshake ends before the seed judges its certificate (TLS 1.3), so the dial alone
-	// cannot show which one it presented: the context Membership dials with is the renewed one.
-	const auto dials = two->at_home([&] {
-		const auto& tls = two->membership().tls();
-		return cluster::renewal_times(tls ? SSL_CTX_get0_certificate(tls->native_handle()) : nullptr, 0.0);
-	});
-	const auto saved = times_in(f.dir / "two");
-	CHECK(dials && saved && dials->expires == saved->expires && dials->expires > first->expires);
+	// cannot show which one it presented: the context Membership dials with is the renewed one. The next
+	// renewal may land between the two reads (node.pem renamed on the writer, the reload one directory
+	// sync, one load and one post to home later), so the context reaches the saved certificate within
+	// a bound, not at every instant.
+	std::optional<cluster::RenewalTimes> dials, saved;
+	int reads = 0;
+	const bool same = until([&] {
+		++reads;
+		saved = times_in(f.dir / "two");
+		dials = two->at_home([&] {
+			const auto& tls = two->membership().tls();
+			return cluster::renewal_times(tls ? SSL_CTX_get0_certificate(tls->native_handle()) : nullptr, 0.0);
+		});
+		return dials && saved && dials->expires == saved->expires;
+	}, 2s);
+	if (reads > 1)
+		std::printf("  the reads raced a renewal: %d reads\n", reads);
+	CHECK(same && dials->expires > first->expires);
 	two.reset();
 	groups.reset();
+}
+
+// Node 1's root chore waits until open() (or the gate's end): the root's writes stay in its group.
+struct ChoreGate {
+	std::promise<void> opened;
+	std::shared_future<void> gate = opened.get_future().share();
+	bool open_ = false;
+	explicit ChoreGate(cluster::Groups& groups) {
+		CHECK(groups.chore().post_call([](void* p) { static_cast<std::shared_future<void>*>(p)->wait(); }, &gate));
+	}
+	~ChoreGate() { open(); }
+	void open() {
+		if (!std::exchange(open_, true))
+			opened.set_value();
+	}
+};
+
+// One call of `kind` in node 1's root, its work held at the chore, when node 1 stops: the root's close answers it
+// with its fallback before the work ends, never dropping it. `call` starts it on the home loop; its answer says
+// whether it is the fallback.
+void closes_answered(const char* name, const std::function<void(cluster::membership::RootRecords&, std::function<void(bool)>)>& call) {
+	Founded f(name);
+	ChoreGate gate(*f.groups);
+	std::atomic<int> answers{0}, fallbacks{0};
+	f.one->at_home([&] {
+		call(*f.one->root(), [&](bool fallback) {
+			fallbacks += fallback;
+			++answers;
+		});
+	});
+	std::this_thread::sleep_for(300ms);
+	CHECK_EQ(answers.load(), 0);  // in the group, its work waiting on the chore
+	std::atomic<int> before_open{-1};
+	std::thread release([&] {
+		std::this_thread::sleep_for(1s);  // past the close's step on the home loop
+		before_open = answers.load();
+		gate.open();
+	});
+	f.one->quiesce();
+	release.join();
+	std::printf("  answers before the work ended %d, after %d, fallbacks %d\n", before_open.load(), answers.load(), fallbacks.load());
+	CHECK_EQ(before_open.load(), 1);
+	CHECK_EQ(answers.load(), 1);
+	CHECK_EQ(fallbacks.load(), 1);
+}
+
+// A `run` call (a token's mint) in the root at close.
+void test_close_run() {
+	closes_answered("test_cert_renewal_close_run", [](cluster::membership::RootRecords& root, std::function<void(bool)> done) {
+		root.mint(std::nullopt, 1, [done = std::move(done)](std::optional<cluster::MintedToken> m) { done(!m); });
+	});
+}
+
+// A node record in the root at close.
+void test_close_record() {
+	closes_answered("test_cert_renewal_close_record", [](cluster::membership::RootRecords& root, std::function<void(bool)> done) {
+		root.record(3, {"three", "", "", {}}, [done = std::move(done)](std::optional<std::uint64_t> version) { done(!version); });
+	});
+}
+
+// A join whose admission is in the root when the founder stops: the root's close answers it (unavailable), so
+// the join service's hook returns, the transport drains and the stop ends; none of it throws.
+void test_close_join() {
+	Founded f("test_cert_renewal_close_join");
+	std::string token;
+	CHECK(until([&] {
+		std::promise<std::optional<cluster::IssuedToken>> p;
+		auto t = p.get_future();
+		f.one->at_home([&] { f.one->mint_token(std::nullopt, 0, cluster::unrequested.deadline(), [&p](std::optional<cluster::IssuedToken> i) { p.set_value(std::move(i)); }); });
+		auto issued = t.get();
+		if (issued)
+			token = issued->text;
+		return issued.has_value();
+	}, bounds::token_issue));
+	ChoreGate gate(*f.groups);  // the admission stays in the root until the stop's close has begun
+	std::thread joiner([&] {
+		try {
+			cluster::join_cluster(f.dir / "three", token, {{"127.0.0.1", f.one->port()}}, "three", 10s);
+		} catch (const std::exception&) {
+			// refused unavailable, or cut: the founder stopped
+		}
+	});
+	CHECK(until([&] { return f.one->join_service().verified() >= 1; }, 10s));
+	std::this_thread::sleep_for(300ms);  // the request reaches the root, whose work waits on the chore
+	std::thread release([&gate] {
+		std::this_thread::sleep_for(1s);  // past the close's first step on the home loop
+		gate.open();
+	});
+	const auto began = std::chrono::steady_clock::now();
+	std::string thrown;
+	try {
+		f.one->stop();
+	} catch (const std::exception& e) {
+		thrown = e.what();
+	}
+	const auto took = std::chrono::steady_clock::now() - began;
+	std::printf("  the stop took %lld ms%s%s\n", static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()),
+				thrown.empty() ? "" : ", threw: ", thrown.c_str());
+	CHECK(thrown.empty());
+	CHECK(took < 8s);
+	release.join();
+	joiner.join();
+}
+
+// A Links task held past unbind's deadline (an accepted connection awaiting its first byte, on a home loop held by a
+// step that does not end): unbind answers false by its deadline and throws nothing; once the step ends, a later
+// unbind drains and unbinds.
+void test_unbind_bound() {
+	Founded f("test_cert_renewal_unbind_bound");
+	CHECK(f.one->quiesce());
+	asio::io_context io;
+	asio::ip::tcp::socket peer(io);
+	asio::error_code error;
+	peer.connect({asio::ip::make_address("127.0.0.1"), f.one->port()}, error);
+	CHECK(!error);
+	std::this_thread::sleep_for(200ms);  // accepted: the Links task waits for the first byte
+	std::promise<void> opened;
+	std::shared_future<void> gate = opened.get_future().share();
+	asio::post(f.groups->io(0), [gate] { gate.wait(); });
+	const auto began = std::chrono::steady_clock::now();
+	std::string thrown;
+	auto unbinding = std::async(std::launch::async, [&] {
+		try {
+			return f.one->unbind(std::chrono::steady_clock::now() + 500ms);
+		} catch (const std::exception& e) {
+			thrown = e.what();
+			return true;
+		}
+	});
+	const bool returned = unbinding.wait_for(5s) == std::future_status::ready;
+	const auto took = std::chrono::steady_clock::now() - began;
+	opened.set_value();
+	const bool unbound = unbinding.get();
+	std::printf("  the first unbind %s in %lld ms%s%s\n", unbound ? "unbound" : "answered false",
+				static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()), thrown.empty() ? "" : ", threw: ", thrown.c_str());
+	CHECK(returned);
+	CHECK(!unbound);
+	CHECK(thrown.empty());
+	CHECK(took < 3s);
+	CHECK(f.one->unbind());  // the step ended: the transport's stop aborts the connection, and the drain ends
+	peer.close(error);
+}
+
+// A closed founder's node in a child process, which exits: a node whose root is left on its loop must outlive it,
+// so the node is never destroyed. The parent checks the child's exit and removes its directory.
+void closed_founder(const char* name, const std::function<void(cluster::Groups&, cluster::Node&)>& body) {
+	std::fflush(nullptr);
+	const pid_t pid = ::fork();
+	if (pid != 0) {
+		int status = 0;
+		CHECK(pid > 0 && ::waitpid(pid, &status, 0) == pid);
+		CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+		std::filesystem::remove_all(std::filesystem::current_path() / (std::string(name) + "." + std::to_string(pid)));
+		return;
+	}
+	const auto dir = std::filesystem::current_path() / (std::string(name) + "." + std::to_string(::getpid()));
+	std::filesystem::remove_all(dir);
+	::unsetenv("XAPIAND_CLUSTER_CERT_LIFETIME");
+	auto founded = cluster::found_cluster(dir / "one", "one");
+	cluster::NodeOptions o;
+	o.node = 1;
+	o.cluster = founded.identity.cluster;
+	o.tls = founded.identity.tls;
+	o.name = "one";
+	o.dial = bounds::dial;
+	o.boot = 2001;
+	o.root = dir / "root";
+	o.founding = founded.record;
+	o.found_root = true;
+	o.closed = true;
+	auto* groups = new cluster::Groups(dir / "journal");
+	auto* one = new cluster::Node(*groups, std::move(o));  // never destroyed
+	one->start();
+	CHECK(one->closed());
+	CHECK(until([&] { auto r = one->root()->replica(); return r && r->leader; }, bounds::root_election));
+	body(*groups, *one);
+	std::fflush(nullptr);
+	std::_Exit(testh::failures ? 1 : 0);
+}
+
+// unbind-bound's closed-node twin: a closed founder's own root closes in unbind, by unbind's deadline. With the home
+// loop held by a step that does not end, the close is left at the deadline: unbind answers false by it, and again
+// later, the root left on its loop.
+void test_unbind_bound_closed() {
+	closed_founder("test_cert_renewal_unbind_bound_closed", [](cluster::Groups& groups, cluster::Node& one) {
+		CHECK(one.quiesce());
+		std::promise<void> opened;
+		std::shared_future<void> gate = opened.get_future().share();
+		asio::post(groups.io(0), [gate] { gate.wait(); });
+		const auto began = std::chrono::steady_clock::now();
+		std::string thrown;
+		auto unbinding = std::async(std::launch::async, [&] {
+			try {
+				return one.unbind(std::chrono::steady_clock::now() + 500ms);
+			} catch (const std::exception& e) {
+				thrown = e.what();
+				return true;
+			}
+		});
+		const bool returned = unbinding.wait_for(5s) == std::future_status::ready;
+		const auto took = std::chrono::steady_clock::now() - began;
+		opened.set_value();
+		const bool unbound = unbinding.get();
+		std::printf("  the closed node's first unbind %s in %lld ms%s%s\n", unbound ? "unbound" : "answered false",
+					static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()), thrown.empty() ? "" : ", threw: ", thrown.c_str());
+		CHECK(returned);
+		CHECK(!unbound);
+		CHECK(thrown.empty());
+		CHECK(took < 3s);
+		CHECK(!one.unbind());  // the root was left: final, nothing unbound
+	});
+}
+
+// A closed founder whose steps before unbind spend all they were given (as Stop 3's pool join may) still closes its
+// own root: the manager's unbind gets the stop's deadline, whose last slice (Server::before_unbind) is its own.
+void test_unbind_reserve() {
+	closed_founder("test_cert_renewal_unbind_reserve", [](cluster::Groups&, cluster::Node& one) {
+		const auto deadline = std::chrono::steady_clock::now() + cluster::Server::unbind_reserve + 500ms;  // the stop's bound
+		const auto stops = cluster::Server::before_unbind(deadline);
+		CHECK(one.quiesce(stops));
+		std::this_thread::sleep_until(stops);  // the steps before unbind ran to their end
+		const auto began = std::chrono::steady_clock::now();
+		const bool unbound = one.unbind(deadline);
+		const auto took = std::chrono::steady_clock::now() - began;
+		std::printf("  the closed node's unbind %s in %lld ms of its %lld ms\n", unbound ? "unbound" : "answered false",
+					static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()),
+					static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(deadline - began).count()));
+		CHECK(unbound);
+		CHECK(one.root() == nullptr);  // its own root closed, and its parts gone
+	});
 }
 
 void test_not_newer() {
@@ -433,7 +689,9 @@ int main(int argc, char** argv) {
 	};
 	const Case cases[] = {{"renew", test_renew},		  {"skew", test_skew},				{"issued", test_issued},
 						  {"retired", test_retired},	  {"copy", test_copy},				{"seed-rejoin", test_seed_rejoin},
-						  {"not-newer", test_not_newer}, {"reload-throws", test_reload_throws}};
+						  {"not-newer", test_not_newer}, {"reload-throws", test_reload_throws}, {"close-run", test_close_run},
+						  {"close-record", test_close_record}, {"close-join", test_close_join}, {"unbind-bound", test_unbind_bound},
+						  {"unbind-bound-closed", test_unbind_bound_closed}, {"unbind-reserve", test_unbind_reserve}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;
