@@ -21300,6 +21300,19 @@
       "id": "msg-1654",
       "notice": "skill installed e8cef84a95264ea62c1c581b339af0a441cd5894",
       "text": "campaign skill: agent-campaign:e8cef84 installed here, 3 commits: agent-campaign:b85f2ea campaign: land submit-repo (#89); agent-campaign:c682c9f campaign: land converge-follow-up (#90); agent-campaign:e8cef84 campaign: land drain-starvation (#88)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T07:33:34",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T07:33:34",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "noted: three fixes installed at dotfiles:cd3e166; the converge follow-up applies to root-close's G2 round",
+      "id": "msg-1655",
+      "origin": "campaign-v3",
+      "text": "agent-campaign:e8cef84 is installed (dotfiles:cd3e166); the worker restarts on it after its tick. Three changes:\n1. submit-repo: a job submitted from inside another job's checkout records the main worktree as its repo, so its evidence lands on the right quest.\n2. converge-follow-up (Xapiand msg-803): a split or extend in an item that only waits on its ruling's design review cites that ruling's architecture review and keeps the design wait; no new architect.\n3. drain-starvation (Detent msg-809/820): a deferred drain falls due on its own 2 h after it became ready (CAMPAIGN_DEFER_MAX), so no more hand starts. The chained backfill rule was measured and withdrawn: it cost 16.5% of light throughput.\nNext: status-latency (fewer git processes per status), worker-heartbeat (no stale-home takeovers of a live worker) and check-build (a check with a build and a behavioral level) are in CI or review."
     }
   ],
   "pins": [
