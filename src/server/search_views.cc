@@ -75,7 +75,7 @@
 #include "log.h"                            // for L_CALL, L_ERR, LOG_DEBUG
 #include "logger.h"                         // for Logging
 #include "manager.h"                        // for XapiandManager
-#include "server/http_relay.h"              // for relayed, relayed_group
+#include "server/http_relay.h"              // for relayed, relayed_group, relayed_deadline
 #include "metrics.h"                        // for Metrics::metrics
 #include "mime_types.h"                    // for mime_type
 #include "msgpack.h"                        // for MsgPack, msgpack::object
@@ -159,15 +159,21 @@ static task::task<std::vector<std::string>> expand_paths(Request& request, bool 
 static task::task<size_t> resolve_index_endpoints(Request& request, const query_field_t& query_field, const MsgPack* settings = nullptr, bool creates = false, std::vector<cluster::ShardReplicas>* recorded = nullptr);
 
 // The request's one deadline (docs/mechanisms/request-deadline.md): request_budget from when its body is complete,
-// its arrival for a buffered body and its last chunk for a streamed one, whose transfer is the client's time. Every
-// wait on its path takes a share of what remains.
+// its arrival for a buffered body and its last chunk for a streamed one, whose transfer is the client's time. A
+// relayed request runs by its relay's, never a fresh one: its relayer waits no longer. Every wait on its path takes a
+// share of what remains.
 static std::chrono::steady_clock::time_point
 deadline_of(const Request& request)
 {
+	if (request.http_req != nullptr) {
+		if (const auto relay = relayed_deadline(*request.http_req)) {
+			return *relay;
+		}
+	}
 	return std::max(request.begins, request.received) + cluster::request_budget;
 }
 
-// The bound of the waits the request makes: its deadline. A relayed part's is its own, made at its serving node.
+// The bound of the waits the request makes: its deadline.
 cluster::WaitBound
 bound_of(const Request& request)
 {
@@ -1236,7 +1242,7 @@ relay_shard(const cluster::ShardReplicas& shard, bool read, cluster::rpc::Relaye
 	} else {
 		relay.group = shard.group;
 		relay.incarnation = shard.incarnation;
-		out.served = co_await manager->http_relay->serve(std::move(relay), std::move(body));
+		out.served = co_await manager->http_relay->serve(std::move(relay), std::move(body), deadline);
 		out.status = out.served.failure ? 503 : out.served.answer.status;
 	}
 	co_await task::schedule_on{home};
@@ -2407,8 +2413,8 @@ restore_database_view(Request& request)
 				routed.emplace();
 				co_return;
 			}
-			// A relayed part is one request, bounded by the budget its relayer gave it, from its arrival here; a stream
-			// received here outlasts one budget, so each batch is a part with its own bound (take() below).
+			// A relayed part is one request, bounded by the deadline its relay carries; a stream received here outlasts
+			// one budget, so each batch is a part with its own bound (take() below).
 			const auto bound = hreq != nullptr && relayed(*hreq) ? bound_of(request) : part_of(request);
 			indexer.emplace(request.endpoints, bound, DB_CREATE_OR_OPEN | DB_WRITABLE | DB_RESTORE | (closing ? DB_DISABLE_AUTOCOMMIT : 0) | (levels & DB_ACK_NONE), request.echo, request.comments, query_field, chores, &*request.budget);
 			indexer->route(shard);
