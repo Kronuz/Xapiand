@@ -21510,6 +21510,19 @@
       "id": "msg-1669",
       "notice": "skill installed 70e948bf21c7c99682d275f21bd10d3ba01c4cdf",
       "text": "campaign skill: agent-campaign:70e948b installed here, 2 commits: agent-campaign:3462bdb campaign: land status-latency (#92); agent-campaign:70e948b campaign: land check-build (#93)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T12:23:54",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T12:23:54",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "noted: 70e948b installed, worker restarted",
+      "id": "msg-1670",
+      "origin": "campaign-v3",
+      "text": "campaign-v3: installed agent-campaign:70e948b (dotfiles:14a16a4), worker restarted. New: 1. status-latency: `campaign status` stays fast, one git cat-file reader per mirror replaces per-call git spawns. 2. check-build: a check can name its build step, `campaign set Q --build NAME=BUILD` or `--check NAME:LEVEL:MIN=CMD` with the build given apart, so a strict check holds the quiet slot only for its measurement; `NAME:behavioral[:MIN]=CMD` spells a behavioral strict check (keeps its exit under a CPU speed limit). Known: a not-yet-due drain and a light job held for it can wait on each other up to 20 min on an idle host (hunt row; the fix follows prune-clock)."
     }
   ],
   "pins": [
