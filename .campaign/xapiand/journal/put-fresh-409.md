@@ -1,6 +1,6 @@
 # put-fresh-409: journal
 
-State: waiting on jobs 261231-011437-31600f 261231-011443-745852 261231-011450-4343ef 261231-011456-2849ac 261231-011520-35fba4 (evidence round at 897230f1d)
+State: working: A4's TSan run 261231-011520-35fba4 failed on 504s; diagnosing which bound fires
 Quest: .campaign/xapiand/quests/put-fresh-409.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -21,7 +21,9 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Wait on the round's jobs (listed in Evidence); on all passing, State "ready for review".
+1. A4 failed (261231-011520-35fba4): test_put_fresh_http under TSan, 1-4 of 144 PUTs per index answered 504
+   "shard rpc: timed_out" (fresh_none0/2, fresh_quorum1/2), every document read back. Find which bound fires
+   (marker TSan build in .scratch/put-fresh-409), then fix or rule; one evidence round.
 
 ## Cause (A1)
 
