@@ -21893,18 +21893,48 @@
         "docs/mechanisms/group-install.md"
       ],
       "journal": "../Xapiand-wt/xapiand/adopt-answers-waiters",
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-31T17:51:42",
+          "ci": {
+            "commit": "3fc4fb58732a17f998865c36960ce186eef979b5",
+            "runs": [
+              53047322383
+            ]
+          },
+          "commit": "3fc4fb58732a17f998865c36960ce186eef979b5",
+          "criteria": {
+            "A1": "this journal, \"Waiters and the paths that pass them\" (each waiter kind and each path at file:line, verdicts); the rule in strata docs/mechanisms/install-activation.md, \"Waiters the image covers\"",
+            "A2": "261231-162016-fe9509; fails without: 261231-162026-2f15c8, 261231-162035-3bbbaf, 261231-162044-c81824, 261231-162054-3b8ee7",
+            "A3": "261231-162103-0188ff",
+            "A4": "CI green at 3fc4fb58732a"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:CI",
+              "commit": "3fc4fb58732a17f998865c36960ce186eef979b5",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "b0e267e7f99d2b5203908382bc83076240578be9",
+          "reason": "",
+          "tested": "3fc4fb58732a17f998865c36960ce186eef979b5"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": "/Users/kronuz/code/Kronuz/strata",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "An install's activation answers every proposal waiter its image covers",
-      "updated": "2026-12-31T17:03:01",
+      "updated": "2026-12-31T17:51:44",
       "worktree": "../strata-wt/xapiand/adopt-answers-waiters"
     },
     "agents-md": {
