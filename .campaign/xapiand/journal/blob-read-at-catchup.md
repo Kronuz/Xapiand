@@ -92,8 +92,8 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 - A3's second path shown (probe 261230-210139-5b60e5 at d2243ed41, kill9 seeds 1-6): 2 short reads (seed 1 node1, seed
   5 node2), each logged "installs 0 -> 0 (installed_at 0) -> 1 after 200 ms; applied 2230 -> 2230 -> 2753; readable
   true; retry 200" (and 1870 -> 2435). The read ran inside an install's activation at a follower behind the leader's
-  base: strata b0d2321f include/strata/group/install.hh activate() installs the image's index (ix.install, :672) before
-  the staged set files replace the replica's own (:689-692); adopt (group.hh:1673-1678) counts the install and moves
+  base: strata b0d2321f include/strata/group/install.hh activate() installs the image's index (ix.install, :671) before
+  the staged set files replace the replica's own (:691); adopt (group.hh:1676-1701) counts the install and moves
   applied only after both, and readable() holds true across it. The read found the image's locator and read the
   replica's older, shorter volume 1; 200 ms later the files were the image's.
 
