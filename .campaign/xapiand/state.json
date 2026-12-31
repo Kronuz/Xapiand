@@ -59121,12 +59121,17 @@
       ],
       "milestone": "first-release",
       "needs": [],
+      "parked": "2026-12-31T09:22:47",
       "provides": [],
+      "reason": "evidence passed and review accepted; after root-close lands: the request-deadline.md and shard-groups.md rows, a master merge and a rerun",
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "blocked",
       "title": "A PUT of a new document id is stored, never answered 409 version mismatch",
-      "updated": "2026-12-31T07:16:52",
+      "until": [
+        "root-close-answers-pending"
+      ],
+      "updated": "2026-12-31T09:22:47",
       "worktree": "../Xapiand-wt/xapiand/put-fresh-409"
     },
     "query-dsl-fixes": {
