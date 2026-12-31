@@ -1,6 +1,6 @@
 # root-close-answers-pending: journal
 
-State: waiting on jobs 261231-060749-f74231 261231-060806-b3619d 261231-060813-9a8366 261231-060819-ed6a85 261231-060823-e40595 261231-060827-e85e83 261231-060831-df5e12 261231-060835-aaaa27 261231-060839-5a0f40 261230-234241-7c2c0d 261230-234259-603042 261230-234309-3bb24c (evidence round at fc36e8230)
+State: waiting on jobs (evidence round at 01d39ec9a; ids follow)
 Quest: .campaign/xapiand/quests/root-close-answers-pending.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -25,6 +25,12 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   Stop 3's join waits for the held index to D either way (at f74fcae9d locally: "left running" at 510 ms, exit at
   2003 ms). The test now times the "left running" warning, Stop 2's own end: 2005 ms at the head, and the same
   local mutant FAILs `drained_in >= 2000 - 100`. Mutants rebased on fe34407a5 as `<name>-r3b` (patch-ids equal).
+- Design re-check at fe34407a5 (reviews/...-design.md, Xapiand:ddb27794a): CHANGES, G2. Fixed at Xapiand:01d39ec9a:
+  test_node `a_chore_running_past_the_bound_abandons_the_stop` (the held chore released at D + 500 ms in a 4 s
+  bound; exit 75, the chores' warning, no "CHORE_FRAME destroyed under its chore", which the frame's destructor
+  writes itself). Local (quiet light): passes at the head (warning and exit at D + 1 ms / + 26 ms); at the
+  abandon-only mutant (mutant/root-close-answers-pending/r3-cancel-abandon-reverted, Xapiand:4aed84ec0) FAIL
+  `CHECK(!destroyed)`: the frame is destroyed under the running chore. Mutants rebased on 01d39ec9a as `<name>-r3c`.
 
 ## Next
 
