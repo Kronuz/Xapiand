@@ -41,6 +41,8 @@ caller is in this file set.
   cert-ca-replace lands, never by merging the explore branch.
 - Lead, 2026-12-25: release-blocking: `~Node` throwing terminates the process on a stop.
 
+Lead, 2026-12-30 (converge): ruling: Class: the D16 stop bound shared by eight steps, each either going on at its end or abandoning the stop. Rounds 1-2 moved time between them; e15ef5331's reserve applied to every step, so the abandoning steps ended 1.5 s early (both test_node failures). Design that ends it (journal 'Round 3' lifecycle table, Rulings 19, fix 96698255b): the reserve shapes only the steps that go on (the control's first drain, Stop 1's graces, the chores' cancel end by S = D - unbind_reserve); every step that abandons (quiesce, Stop 1's wait, Stop 2's drains, Stop 3's join, unbind) keeps D, as on master. Tests assert the table's rows (abandon at D, never earlier; unbind has at least the reserve when the abandoning steps finished by S). This changes Rulings 14's Stop 3 line, confirmed here.; the count resets after a design-lens APPROVE reviewed after it.
+
 ## May land early
 
 None.

@@ -18,8 +18,9 @@ journal directory with "journal directory requires exclusive ownership". Found b
   umask, failing without the fix (a FAIL line).
 - A2 Every directory and file the node creates under its data directory has no group or other write bit, whatever
   the umask: the test walks the data directory after a start, a PUT and a stop, and checks each mode.
-- A3 A data directory the user made group-writable before the first start is still refused with the library's
-  message (the refusal is not widened): a test.
+- A3 A root journal directory (`.xapiand/root`) the user made group-writable is still refused with the library's
+  message and exit 78, and its mode is left as the user set it (the refusal is not widened): a test with a
+  fails-without where the root's journal accepts shared directories.
 - A4 [ci] CI green at the landed commit (build-test is CI's).
 
 ## Contracts
