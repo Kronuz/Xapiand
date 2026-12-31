@@ -79,7 +79,8 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 Local runs under `quiet light` (not evidence): the three cases pass at the fix; at the 67be24c0 mutant each prints
 its FAIL lines (quorum 3, reader 4, unregistered 3: "the activation answers the waiter it covers", "... once
-settled", unanswered/parked). Mutant branch quest/xapiand/adopt-answers-waiters-mutant (strata, pushed; never
+settled", unanswered/parked). At 87a3894a only unregistered fails (3 FAIL lines); quorum and reader pass, so
+the registration check is load-bearing for the late registration alone. Mutant branch quest/xapiand/adopt-answers-waiters-mutant (strata, pushed; never
 lands): its push started CI run 53047329126, cancelled at once (a mutant's CI result proves nothing and the
 runners are shared).
 
