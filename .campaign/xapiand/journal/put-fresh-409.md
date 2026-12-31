@@ -1,6 +1,6 @@
 # put-fresh-409: journal
 
-State: evidence round at 897230f1d
+State: waiting on jobs 261231-011437-31600f 261231-011443-745852 261231-011450-4343ef 261231-011456-2849ac 261231-011520-35fba4 (evidence round at 897230f1d)
 Quest: .campaign/xapiand/quests/put-fresh-409.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -87,10 +87,10 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | [artifact] `.campaign/xapiand/journal/put-fresh-409.md` "Cause (A1)", from the R8 driver's local repro with markers (r8/out-mark) |
-| A2 | pending the evidence round (local: master run6 FAIL 409s, fix run5 ok) |
-| A3 | pending review: no count raised; settings saves joined by index, schema offers by the write's deadline |
-| A4 | pending |
-| A5 | pending |
+| A2 | 261231-011437-31600f test_put_fresh_http at head; 261231-011450-4343ef fails-without at mutant/put-fresh-409 (Xapiand:41db58c2a); local: master run6 76 x 409, fix run5 ok |
+| A3 | 261231-011443-745852 test_put_fresh_node at head (25 refusals land, above the old count of 10; refused until the deadline: busy, 503 + Retry-After); 261231-011456-2849ac fails-without at the mutant; no count raised, no bound widened (the diff: SCHEMA_RETRIES removed, the write's own deadline) |
+| A4 | 261231-011520-35fba4 TSan, 25 rounds of test_put_fresh_{http,node}, test_restore_batch, test_indexing_restructure_{apply,counted,turn} |
+| A5 | CI on the pushed branch at 80060515c+ |
 
 Findings for the lead:
 - F1: a schema-change storm (every concurrent write a new field) makes each change a serial root-record write and
@@ -152,6 +152,10 @@ and handler, which a detached frame would outlive; a joiner there still leaves b
 <!-- request-deadline.md:111-145 replacement ends -->
 
 ## Rulings I made
+
+- A4's "handler's write tests": test_restore_batch and test_indexing_restructure_{apply,counted,turn} (DocIndexer's
+  RESTORE and apply paths), with both new tests; the other restructure tests (crash, keys, region, replicas,
+  shards) exercise placement and crash recovery, not the offers or the settings saves.
 
 - The 409's fix is at the settings save, not at follow_record_impl (src/manager.cc, outside the set): every
   writable resolve's save takes turns by index, so every caller is covered, not only the follow.
