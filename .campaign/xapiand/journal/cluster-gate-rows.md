@@ -1,6 +1,6 @@
 # cluster-gate-rows: journal
 
-State: working: building the rows' harness (failover loop, comparison driver, group samplers) with smokes
+State: evidence round at 8ad02106a
 Quest: .campaign/xapiand/quests/cluster-gate-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
