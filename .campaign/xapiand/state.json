@@ -75334,9 +75334,27 @@
         "docs/mechanisms/cluster-identity*",
         "docs/mechanisms/cluster-discovery*"
       ],
+      "history": [
+        {
+          "at": "2026-12-31T17:53:33",
+          "lenses": [
+            [
+              "correctness"
+            ],
+            [
+              "correctness",
+              "security"
+            ]
+          ],
+          "reason": "",
+          "voided": [],
+          "weakened": []
+        }
+      ],
       "landed": [],
       "lenses": [
-        "correctness"
+        "correctness",
+        "security"
       ],
       "milestone": "first-release",
       "needs": [
@@ -75347,7 +75365,7 @@
       "risk": "high",
       "status": "planned",
       "title": "A token join takes its seeds from multicast",
-      "updated": "2026-12-31T17:53:06"
+      "updated": "2026-12-31T17:53:33"
     },
     "torn-founding": {
       "accepted": {
