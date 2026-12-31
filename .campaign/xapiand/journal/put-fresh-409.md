@@ -1,6 +1,6 @@
 # put-fresh-409: journal
 
-State: waiting on jobs 261231-133006-bb1cd0 261231-133007-f94d6a 261231-133008-bc4c20 261231-133010-6db2b3 (evidence round at b0e7a2744): A2 bb1cd0, A3 f94d6a, relay bc4c20, A4 TSan 6db2b3, reruns after the master merge, the doc passages and the parity parts deadline fix (Blocked on answered: the lead added tests/cluster/test_cluster_parity_parts.cc and fixed it).
+State: blocked on blob-read-at-catchup (it holds harness/async_allowlist.tsv): the round at b0e7a2744 passed (A2 bb1cd0, A3 f94d6a, relay bc4c20, A4 TSan 6db2b3) and the delta re-review is accepted at ba1c1992b, but CI's async_check fails on two unclassified test-switch sleeps (search_views.cc:1135 routed_write_left, :1152 relayed_write_delay). When blob-read lands, the lead adds the allowlist to the set with two rows, merges master and reruns.
 Quest: .campaign/xapiand/quests/put-fresh-409.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
