@@ -21,9 +21,9 @@
 """The cluster harness's `Cluster` with one node per VM guest (tools/vm/cluster.sh run sets CLUSTER_VM_RUN).
 
 Node i runs on guest i as `~/xapiand`, bound to its L2 address 10.87.0.i (HTTP 8880, cluster port 9880), its data
-in ~/node. The host reaches each HTTP port through an SSH forward, so the checklist's requests are unchanged. The
-nodes form the cluster over the L2's multicast with node 1's join token (no seed), as an operator on one LAN does;
-`--formation seed` joins through node 1's address instead. Faults signal the guest's process by the pid it wrote.
+in ~/node. The host reaches each HTTP port through an SSH forward, so the checklist's requests are unchanged. Nodes 2
+to N run the command node 1's `xapiand token create` prints, its token and `--seed` (a token join asks only its
+seeds, src/cluster/identity.cc join_cluster). Faults signal the guest's process by the pid it wrote.
 
 gate_vm.py check --nodes N --bin LINUX_XAPIAND [checklist options]   section 1's checklist (checklist.py)
 """
@@ -33,6 +33,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import os
+import re
 import shlex
 import signal
 import subprocess
@@ -49,7 +50,7 @@ import cluster
 
 HTTP, PEER = 8880, 9880
 DATA = f"/home/{vm.USER}/node"
-FORMATION = os.environ.get("GATE_VM_FORMATION", "multicast")
+SEED = re.compile(r"--seed (\S+)")
 
 
 class GuestCluster(cluster.Cluster):
@@ -57,6 +58,7 @@ class GuestCluster(cluster.Cluster):
         super().__init__(binary, root, count, node_args, join_args, log)
         self.run = Path(os.environ["CLUSTER_VM_RUN"])
         self.forwards: list[subprocess.Popen[bytes]] = []
+        self.seed = ""
 
     def ssh(self, index: int, command: str, stdin: bytes | None = None, timeout: float = 120) -> str:
         return vm.ssh(self.run, index, command, stdin, timeout)
@@ -64,8 +66,8 @@ class GuestCluster(cluster.Cluster):
     def arguments(self, node: cluster.Node) -> list[str]:
         fields = {"index": str(node.index), "name": node.name, "http": str(HTTP), "peer": str(PEER), "data": DATA}
         formation = f"--bind-address {vm.L2}.{node.index} --cluster-port {PEER}"
-        if node.index != 1 and FORMATION == "seed":
-            formation += f" --no-multicast --seed {vm.L2}.1:{PEER}"
+        if node.index != 1 and self.seed:
+            formation += f" --seed {self.seed}"
         template = " ".join((formation, self.node_args, self.join_args if node.index != 1 else ""))
         extra = [part.format_map(fields) for part in shlex.split(template)]
         return ["--port", str(HTTP), "--name", node.name, "-D", DATA, *extra]
@@ -78,8 +80,12 @@ class GuestCluster(cluster.Cluster):
             with self.nodes[1].log.open("a") as log:
                 log.write(f"\n=== token create: {error}\n")
             return ""
-        m = cluster.JOIN_COMMAND.search(out)
-        return m.group(1) if m else ""
+        m, seed = cluster.JOIN_COMMAND.search(out), SEED.search(out)
+        self.seed = seed.group(1) if seed else ""
+        if not (m and seed):
+            with self.nodes[1].log.open("a") as log:
+                log.write(f"\n=== token create printed no token and seed: {out}\n")
+        return m.group(1) if m and seed else ""
 
     async def start(self) -> list[str]:
         binary = self.binary.read_bytes()

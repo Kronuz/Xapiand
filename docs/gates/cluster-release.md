@@ -33,9 +33,9 @@ The process rows are the quest's `cluster` check (`run.sh check --nodes 3` and `
 `harness/cluster/` and `CMakeLists.txt` have changed since): it reruns at the gated commit.
 
 The VM rows run the same `checklist.py` with `gate_vm.py`'s `GuestCluster`: one node per guest, bound to its L2
-address 10.87.0.i, HTTP reached through an SSH forward, its data on the guest's disk. The nodes form the
-cluster over the L2's multicast with node 1's token and no seed, as an operator on one LAN does; faults signal
-the guest's process by its pid. The guests run a Linux build of the gated commit (`gate.sh linux`, built in
+address 10.87.0.i, HTTP reached through an SSH forward, its data on the guest's disk. Nodes 2 to N run the
+command node 1's `xapiand token create` prints, its token and `--seed` (a token join asks only its seeds,
+`src/cluster/identity.cc:503-504`; F6); faults signal the guest's process by its pid. The guests run a Linux build of the gated commit (`gate.sh linux`, built in
 document-gate's VM, the base image the guests boot, libstdc++ static).
 
 ## R2 and R3
@@ -217,6 +217,28 @@ Xapiand:2efe4c7df's binary: refused, the index untouched). The refusal is right 
 layer `run_all.sh` does not have: `campaign verify` job 261230-003907-7ca8ce exits 2 ("unknown layer: cluster")
 after its build. `cluster` replaced that command with `run.sh check --nodes 3` and `--nodes 5` (2026-11-21);
 R1's process rows run that command as job 261230-010415-c4925d.
+
+**F5.** After a `SIGSTOP` of the node that leads index `gate`'s group, that node's `gate` turn is never
+released: every later request and autocommit on it answers "The index is busy: its turn did not come in time"
+(`src/database/pool.cc:411`) for 10 minutes, until SIGTERM, whose shutdown then hangs on "HTTP is busy"
+(`src/manager.cc:1039`). The other two nodes agree, so R3's digests differ at the stopped node only; no
+acknowledged write is lost. Seen in SIGSTOP seeds 146 (job 261230-200103-e5223c) and 151 (261230-200104-f58831)
+at c5dcd6317, both under the round's full host load: node2 leads `gate` in term 1, is stopped with a `gate`
+request in flight (seed 151: a prefix GET /gate/k7 at 09:10:57 that never answers, "Request taking too long
+~10002.8ms"), node1 leads term 2 four seconds later, and node2 resumes as the deposed leader; its prefix
+reads answer 503 64 times in the converge check (seed 146), 177 busy refusals in seed 151. The holder waits on
+something no bound covers: `take_turn`'s waits are bounded (`turn_deadline`, `caught_up`'s
+`WaitBound::deadline`), so the holder is a turn taken before the pause whose await a step-down never wakes. Not
+reproduced on a quieter host (both seeds pass, 102.9 s and 77.6 s). Both jobs hit their 15-minute bound because
+the stuck seed took 633 s and 626 s.
+
+**F6.** A node started with a join token and no `--seed` exits at once, "cluster: joining <id>: no seed to ask"
+(`src/cluster/identity.cc:503-504`): a token join asks only its seeds, and multicast serves membership after
+the join, never the join itself. `docs/design/cluster-membership.md` M2 says an empty directory "finds its
+cluster by multicast or `--seed`"; `xapiand token create` prints the run command with `--seed`
+(`src/cluster/server.cc:378-379`), so the documented operator command works. The gate's VM formation ran the
+multicast path and every VM row failed on it (round 3's checklist 261230-200539-269f04, partition seeds 1-5
+261230-200554-c92c4e); the VM rows now run the printed command.
 
 ## Verdict
 
