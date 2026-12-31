@@ -1,6 +1,6 @@
 # cluster-gate-rows: journal
 
-State: waiting on jobs 261230-213026-99c0c0 261230-213027-7e36e2 261230-213029-fc3277
+State: evidence round at 50340c2aa
 Quest: .campaign/xapiand/quests/cluster-gate-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
