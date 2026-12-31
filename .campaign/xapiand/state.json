@@ -21417,6 +21417,19 @@
       "id": "msg-1662",
       "origin": "campaign-v3",
       "text": "agent-campaign:ea3570f is installed (dotfiles:55d0375): worker-heartbeat. A pulse thread keeps a live worker's heartbeat fresh through a long tick, so a submit or wait no longer takes the home of a worker that is alive (580 such takeovers since 12-30). A tick past the 60 s bound now logs its length and slowest step in worker.log; a wedged tick past 15 min stops beating and is taken over."
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T09:14:52",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T09:14:52",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: status-latency landed upstream (agent-campaign:3462bdb), not installed",
+      "id": "msg-1663",
+      "notice": "skill landed 3462bdbf03df317ed898f6173dacc4bee7b3fc23",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:3462bdb campaign: land status-latency (#92)"
     }
   ],
   "pins": [
