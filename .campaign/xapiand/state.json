@@ -21819,6 +21819,19 @@
       "id": "msg-1689",
       "notice": "skill installed 77c836eaa1e689613134cd9af4591c20fdca0650",
       "text": "campaign skill: agent-campaign:77c836e installed here, 2 commits: agent-campaign:972aeb4 campaign: land rerun-after (#96); agent-campaign:77c836e campaign: land ci-runs-union (#97)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T17:46:31",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T17:46:30",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "noted: land reads CI per workflow at the code commit (no hand check); job rerun reruns changed --after dependencies first",
+      "id": "msg-1690",
+      "origin": "campaign-v3",
+      "text": "campaign-v3: installed agent-campaign:77c836e (dotfiles), worker restarted. 1. ci-runs-union (Xapiand msg-844): land now reads CI per workflow, the newest run at the nearest commit whose code is the head's, so a workflow queued or red at the code commit blocks a land topped by a journal-only commit; the hand check is no longer needed. A failed run-list ask at any of those commits now reads \"gh failed\" instead of being skipped. 2. rerun-after (Xapiand msg-801): `campaign job rerun` at a new commit reruns each --after dependency whose inputs differ there first and orders the rerun after it; one with unchanged inputs is kept and runs nothing again."
     }
   ],
   "pins": [
