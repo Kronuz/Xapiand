@@ -21722,6 +21722,28 @@
         "todo": "0049d940"
       },
       "text": "to do, critical path first:\ntodo: resume blob-read-at-catchup (its journal waits on jobs 261231-130505-768cb8, 261231-130506-612bde, 261231-130506-277d41, 261231-130507-3ec45f, 261231-153330-01873d, 261231-153331-6a518f, 261231-130508-092325, 261231-130508-62e25f, 261231-130509-3a89ea, 261231-130509-fdd9f2, 261231-130509-9137d7 and 261231-130510-d1098f, which passed 0 min ago; new): `campaign status blob-read-at-catchup`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T15:56:38",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T15:56:38",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1683",
+      "items": {
+        "put-fresh-409": "put-fresh-409 (until blob-read-at-catchup met: `campaign set put-fresh-409 status=active`)",
+        "tsan-unit-races": "tsan-unit-races (until blob-read-at-catchup met: `campaign set tsan-unit-races status=active`)"
+      },
+      "settles": {
+        "start": [
+          "put-fresh-409",
+          "tsan-unit-races"
+        ]
+      },
+      "text": "blob-read-at-catchup landed: unlocks put-fresh-409 (until blob-read-at-catchup met: `campaign set put-fresh-409 status=active`); tsan-unit-races (until blob-read-at-catchup met: `campaign set tsan-unit-races status=active`)"
     }
   ],
   "pins": [
@@ -76137,7 +76159,8 @@
         "src/database/index_delete.cc",
         "src/database/index_delete.h",
         "docs/mechanisms/index-delete.md",
-        ".campaign/xapiand/journal/tsan-unit-races.md"
+        ".campaign/xapiand/journal/tsan-unit-races.md",
+        "src/database/shard_group.cc"
       ],
       "landed": [],
       "lenses": [
@@ -76145,17 +76168,12 @@
       ],
       "milestone": "first-release",
       "needs": [],
-      "parked": "2026-12-31T09:59:04",
       "provides": [],
-      "reason": "fix 2's round passed (50x TSan 8d3255/b39990, suite df4319, mutant 559044 14 FAIL, ASan 613738); fix 1 needs shard_group.cc once blob-read lands; one review covers both",
       "repo": ".",
       "risk": "high",
-      "status": "blocked",
+      "status": "active",
       "title": "master's TSan unit job green: the three recurring races named and fixed",
-      "until": [
-        "blob-read-at-catchup"
-      ],
-      "updated": "2026-12-31T09:59:04",
+      "updated": "2026-12-31T16:00:44",
       "worktree": "../Xapiand-wt/xapiand/tsan-unit-races"
     },
     "tuple-buffer-restructure": {
