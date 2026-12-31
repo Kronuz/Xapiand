@@ -113,7 +113,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261231-065355-720e1e (fails-without at the no-gate mutant cc9a91d8f: the 500 at a follower with P_H > P_b); the read named in Doing (shard.cc open's NotLeader return, before readable()) |
+| A1 | `.campaign/xapiand/journal/blob-read-at-catchup.md`: "node2 committed strata at P_H 39 past" |
 | A2 | 261231-065348-b12e06 (live test, the replay held for a read), 261231-065351-c7c5a1 (in-process lone voter), 261231-065355-720e1e (fails-without, mutant cc9a91d8f) |
 | A3 | 261231-065409-0230dd (kill9 seeds 1-6, GATE 3e5d9b74e; host build 261231-065406-d0b3bf) |
 | A4 | 261231-065415-0ed906 (TSan 25x in-process + test_pool blob cases); live 5x5: 261231-065419-bf3d1a, 261231-065422-c42b62, 261231-065425-d62d01, 261231-065428-7335fe, 261231-065431-438496 (TSan build 261231-065412-7f4235) |
