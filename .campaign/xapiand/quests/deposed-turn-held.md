@@ -5,32 +5,45 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+cluster-gate's finding F5 (docs/gates/cluster-release.md on quest/xapiand/cluster-gate, Xapiand:ab8720dc6): after a
+SIGSTOP of the node leading index `gate`'s group, with a `gate` request in flight, that node's `gate` turn is never
+released. Every later request and autocommit on it answers "The index is busy: its turn did not come in time"
+(src/database/pool.cc:411) for 10 minutes, and its SIGTERM shutdown hangs on "HTTP is busy" (src/manager.cc:1039).
+Seen in SIGSTOP seeds 146 (job 261230-200103-e5223c) and 151 (261230-200104-f58831) at Xapiand:c5dcd6317 under
+heavy host load; both pass on a quieter host. `take_turn`'s own waits are bounded (`turn_deadline`, `caught_up`'s
+`WaitBound::deadline`), so the suspect is a turn taken before the pause whose await a step-down never wakes. No
+acknowledged write is lost, but the node stops serving the index and cannot stop, and the full SIGSTOP tier that
+`release` requires (A9, D247) cannot pass. After this quest, a node deposed while it holds a turn releases it within
+the request's bound, serves the index again as a follower, and stops within its stop bound.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 [artifact] The journal names the holder at file:line: which await holds the turn past its bound, why a
+  step-down (or a lost lease) never wakes it, and every other await of the same class (a wait inside a held turn
+  that only a leader-side event ends), each with its verdict.
+- A2 A deterministic test reproduces the stuck turn without SIGSTOP timing luck (a test switch or a held step that
+  pauses the leader inside the turn, then deposes it), and fails without the fix (a mutant job with a FAIL line).
+  At the fix it passes: the deposed node answers the index's requests (200 or a bounded 503 that names not-leader,
+  never "its turn did not come in time" past one bound) and stops within its stop bound.
+- A3 The fix is at the mechanism: the holder's wait ends on step-down or at its deadline and releases the turn;
+  no timeout is only widened. TSan of the new test and of the pool and shard tests, 25x in a loaded suite, clean.
+- A4 cluster-gate's SIGSTOP seeds 146 and 151, and its gate sample's SIGSTOP seeds 1-24, pass at the fix (a job
+  running gate_faults.py from cluster-gate's harness, `--ref` to its branch or master once it lands).
+- A5 [ci] CI green at the landed commit.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+None.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+The lead, 2026-12-31 (D247): release-breaking. A replica that holds a turn forever is a crash in effect, and the
+release's deferred SIGSTOP tier fails on it.
+
+The lead: if the holder lives in a file outside the set (src/database/shard_group.cc is held by
+blob-read-at-catchup, then tsan-unit-races; consensus code lives in its own repository), write it under Blocked on
+with the diff and the lead adds the file or opens the cross-repository quest.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
-
-## Tasks
-
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+The A2 test with its switch, if it is behind a disabled test switch and changes no behavior.
