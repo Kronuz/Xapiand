@@ -88,7 +88,14 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | Doing: the read (shard.cc open's NotLeader return, before readable()); shown live by probe 261230-184326-bf68b6 (mutant: 2144 500s, P_H 39 > P_b 7) |
+| A2 | 261230-185453-87b21e (live test at 88dc5e52a), 261230-185456-a05885 (in-process lone voter), 261230-185501-625869 (fails-without, mutant 6430908bf) |
+| A3 | 261230-185513-ea9492 (kill9 seeds 1-6; host build 261230-185510-3de5ad) |
+| A4 | 261230-185526-2ba7ff (TSan 25x in-process + test_pool blob cases); live 5x5: 261230-185530-e2126d, 261230-185534-ac6e8b, 261230-185538-bda9ad, 261230-185542-057c23, 261230-185546-c11fe6 (TSan build 261230-185522-3e355d) |
+| A5 | [ci] quest branch pushed at the round's head |
+
+Examined, not evidence: probes 261230-184319-c0e5f2 (fix, passed), 261230-184326-bf68b6 (mutant, failed as
+expected); 261230-152823-cce61d, 261230-173508-6934d1, 261230-181111-8c231c (the one-process non-leader attempts).
 
 ## Result
 
