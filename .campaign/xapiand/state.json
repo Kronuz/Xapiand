@@ -74988,6 +74988,8 @@
     "torn-founding": {
       "accepted": {},
       "after": [],
+      "base": "c54a333cc929a854fd45f8c12e4240302480ce6b",
+      "branch": "quest/xapiand/torn-founding",
       "checks": [
         {
           "cmd": "ci:Build + unit + smoke",
@@ -75013,9 +75015,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "A node whose founding a power cut tore restarts and founds again",
-      "updated": "2026-12-31T15:11:28"
+      "updated": "2026-12-31T15:12:20",
+      "worktree": "../Xapiand-wt/xapiand/torn-founding"
     },
     "traceback-arm64-unwind": {
       "accepted": {},
