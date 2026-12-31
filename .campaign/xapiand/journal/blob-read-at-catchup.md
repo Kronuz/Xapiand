@@ -1,6 +1,6 @@
 # blob-read-at-catchup: journal
 
-State: waiting on jobs (evidence round at 8b19723e3; ids follow): reruns after the master merge (root-close) and the allowlist rows and token_ids fix, of the round at d48963ee83c7: builds 261231-080259-ed116e, 261231-080300-cb325d; A2 261231-080300-84dbbb, 261231-080300-c6041f; A3 261231-080301-6a7e28; A4 261231-080301-af198a, sets 261231-080302-6485f1, 261231-080302-cab81a, 261231-080303-530e96, 261231-080303-061128, 261231-080304-cbbb01. Review approved (correctness accepted).
+State: waiting on jobs 261231-130505-768cb8 261231-130506-612bde 261231-130506-277d41 261231-130507-3ec45f 261231-130507-d6bef0 261231-130508-092325 261231-130508-62e25f 261231-130509-3a89ea 261231-130509-fdd9f2 261231-130509-9137d7 261231-130510-d1098f (evidence round at 8b19723e3): builds 768cb8, 612bde; A2 277d41, 3ec45f; A3 d6bef0; A4 092325, sets 62e25f, 3a89ea, fdd9f2, 9137d7, d1098f (reruns of the d48963ee83c7 round after the master merge, the allowlist rows and the token_ids fix). Review approved (correctness accepted).
 Quest: .campaign/xapiand/quests/blob-read-at-catchup.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
