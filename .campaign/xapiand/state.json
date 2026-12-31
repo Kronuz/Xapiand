@@ -59481,13 +59481,14 @@
     "put-fresh-409": {
       "accepted": {
         "correctness": {
-          "at": "2026-12-31T13:33:42",
-          "base": "5b22c313312e7427e0d99a233cf53e2b9ab97c2b",
+          "at": "2026-12-31T16:03:26",
+          "base": "2f784510196b68e473efdca5c543a05e517a9079",
           "blobs": {
             "docs/design/shard-group-host/schema-record.md": "100644:c0c648c365d2c61829e207dbfd6b69a82a9a0978",
             "docs/mechanisms/request-deadline.md": "100644:078c6140a1a91900a14ff6f63fb5f81607e8e72f",
             "docs/mechanisms/shard-groups.md": "100644:888b4dde2ebccb012d0f052f231951610f4d5de2",
             "docs/perf/x7-loop-stalls.md": "100644:fac4000104967f1ddd0d017e7518a0a15a25850d",
+            "harness/async_allowlist.tsv": "100644:8e9a9fdde522fc3f52ab7ef7375a412b7f3bd8dd",
             "src/cluster/write_route.cc": "100644:5681e5751315c56e768c9dda0cbdd5db863ba23d",
             "src/cluster/write_route.h": "100644:d9164e208e4e14ed1501fe4233d6966dd08ba05a",
             "src/database/handler.cc": "100644:247f08de7d5841ae7c64376fab07f70cfaa0271b",
@@ -59503,13 +59504,14 @@
             "tests/test_relay_deadline_http.py": "100644:377b4ed8116fe47c816474b0d44afde76e5437d7"
           },
           "by": "review",
-          "commit": "ba1c1992b017c33af3b2ec6537c51a0671e19819",
+          "commit": "2e6ea652ec51604eba06bd3caf217e9e29cf2267",
           "criteria": "1dbbc01a327cf325",
           "diffs": {
             "docs/design/shard-group-host/schema-record.md": "501b68c00581f2b5",
             "docs/mechanisms/request-deadline.md": "47b7d784345d53dd",
             "docs/mechanisms/shard-groups.md": "b6ed997f7f365806",
             "docs/perf/x7-loop-stalls.md": "7181fcf64cd80d64",
+            "harness/async_allowlist.tsv": "e1e7fde46b778120",
             "src/cluster/write_route.cc": "0be6eef3c58c8520",
             "src/cluster/write_route.h": "afa7ec7e50acc6e3",
             "src/database/handler.cc": "ceb17c9acb782918",
@@ -59526,8 +59528,8 @@
           },
           "findings": {},
           "note": "",
-          "review": "3cc7e3bc3f3f5cf789d2c8e78b0874e4c8bc8370",
-          "reviewed": "ba1c1992b017c33af3b2ec6537c51a0671e19819",
+          "review": "817d8644ba5791ee52dd64a34b5c2e48a3bdd480",
+          "reviewed": "2e6ea652ec51604eba06bd3caf217e9e29cf2267",
           "verdict": "APPROVE"
         }
       },
@@ -59579,7 +59581,7 @@
       "risk": "high",
       "status": "active",
       "title": "A PUT of a new document id is stored, never answered 409 version mismatch",
-      "updated": "2026-12-31T15:57:24",
+      "updated": "2026-12-31T16:03:26",
       "worktree": "../Xapiand-wt/xapiand/put-fresh-409"
     },
     "query-dsl-fixes": {
