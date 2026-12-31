@@ -45,6 +45,13 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   `write:propose` (shard.cc:1303, `propose_in_turn`), up to 382 s old. 19 other seeds pass; busy refusals there name
   `write:propose` (<= 15 s, a stopped quorum) and `commit:checkpoint` (<= 53 s). Kept at
   ~/.scratch/xapiand/deposed-turn-held/seed149-run1.
+- Holder proven (sub-stage build; 3 lanes of seeds 146-151 beside 24 busy loops, load ~41): seed 150 sticks as F5
+  at node2 (led `gate` in term 2, deposed by node3's term 3). Every busy refusal names
+  `write:propose sub=pe:placed-awaiting-apply placed=650/2`: propose_entry (shard_group.cc:1077) is in strata's
+  `propose` `co_await p` (group.hh:404). strata's applied index moves 649 -> 717 with installs 0 -> 1 and on to 719,
+  while the waiter at 650 stays unanswered for 254 s+: the install covered the placement, and `adopt` (group.hh:1673;
+  strata main :1735) stores applied = P_b without answering a waiter at <= P_b, and `answer_waiter` (:1322) answers
+  only the exact index of each later entry. Kept at ~/.scratch/xapiand/deposed-turn-held/seed150-run2.
 
 ## Next
 
