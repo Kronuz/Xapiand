@@ -1,6 +1,6 @@
 # blob-read-at-catchup: journal
 
-State: working: the live test misses its forced state (A2 261230-185453-87b21e, CI 52874500452); merge master
+State: blocked on lead: A3's second path (an install's activation) needs a fix-site ruling, options under Blocked on
 Quest: .campaign/xapiand/quests/blob-read-at-catchup.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -86,16 +86,38 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   read between them finds the image's locator and reads the replica's older, shorter volume. Probe (one hypothesis):
   local branch probe/blob-read-at-catchup-install-diag (d2243ed41) logs installs()/applied()/readable() at each short
   read and retries it 200 ms later; host build 261230-210131-e355df, kill9 seeds 1-6 261230-210139-5b60e5.
+- Probe 261230-210128-992e8f (live test at 5d0e05ff3, merged head): passed; node2 committed strata at P_H 39 past P_b 7,
+  reopened below it, 1923 reads: 1919 200 byte-equal, 4 503, no 500. The old round's TSan set 261230-185546-c11fe6
+  failed the same forced-state check in its round 2 (rounds 1 of it, and sets 1-4, passed): the same flake.
+- A3's second path shown (probe 261230-210139-5b60e5 at d2243ed41, kill9 seeds 1-6): 2 short reads (seed 1 node1, seed
+  5 node2), each logged "installs 0 -> 0 (installed_at 0) -> 1 after 200 ms; applied 2230 -> 2230 -> 2753; readable
+  true; retry 200" (and 1870 -> 2435). The read ran inside an install's activation at a follower behind the leader's
+  base: strata b0d2321f include/strata/group/install.hh activate() installs the image's index (ix.install, :672) before
+  the staged set files replace the replica's own (:689-692); adopt (group.hh:1673-1678) counts the install and moves
+  applied only after both, and readable() holds true across it. The read found the image's locator and read the
+  replica's older, shorter volume 1; 200 ms later the files were the image's.
 
 ## Next
 
-1. Read probes 261230-210128-992e8f (live test reaches its state) and 261230-210139-5b60e5 (A3's 500s after an
-   install). If the install is the cause: its fix site (strata's activate order, outside this quest's file set, or a
-   Xapiand-side ordering) goes to the lead under Blocked on; then the evidence round at the merged head.
+1. The lead's ruling below. Then the fix, and the evidence round at its head (A2 live test, lone voter, fails-without
+   at a no-gate mutant of that head; A3 kill9 1-6; A4 TSan; A5 CI). The round was not queued at 16f4feeec: A3 fails
+   there (probe 261230-210139-5b60e5), and either fix moves the head.
 
 ## Blocked on
 
-Nothing.
+Lead: where A3's second path (an install's activation, above) is fixed. The outcome's rule, bytes visible before
+the index entry that names them, is broken inside strata's activate(); Xapiand's readable() gate cannot see it.
+1. strata (recommended, the cause): install.hh activate() replaces the staged set files before ix.install, and
+   group-install.md "Activation" steps 1-2 swap. A reader in between sees the old index over the image's files, which
+   extend the replica's own byte for byte (one log's deterministic placement; the replica is behind the image). A
+   crash repeat already tolerates it: staged_damage treats a missing staged set file as moved (required = false), and
+   activate skips it. A strata quest (its crash tests), then a pin bump that this quest lands with.
+2. Xapiand only, this file set: Shard::storage_get_stored reads a short record once more on the group's chore
+   (task::schedule_on{group.chore()}, after the activation's chore item), and a record still short answers 500.
+   Error path only, no hot-path cost, but a retry that covers the library's order rather than fixing it.
+Open either way: a reader holding the replica's old locator into a volume the image omits, which adopt's
+files_.recover removes after the install, gets no such file. Not seen in the probes; I would leave it to strata's
+quest under option 1.
 
 ## Evidence
 
@@ -114,7 +136,10 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | A4 | 261230-185526-2ba7ff (TSan 25x in-process + test_pool blob cases); live 5x5: 261230-185530-e2126d, 261230-185534-ac6e8b, 261230-185538-bda9ad, 261230-185542-057c23, 261230-185546-c11fe6 (TSan build 261230-185522-3e355d) |
 | A5 | [ci] quest branch pushed at the round's head |
 
-Examined, not evidence: probes 261230-184319-c0e5f2 (fix, passed), 261230-184326-bf68b6 (mutant, failed as
+Examined, not evidence: probes 261230-210128-992e8f (live test at 5d0e05ff3, passed), 261230-210139-5b60e5
+(A3 diagnostic at d2243ed41, its 4 short-read lines), 261230-210131-e355df (its build); the failed round at 88dc5e52a:
+261230-185453-87b21e, 261230-185501-625869 (both the forced-state check), 261230-185513-ea9492 (A3, 6 short reads),
+261230-185546-c11fe6 (TSan set 5, the forced-state check); probes 261230-184319-c0e5f2 (fix, passed), 261230-184326-bf68b6 (mutant, failed as
 expected); 261230-152823-cce61d, 261230-173508-6934d1, 261230-181111-8c231c (the one-process non-leader attempts).
 
 ## Result
