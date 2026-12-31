@@ -22,7 +22,7 @@ torn join and founds again on restart; a torn join still refuses as it does now.
 - A2 A torn founding (each prefix A1 names for founding) restarts and founds a fresh cluster of one; a torn join
   (node.key from a join, no node.pem) still refuses with today's message; a whole identity still loads. Tests in
   tests/cluster/test_cluster_node.cc, each failing without the fix (a mutant job with a FAIL line).
-- A3 Founding again never discards what another node could hold: the journal shows the cluster port is not open
+- A3 [artifact] Founding again never discards what another node could hold: the journal shows the cluster port is not open
   and no peer could hold this cluster's id before founding completes (identity.cc, server.cc at file:line).
 - A4 cluster-gate's power-loss seed 1 passes at the fix (a job running harness/power_loss_check.sh from cluster-gate's
   branch or master once it lands, with the Linux build of the fix).
