@@ -1,6 +1,6 @@
 # cluster-gate: journal
 
-State: waiting on jobs (evidence round at c5dcd6317, master merged at f044bed3e): host build 261230-200328-086f34; 63 kill9/SIGSTOP reruns 261230-200027-cae68c .. 261230-200109-e3c7bc; Linux build 261230-200539-2fa606, VM checklist 261230-200539-269f04, 20 power-loss and 40 partition jobs 261230-200540-cfc9ba .. (mapping: docs/gates/cluster-release.md "Round 3"); process reruns that failed on the missing host binary rerun after 086f34
+State: waiting on jobs (evidence round at c5dcd6317, master merged at f044bed3e): host build 261230-200328-086f34; 63 kill9/SIGSTOP reruns 261230-200027-cae68c .. 261230-200109-e3c7bc; Linux build 261230-200539-2fa606, VM checklist 261230-200539-269f04, 20 power-loss and 40 partition jobs 261230-200540-cfc9ba .. (mapping: docs/gates/cluster-release.md "Round 3"); 4 that failed on the missing host binary (kill9 61-66, 73-78, 91-96, 97-102) rerun after 086f34 passed: 261230-201740-a707db, 261230-201741-379fec, 261230-201741-f2dd98, 261230-201742-8daddd
 Quest: .campaign/xapiand/quests/cluster-gate.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -50,7 +50,8 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   63 kill9/SIGSTOP jobs, the host and Linux builds, the VM checklist, 20 power-loss and 40 partition jobs at c5dcd6317.
   The process reruns kept `--after` the passed host build 8f1a7b, whose binary is at the old input key (c152092210c4,
   new key 2da1c7bcadb9): those claimed before the new host build 086f34 ended failed (`FileNotFoundError ...
-  host/2da1c7bcadb9/xapiand`, harness, not product) and rerun after it.
+  host/2da1c7bcadb9/xapiand`, harness, not product): 4 (200031-8b0c09, 200033-44936e, 200035-17a0e0, 200035-b7b6c4),
+  rerun after 086f34 passed as 261230-201740-a707db, -201741-379fec, -201741-f2dd98, -201742-8daddd.
 
 ## Next
 
