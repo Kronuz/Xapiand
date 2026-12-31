@@ -34373,6 +34373,41 @@
       "updated": "2026-12-27T04:54:00",
       "worktree": ""
     },
+    "deposed-turn-held": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:Build + unit + smoke",
+          "level": "light",
+          "minutes": 150,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/database/pool.cc",
+        "src/database/pool.h",
+        "src/database/shard.cc",
+        "src/database/shard.h",
+        "tests/test_pool*",
+        "tests/test_deposed_turn*",
+        "docs/mechanisms/pool-shutdown.md",
+        "docs/mechanisms/index-registry-and-lease.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "A deposed leader's index turn is released: a SIGSTOP never wedges an index",
+      "updated": "2026-12-31T12:55:39"
+    },
     "dir-shared-lock": {
       "accepted": {
         "correctness": {
