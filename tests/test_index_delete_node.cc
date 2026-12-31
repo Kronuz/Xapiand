@@ -308,7 +308,8 @@ bool whole(const std::string& index) {
 }
 
 // A write whose schema lives in another user index (`_foreign`) saves it there, a write of that index: it holds that
-// index's gate, so it waits for a delete of it, then makes it anew, settings and all, never shards without settings.
+// index's gate, so it waits for a delete of it, its leave's ack included, then makes it anew, settings and all, never
+// shards without settings.
 void test_a_foreign_schema_save_during_a_delete_waits_for_it() {
 	const auto made = call("PUT", "/fa/", R"({"_schema": {"_type": "foreign/object", "_foreign": "fs/schema1"}})");
 	show("foreign", made);
@@ -319,10 +320,15 @@ void test_a_foreign_schema_save_during_a_delete_waits_for_it() {
 	CHECK_EQ(call("GET", "/fs/schema1").status, 200);
 	task::event reached;
 	task::event go;
+	task::event acking;
+	task::event ack;
 	index_delete::step = [&](std::string_view step) -> task::task<void> {
 		if (step == "dropped") {
 			reached.set();
 			co_await go;
+		} else if (step == "acking") {
+			acking.set();
+			co_await ack;
 		}
 	};
 	Response deleted;
@@ -337,6 +343,10 @@ void test_a_foreign_schema_save_during_a_delete_waits_for_it() {
 	std::this_thread::sleep_for(500ms);
 	CHECK_FALSE(written.load());   // the save waits for the delete of fs
 	go.set();
+	CHECK(eventually([&] { return acking.is_set(); }));
+	std::this_thread::sleep_for(500ms);
+	CHECK_FALSE(written.load());   // and for its ack, which erases the tombstone the save would meet
+	ack.set();
 	deleter.join();
 	writer.join();
 	index_delete::step = nullptr;
