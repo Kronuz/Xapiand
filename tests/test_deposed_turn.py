@@ -25,7 +25,7 @@ node. Each round SIGSTOPs the node that leads `dt` while its turns are in use, f
 resumes it, deposed. The round passes when the deposed node answers a GET of `dt` (200, 404, or a 503 that is not
 "its turn did not come in time") within SERVE_BOUND of its resume. At the end every node stops within STOP_BOUND.
 
-    test_deposed_turn.py BINARY [ROUNDS [HOGS]]
+    test_deposed_turn.py BINARY [CASE] [ROUNDS [HOGS]]
 """
 
 from __future__ import annotations
@@ -44,6 +44,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "cluster"))
 import test_cluster_process as tcp
 
 STOPS = 6
+COMMITS = 20
+CUT_WAIT = 8.0
+TURN_HOLD = 2.0  # XAPIAND_TURN_HOLD_MS
+CASES = ("install", "random")
 KEYS = 8
 SETTINGS = '{"_settings":{"number_of_shards":1,"number_of_replicas":2}}'
 BUSY = "its turn did not come in time"
@@ -63,11 +67,102 @@ def leader(nodes: dict[str, tcp.Process]) -> str | None:
     return best[1] if best else None
 
 
-def test(binary: str, root: Path) -> None:
+def serves(p: tcp.Process, what: str, value: str | None = None) -> bool:
+    """`p` answers a GET of `dt/k0` within SERVE_BOUND: 200, 404, or a 503 that is not a turn's busy refusal; with
+    `value`, a 200 that reads it."""
+    began = time.monotonic()
+    last = (0, "")
+
+    def served() -> bool:
+        nonlocal last
+        try:
+            last = tcp.http_get(p.http, "/dt/k0", timeout=10.0)
+        except OSError as e:
+            last = (0, str(e))
+        if value is not None:
+            return last[0] == 200 and f'"{value}"' in last[1]
+        return last[0] in (200, 404) or (last[0] == 503 and BUSY not in last[1])
+
+    ok = tcp.until(served, SERVE_BOUND, 0.2)
+    took = time.monotonic() - began
+    reads = f"reads {value} " if value else ""
+    tcp.check(ok, f"{what}: {p.name} {reads}within {SERVE_BOUND:g} s ({took:.1f} s, last {last[0]} {last[1][:160]!r})")
+    if not ok:
+        tcp.hung(p, what)
+    return ok
+
+
+def deposed_while_placed(nodes: dict[str, tcp.Process]) -> None:
+    """CASE install: the leader holds its turn on a write placed in its log that no follower has; it stops, the
+    others elect a leader whose commits cut the log past that write, and it resumes behind the cut, so an install
+    catches it up and its placement never applies there."""
+    name = leader(nodes)
+    if not tcp.check(name is not None, "some node logs that it leads dt"):
+        return
+    assert name is not None
+    old = nodes[name]
+    others = [p for n, p in nodes.items() if n != name]
+    answered: list[tuple[int, str]] = []
+
+    def held() -> None:
+        try:
+            status, _, body = tcp.http_put(old.http, "/dt/held", '{"v": "held"}', timeout=60.0)
+            answered.append((status, body))
+        except OSError as e:
+            answered.append((0, str(e)))
+
+    marker = Path(os.environ["XAPIAND_TURN_HOLD"])
+    marker.touch()
+    writer = threading.Thread(target=held, daemon=True)
+    writer.start()
+    # The write removes the marker once its turn is taken, past its root lookup, then holds the turn TURN_HOLD.
+    tcp.check(tcp.until(lambda: not marker.exists(), 30.0, 0.01), f"the held write takes {old.name}'s turn")
+    for p in others:
+        os.kill(p.process.pid, signal.SIGSTOP)
+    try:
+        time.sleep(TURN_HOLD + 1.0)  # proposed and placed in the leader's log alone: the turn waits for its apply
+        os.kill(old.process.pid, signal.SIGSTOP)
+    finally:
+        for p in others:
+            os.kill(p.process.pid, signal.SIGCONT)
+    try:
+        # A leader logs its lead at its first write's ready point: a write through a follower elects and finds it.
+        status, body = tcp.landed(
+            lambda: tcp.http_put(others[0].http, "/dt/c?commit=true", '{"v": "c"}', timeout=10.0), 30.0
+        )
+        new_name = leader({n: p for n, p in nodes.items() if p is not old})
+        tcp.check(
+            200 <= status < 300 and new_name is not None,
+            f"another node leads dt while {old.name} is stopped ({status} {body[:160]})",
+        )
+        if new_name is None:
+            return
+        new = nodes[new_name]
+        committed = 0
+        for i in range(COMMITS):
+            status, _, _ = tcp.http_put(new.http, f"/dt/c{i}?commit=true", f'{{"v": "c{i}"}}', timeout=10.0)
+            committed += 200 <= status < 300
+        tcp.check(committed == COMMITS, f"{new.name} commits {COMMITS} writes, each a checkpoint ({committed} landed)")
+        time.sleep(CUT_WAIT)  # the new leader's autocommit checkpoints them: its log is cut past the stopped leader
+    finally:
+        os.kill(old.process.pid, signal.SIGCONT)
+    # Writes through the new leader apply at the deposed one, so each of its reads refreshes in its turn.
+    for i in range(3):
+        tcp.landed(lambda i=i: tcp.http_put(new.http, "/dt/k0", f'{{"v": "after{i}"}}', timeout=10.0), 30.0)
+        if not serves(old, f"the deposed leader, after write {i}", f"after{i}"):
+            break
+    writer.join(SERVE_BOUND)
+    tcp.check(bool(answered), f"the write the deposed leader held answers ({answered[:1]})")
+
+
+def test(binary: str, root: Path, case: str) -> None:
     ports = {f"node{i}": tcp.free_port() for i in range(1, 4)}
     nodes: dict[str, tcp.Process] = {}
     stopped: tcp.Process | None = None
     done = threading.Event()
+
+    os.environ["XAPIAND_TURN_HOLD"] = str(root / "turn.hold")
+    os.environ["XAPIAND_TURN_HOLD_MS"] = str(int(TURN_HOLD * 1000))
 
     def start(name: str, token: str | None = None) -> tcp.Process:
         args = ["--cluster-port", str(ports[name]), "--no-multicast", "-vv"]
@@ -87,7 +182,9 @@ def test(binary: str, root: Path) -> None:
             try:
                 if write:
                     n += 1
-                    tcp.http_put(p.http, key, f'{{"v": "{seed}-{n}"}}', timeout=10.0)
+                    tcp.http_put(
+                        p.http, key + ("?commit=true" if seed == 0 else ""), f'{{"v": "{seed}-{n}"}}', timeout=10.0
+                    )
                 else:
                     tcp.http_get(p.http, key, timeout=10.0)
             except OSError:
@@ -107,6 +204,9 @@ def test(binary: str, root: Path) -> None:
         status, body = tcp.landed(lambda: tcp.http_put(one.http, "/dt/k0", '{"v": "first"}'), 30.0)
         tcp.check(200 <= status < 300, f"the first write lands ({status} {body[:200]})")
 
+        if case == "install":
+            deposed_while_placed(nodes)
+            return
         workers = [threading.Thread(target=load, args=(i, i < 3), daemon=True) for i in range(6)]
         for w in workers:
             w.start()
@@ -136,7 +236,10 @@ def test(binary: str, root: Path) -> None:
 
             ok = tcp.until(served, SERVE_BOUND, 0.2)
             took = time.monotonic() - resumed
-            tcp.check(ok, f"round {k}: deposed {name} serves dt within {SERVE_BOUND:g} s ({took:.1f} s, last {last[0]} {last[1][:160]!r})")
+            tcp.check(
+                ok,
+                f"round {k}: deposed {name} serves dt within {SERVE_BOUND:g} s ({took:.1f} s, last {last[0]} {last[1][:160]!r})",
+            )
             if not ok:
                 tcp.hung(p, f"round {k}: deposed {name} does not serve dt")
                 return
@@ -155,19 +258,23 @@ def test(binary: str, root: Path) -> None:
 
 def main() -> int:
     binary, extra = sys.argv[1], sys.argv[2:]
+    cases = [extra.pop(0)] if extra and extra[0] in CASES else list(CASES)
 
     def once() -> int:
         import shutil
         import tempfile
 
-        root = Path(tempfile.mkdtemp(prefix="deposed_turn.", dir=os.getcwd()))
-        try:
-            run = partial(tcp.run_case, test, binary, "deposed_turn", root)
-            code = tcp.spawn_user.as_node_user(root, run)
-        finally:
-            if "CLUSTER_PROCESS_KEEP" not in os.environ:
-                shutil.rmtree(root, ignore_errors=True)
-        return code
+        for case in cases:
+            root = Path(tempfile.mkdtemp(prefix=f"deposed_turn_{case}.", dir=os.getcwd()))
+            try:
+                run = partial(tcp.run_case, partial(test, case=case), binary, f"deposed_turn_{case}", root)
+                code = tcp.spawn_user.as_node_user(root, run)
+            finally:
+                if "CLUSTER_PROCESS_KEEP" not in os.environ:
+                    shutil.rmtree(root, ignore_errors=True)
+            if code != 0:
+                return code
+        return 0
 
     return tcp.rounds(once, extra)
 

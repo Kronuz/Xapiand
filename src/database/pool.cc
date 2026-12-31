@@ -374,6 +374,24 @@ Turn::release() noexcept
  *                                                             |_|
  */
 
+namespace {
+
+// A test's switch (XAPIAND_TURN_HOLD names a file): a write's turn taken while that file exists removes it and waits
+// XAPIAND_TURN_HOLD_MS (2000) inside the turn first, past the write's root lookup and before its proposal.
+std::chrono::milliseconds
+turn_hold()
+{
+	static const char* const path = std::getenv("XAPIAND_TURN_HOLD");
+	static const auto hold = [] {
+		const char* text = std::getenv("XAPIAND_TURN_HOLD_MS");
+		return std::chrono::milliseconds(text != nullptr ? std::strtoull(text, nullptr, 10) : 2000);
+	}();
+	return path != nullptr && ::unlink(path) == 0 ? hold : std::chrono::milliseconds(0);
+}
+
+}  // namespace
+
+
 std::chrono::steady_clock::time_point
 ShardEndpoint::turn_deadline(const cluster::WaitBound& bound) const
 {
@@ -418,6 +436,11 @@ ShardEndpoint::take_turn(int flags, cluster::WaitBound bound, task::cancel_token
 	turn_cancel_ = cancel;
 	if (group_closed_) {
 		throw engine::Error(engine::errc::not_available, "The index " + to_string() + " is closing: its group closed");
+	}
+	if (use == TurnUse::any && has_db_writable(flags)) {
+		if (const auto hold = turn_hold(); hold.count() != 0) {
+			co_await engine::sleep_for(hold);
+		}
 	}
 	if (unapplied_ && use != TurnUse::shutdown) {
 		// The autocommit's checkpoint at a replica that does not lead skips the barrier: there it would await the
