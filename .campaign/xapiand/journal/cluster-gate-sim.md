@@ -1,6 +1,6 @@
 # cluster-gate-sim: journal
 
-State: waiting on jobs 261230-212626-6e3e6a (A1), 261230-212620-181a35 and 261230-212623-2427c9 (A2, expected to FAIL: see Blocked on); sizing job 261230-211408-d1115d
+State: evidence round at d062ff20d87a
 Quest: .campaign/xapiand/quests/cluster-gate-sim.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
