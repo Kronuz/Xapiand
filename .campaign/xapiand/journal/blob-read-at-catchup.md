@@ -1,6 +1,6 @@
 # blob-read-at-catchup: journal
 
-State: blocked on lead: A2's test vehicle (a replica that does not lead, in one process)
+State: working: A2's live test
 Quest: .campaign/xapiand/quests/blob-read-at-catchup.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
