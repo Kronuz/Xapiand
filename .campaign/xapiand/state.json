@@ -62860,7 +62860,60 @@
       "updated": "2026-11-08T15:39:20"
     },
     "root-close-answers-pending": {
-      "accepted": {},
+      "accepted": {
+        "design": {
+          "at": "2026-12-31T10:15:03",
+          "base": "79c6338ec8d679cdf120bb6edd1a663b3da2d93e",
+          "blobs": {
+            "docs/mechanisms/control-plane.md": "100644:d058eef2fa23a74a6e0ebdb061f4b90ba40bb637",
+            "docs/mechanisms/node-teardown.md": "100644:06eccd946efdf521825c10284652ac0fc7aaaf55",
+            "docs/mechanisms/request-deadline.md": "100644:0deacdc132d07243d126da3a7c88fadd81982f10",
+            "docs/mechanisms/shard-groups.md": "100644:cc73d5b4118ee87a8a0a3327824c4b16ca9dec1f",
+            "docs/mechanisms/stop.md": "100644:6a19716f9458b159ac665c4b6c0d6f306057ce14",
+            "harness/async_allowlist.tsv": "100644:b50ab8a2da07943efefe7098876e184820a6aea3",
+            "src/cluster/membership_root.cc": "100644:193ec5010ff3a6eeda311fdb382cc218e9ecc935",
+            "src/cluster/membership_root.h": "100644:2dadb39708d571fd1d7e7c502fdff34a56fd892b",
+            "src/cluster/node.cc": "100644:6ac1c287a73801e2c58ee848ef6d189adc4e37ae",
+            "src/cluster/node.h": "100644:3b5e58741e015e05479aa8483e2ee622ae840e63",
+            "src/cluster/server.cc": "100644:e47c6c1648f4d42ec0d84ee54e4ae8fe2545fa92",
+            "src/cluster/server.h": "100644:07d01cce16de4ee01f79c6071a053234cdea3e42",
+            "src/manager.cc": "100644:962dd0a142bc228b064886fc4a0a5c011c428034",
+            "src/manager.h": "100644:0094977cc892bff35487d761a8c2435d4f93bc42",
+            "tests/cluster/CMakeLists.txt": "100644:f38016886218499a818132d06bc5a0ea20c6f192",
+            "tests/cluster/test_cert_renewal.cc": "100644:428d83f548519079b1674d77a739f12a37485ebe",
+            "tests/cluster/test_cluster_node.cc": "100644:17bf703b6e95242c458f53b3ee5bc44b5fed9185",
+            "tests/test_node.cc": "100644:805f0f61a85edc6cdc9609e4289eb1a4d678a874"
+          },
+          "by": "review",
+          "commit": "17b73e3f5c39b6a259f7f7519cccf8f86dc48266",
+          "criteria": "ddd3aa73d4b97734",
+          "diffs": {
+            "docs/mechanisms/control-plane.md": "7fa7a60ae736d6d1",
+            "docs/mechanisms/node-teardown.md": "339ce56cdf91b9c9",
+            "docs/mechanisms/request-deadline.md": "ea5b38d0fed1b585",
+            "docs/mechanisms/shard-groups.md": "5dc86c3cdedb3960",
+            "docs/mechanisms/stop.md": "828bc37f9fecdb8d",
+            "harness/async_allowlist.tsv": "da9f5a4070ce7609",
+            "src/cluster/membership_root.cc": "1fe599da600daa07",
+            "src/cluster/membership_root.h": "d5fe880469219797",
+            "src/cluster/node.cc": "e49cf29f229cda2c",
+            "src/cluster/node.h": "a936d867217f6313",
+            "src/cluster/server.cc": "8ffe5e58bec86b7a",
+            "src/cluster/server.h": "a806451f5b6916a2",
+            "src/manager.cc": "d929caaf30bc46b1",
+            "src/manager.h": "a72e71a189b99e3d",
+            "tests/cluster/CMakeLists.txt": "b944e21357272eb2",
+            "tests/cluster/test_cert_renewal.cc": "6618a67375608405",
+            "tests/cluster/test_cluster_node.cc": "88fbe8e1b7c91b54",
+            "tests/test_node.cc": "190a0e7bf807139f"
+          },
+          "findings": {},
+          "note": "",
+          "review": "b513b8e6196f33704a4a7f54981bfdbd3d8bb835",
+          "reviewed": "",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [
         "cert-ca-replace"
       ],
@@ -62923,7 +62976,7 @@
       "risk": "high",
       "status": "active",
       "title": "A closing root answers every call still in progress, and a node's teardown never throws",
-      "updated": "2026-12-30T23:44:10",
+      "updated": "2026-12-31T10:15:03",
       "worktree": "../Xapiand-wt/xapiand/root-close-answers-pending"
     },
     "root-close-deadline": {
