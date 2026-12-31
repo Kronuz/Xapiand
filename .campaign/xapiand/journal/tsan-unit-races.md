@@ -1,6 +1,6 @@
 # tsan-unit-races: journal
 
-State: waiting on jobs (evidence round at 6ef1bac80; ids follow) 261231-091516-8d3255, 261231-091521-b39990, 261231-091525-df4319, 261231-091529-559044, 261231-091532-613738
+State: evidence round at ccec0e249
 Quest: .campaign/xapiand/quests/tsan-unit-races.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -30,21 +30,25 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   false and no second ack, the re-created index stays; docs/mechanisms/index-delete.md step 3, the gate paragraph
   (R6), the foreign-save row and the node-local note state the order; the seam comment in index_delete.h too.
   Mutant mutant/tsan-unit-races-2 (cc3dc54bd): index_delete.cc at master, the rest at 6ef1bac80.
+- Round 2 (2026-12-31): merged master (d68513eee: blob-read-at-catchup, root-close-answers-pending; index_delete
+  and both tests unchanged since 6ef1bac80). Fix 1 at ccec0e249: run_blocking runs the work inside a coroutine
+  that ends the work's frame within its try (a named local, not a co_await temporary), moves the error out and
+  signals last; syntax-checked against a clang build. Fix 2's round-1 jobs all passed (8d3255, b39990, df4319,
+  613738; the mutant 559044 failed as it must); rerun at the merged head.
+  Mutant mutant/tsan-unit-races-1 (b561b7e8f): master's run_blocking, its done callback pausing 5 ms after it
+  signals. Probe probe/tsan-unit-races-fix-late (4fb8e3e94): the fix with the same 5 ms pause at the same point.
 
 ## Next
 
-1. Read the round's jobs (State); a failure is fixed at its cause, its test first.
-2. Fix 1 when the lead resumes this quest with src/database/shard_group.cc in the set (after blob-read-at-catchup):
-   commit the diff below, mutant/tsan-unit-races-1 (master's run_blocking) with a --fails-without job (CI's Linux
-   gcc TSan only: it does not reproduce on macOS), the stress test 50x.
+1. Read the round's jobs (State); a failure is fixed at its cause, its test first. Then the lead's correctness
+   review covers both fixes.
 
 ## Blocked on
 
-1. Lead (A4): fix 1 needs src/database/shard_group.cc (blob-read-at-catchup's). Diff below; also at
-   ~/.scratch/xapiand/tsan-unit-races/run_blocking.patch and in probe/tsan-unit-races-fix.
-2. Fix 2: ruled (option a, quest Decisions 2026-12-31), done at 6ef1bac80.
+None. (1, fix 1's file: shard_group.cc joined the set, fix 1 committed at ccec0e249. 2, fix 2: ruled option a,
+done at 6ef1bac80.)
 
-Fix 1 diff:
+Fix 1 diff (as proposed for A4; committed at ccec0e249 with the work in a named local):
 
 ```diff
 -// Runs `work` on `scheduler` and blocks the calling thread until it ends, rethrowing its error.
