@@ -1,6 +1,6 @@
 # cluster-gate-rows: journal
 
-State: evidence round at 50340c2aa
+State: blocked on lead: harness ready for an early landing at 0c7963196 (smokes 261230-213026-99c0c0, 261230-213029-fc3277 passed; R8 smoke 261230-224126-f5f91f red on a product 409)
 Quest: .campaign/xapiand/quests/cluster-gate-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -22,18 +22,24 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   (exit 125: the tool refuses a build dir that `--target xapiand` leaves incomplete); 261230-222200-ecaf0e (whole
   build) ran and went RED: 2 PUTs answered 409 per trial. Cause 1 (harness): corpus docs carry `_id`, so the warm
   doc and d0 both said _id 1; fixed at the next commit (bodies drop `_id`). Cause 2 (product, below): 409s remain.
-- R8 smoke resubmitted at the fix: 261230-224126-f5f91f.
+- R8 smoke resubmitted at the fix: 261230-224126-f5f91f at 39b94316f: every phase ran (ingest none/quorum, search,
+  aggregation, 2 trials); RED on 4 PUTs answering 409 at 0 resends (d3, d11, d13, d21: the first seconds of an
+  ingest), each not stored. The harness's own causes are fixed; this one is the product's.
 
 ## Next
 
-1. When the three smokes pass: fill the smokes table in docs/gates/cluster-rows.md with ids, push, State
-   "harness ready for an early landing at <head> (smokes <ids> passed)".
+1. Lead: rule on the R8 smoke (Blocked on). Smokes table filled in docs/gates/cluster-rows.md; branch pushed.
 2. Release-candidate round (later): VM targets for failover/groups (needs cluster-gate's gate_vm.GuestCluster on
    master) and the Xapian-era cluster on the guests' multicast L2; then the measured rows.
 
 ## Blocked on
 
-Nothing for this round. For the release-candidate round (lead):
+This round, the lead decides: the R8 smoke is red on a product defect (the 409 below), so no R8 smoke "passed".
+Options: (a) open a quest for the 409 and land the harness now, citing f5f91f as the defect's reproduction and the
+R5/R10 smokes as harness proof (recommended: the driver ran every phase and found a real defect, which is its job);
+(b) hold the landing until that quest lands, then rerun the same smoke.
+
+For the release-candidate round (lead):
 - R8's reference on the VMs: `rows.sh reference linux` fetches v1.0.0-alpha.11's amd64 `.deb` and extracts
   `usr/bin/xapiand` (no build needed). The guests (document-gate's Ubuntu base image) must carry its Depends:
   libicu74, libuuid1, zlib1g, libzstd1, libcap2, libssl3t64 | libssl3; unchecked (no VM this round). If the base
