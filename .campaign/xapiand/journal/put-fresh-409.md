@@ -1,6 +1,6 @@
 # put-fresh-409: journal
 
-State: waiting on jobs 261231-155827-54eefb 261231-155828-f66623 261231-155829-f75973 261231-155830-8368c1 (evidence round at d688ee8a5): A2 54eefb, A3 f66623, relay f75973, A4 TSan 8368c1, reruns after the master merge (blob-read-at-catchup) and the two async_allowlist rows (search_views.cc routed_write_left and relayed_write_delay).
+State: waiting on jobs 261231-155830-8368c1 and CI (A4 TSan rerun; A2, A3 and the relay passed at a38ad32676be): head dab04c6f9 merges master and names three shard_group.cc waits in docs/mechanisms/request-deadline.md (FreeBSD request_deadline_waits on master).
 Quest: .campaign/xapiand/quests/put-fresh-409.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -51,7 +51,7 @@ in prepare (handler.cc:551-561) loses to concurrent offers of other fields and g
 
 ## Cause of A4's 504s
 
-261231-011520-35fba4 (TSan, ctest -j4 beside other jobs): 1-4 of 144 PUTs per index answered 504 "shard rpc:
+261231-155830-8368c1 (TSan, ctest -j4 beside other jobs): 1-4 of 144 PUTs per index answered 504 "shard rpc:
 timed_out", each document stored. Local repro on a marker TSan build (.scratch/put-fresh-409, markers.patch, reverted):
 3 concurrent runs of the three-node case beside 8 hogs, 32 of 2592 PUTs answered 504; one run on a quiet host, 0 of
 2592 in 3 rounds (longest forward 1.7 s, prepare up to 1.66 s with 14 refusals).
@@ -98,9 +98,9 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | [artifact] `.campaign/xapiand/journal/put-fresh-409.md` "Cause (A1)", from the R8 driver's local repro with markers (r8/out-mark) |
-| A2 | 261231-052218-1b9478 test_put_fresh_http at head; 261231-052224-2e6bb2 fails-without at mutant/put-fresh-409-r2 (Xapiand:a5dce4a5e: every fix reverted, tests and switches kept); the relay's: 261231-052241-06358c test_relay_deadline_http at head, 261231-052246-9bcd87 fails-without at the mutant (local: 34 ok at the fix, 13 FAIL at the mutant: 504, stored after) |
-| A3 | 261231-052229-6ff041 test_put_fresh_node at head; 261231-052235-2e47fa fails-without at the mutant; no count raised, no bound widened (SCHEMA_RETRIES removed, the write's own deadline; reply_allowance is the lead's ruled constant) |
-| A4 | 261231-052300-8b00bc TSan 25x of test_put_fresh_{http,node}, test_relay_deadline_http, restore_batch, indexing_restructure_{apply,counted,turn}; local repro shape 0 of 5184 PUTs 504 (before 32 of 2592) |
+| A2 | 261231-155827-54eefb test_put_fresh_http at head; 261231-052224-2e6bb2 fails-without at mutant/put-fresh-409-r2 (Xapiand:a5dce4a5e: every fix reverted, tests and switches kept); the relay's: 261231-155829-f75973 test_relay_deadline_http at head, 261231-052246-9bcd87 fails-without at the mutant (local: 34 ok at the fix, 13 FAIL at the mutant: 504, stored after) |
+| A3 | 261231-155828-f66623 test_put_fresh_node at head; 261231-052235-2e47fa fails-without at the mutant; no count raised, no bound widened (SCHEMA_RETRIES removed, the write's own deadline; reply_allowance is the lead's ruled constant) |
+| A4 | 261231-133010-6db2b3 TSan 25x of test_put_fresh_{http,node}, test_relay_deadline_http, restore_batch, indexing_restructure_{apply,counted,turn}; local repro shape 0 of 5184 PUTs 504 (before 32 of 2592) |
 | A5 | CI on the pushed branch at f010e5830+; request_deadline_waits waits on the docs (Blocked on) |
 
 Findings for the lead:
