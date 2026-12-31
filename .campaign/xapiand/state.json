@@ -74113,18 +74113,49 @@
         "src/database/shard.h",
         "src/database/shard.cc"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-30T20:46:56",
+          "ci": {
+            "carried": true,
+            "commit": "4485048e038cabc76895fabaa8b920c526906203",
+            "runs": [
+              52866141101
+            ]
+          },
+          "commit": "d8e445045198c1672c76e0ea5ddc75747aee02ce",
+          "criteria": {
+            "A1": "`.campaign/xapiand/journal/turn-deadline-under-load.md`: \"### A1: the writes that differ\"",
+            "A2": "261230-184621-860da5 (passed at 18592fb89bc7; only 1 merge from main since, none touching its files), 261230-184622-395ca7 (passed at 18592fb89bc7; only 1 merge from main since, none touching its files); fails without: 261230-163900-65e559, 261230-163903-a825d0, 261230-163906-937107",
+            "A3": "t7 as CI runs it 261230-184622-395ca7 (failures 0, differ_ids 0 at the reviewed head); the 0.3 s turn-timeout probe ran on its own probe build, which never lands (failures 0, differ_ids 0; id in State)",
+            "A4": "CI green at 4485048e038c (carried to 2eb1f9e164fb across clean merges)"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:Build + unit + smoke",
+              "commit": "4485048e038cabc76895fabaa8b920c526906203",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "6edd071cc21212ccd1c20c1aa72e054b6be19639",
+          "reason": "",
+          "tested": "2eb1f9e164fb34a4e7d6d00d9b877b0aaeb23c5c"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "A write whose turn waits past the request budget answers what happened to it",
-      "updated": "2026-12-30T20:46:26",
+      "updated": "2026-12-30T20:47:08",
       "worktree": "../Xapiand-wt/xapiand/turn-deadline-under-load"
     },
     "turn-log-parity": {
