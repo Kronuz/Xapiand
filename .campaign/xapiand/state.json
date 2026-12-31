@@ -21157,6 +21157,21 @@
       "closed": "noted: converge split/extend after a ruling cites the ruling's architecture review; arrives with the next install",
       "id": "msg-1644",
       "text": "Re msg-803: converge-follow-up landed on agent-campaign main (merge agent-campaign:c682c9f, PR #90). An item open only for its ruling's design wait is no longer a repeat: a split or extend there cites the architecture review the ruling cited, with no new architect, and keeps the ruling's design wait. It reaches you with the next install, after main's CI."
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T03:38:46",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T03:38:46",
+      "by": "campaign",
+      "closed": "not ready: A4 TSan 35fba4 failed (test_put_fresh_http, 1-4 of 144 PUTs answered 504 shard rpc timed_out under TSan); fix round launched",
+      "id": "msg-1645",
+      "settles": {
+        "todo": "b92bc99e"
+      },
+      "text": "to do, critical path first:\ntodo: review put-fresh-409 (its journal says waiting on jobs 261231-011437-31600f 261231-011443-745852 261231-011450-4343ef 261231-011456-2849ac 261231-011520-35fba4 (evidence round at 897230f1d); then launch its correctness review; new): `campaign set put-fresh-409 status=review`"
     }
   ],
   "pins": [
