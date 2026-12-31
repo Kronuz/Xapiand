@@ -17,7 +17,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. When the jobs end: write docs/perf/group-sim-gate.md (command, strata commit 4fef28729d06, ranges, job ids, result incl. the failing seeds) and commit it; set State ready for review (A2 cannot pass until the defects below are fixed).
+1. When the jobs end (all queued behind a busy host): confirm the doc's Result matches the two A2 jobs' logs (expected FAIL at the seeds below), amend docs/perf/group-sim-gate.md if not, push the strata branch once (d062ff20 holds the doc, unpushed), check CI (A4), then the lead rules on the defect quest; A2 cannot pass until the defects are fixed.
 
 ## Blocked on
 
@@ -44,7 +44,10 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | job 261230-212626-6e3e6a (ctest: args, range, range_empty, faults_3, corruption) at 4fef28729d06; local pass 5/5 |
+| A2 | jobs 261230-212620-181a35 (3 voters) and 261230-212623-2427c9 (5 voters), 1-1000 x 10000 steps; local scan FAILS (Blocked on) |
+| A3 | strata docs/perf/group-sim-gate.md (d062ff20) |
+| A4 | CI on quest/xapiand/cluster-gate-sim, pushed at 4fef28729d06 |
 
 ## Result
 
