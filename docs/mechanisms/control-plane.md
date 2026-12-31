@@ -46,12 +46,12 @@ A signal reaches a task on the control loop, which runs `shutdown_checks`: the l
    cannot end (an autocommit waiting for an index a request or a held chore keeps) does not take the requests' time.
 2. **Stop 1, the HTTP service**: `http::HttpAsioService::stop()` on a thread of its own (`shutdown_wait::wait`, `src/shutdown_wait.h`). It requests every session's and request's token, closes the acceptors, lets the sessions finish
    within the grace, closes the sockets stalled peers still hold, lets them finish within a second grace, then stops the loops: `stop()` returns within twice the grace. `join()` sets the grace from the
-   budget that is left when this step starts, `max(250 ms, (left - 5 s) / 2)` (`XapiandManager::http_shutdown_grace`): 15 s when nothing else took time, so the stop takes at most 30 s and 5 s remain for the
+   budget that is left when this step starts, `max(250 ms, (left - 5 s) / 2)` (`XapiandManager::http_shutdown_grace`): 15 s when nothing else took time (14.25 s with a cluster, whose unbind keeps the bound's last 1.5 s), so the stop takes at most 30 s and 5 s remain for the
    autocommits and the registry. An admitted write waits for its turn for at most `DB_TIMEOUT` (30 s) from its admission, which is before this step, so it applies or answers 503 within twice the grace and is not
    destroyed while the budget has time; its client is answered only when that happens within the first grace, since the connections of what is left are cut after it. A stalled client holds the stop for the first grace.
    A read ends at its next checkpoint; a write still waiting when the grace runs out is left suspended for the phases below.
    Then the tasks left suspended on the stopped loops (on a turn, a chore, a body read) go, in task's teardown phases (task `docs/design/cancellation.md` D8):
-   `IndexChores::cancel_all()` drops every index's queued chores (their awaiters resume with `task::cancelled`) and waits for the running ones; `HttpAsioService::close()` closes
+   `IndexChores::cancel_all()` drops every index's queued chores (their awaiters resume with `task::cancelled`) and waits for the running ones, to the deadline: one still running there runs in the awaiter of a suspended task, so the stop is abandoned instead and nothing below runs; `HttpAsioService::close()` closes
    every reactor's scheduler (`post` drops, `spawn` destroys its task); then `destroy_roots()` destroys the tasks still suspended on them, which releases their turns and shard uses before the indexes close. A task is counted by its
    frame, and the control plane's published wakes are cleared by a scope guard, so a destroyed task leaves no count and no dead event behind.
 3. **Stop 2, the autocommits**: the scheduler stops; the waits that had not fired are dropped, because closing an index commits what it has pending. Then it drains, and the control tasks
@@ -60,6 +60,10 @@ A signal reaches a task on the control loop, which runs `shutdown_checks`: the l
    a pin is gone before Stop 3 awaits every pin (x-pool C24).
 4. **Stop 3, the indexes**: `DatabasePool::finish()` and `join()` await the catalog's shutdown, which commits each index through its entry and closes it once unpinned, polling in
    slices of at most 500 ms.
+   Then `cluster::Server::unbind`: a closed node's own root closes and the cluster transport drains and unbinds, by the same deadline (D245); past it the stop is
+   abandoned as below, the cluster's tasks left running (`docs/mechanisms/node-teardown.md`). With a cluster, the deadline's last `Server::unbind_reserve` (1.5 s) is unbind's: the steps
+   above that go on past their own end (the control drain ahead of Stop 1, Stop 1's graces) end by `Server::before_unbind(deadline)`; the steps whose end abandons the stop (Stop 1's wait,
+   the chores' cancel, Stop 2, Stop 3) keep the deadline, and the quiesce its slice ahead of the graces (`XapiandManager::stop_bounds`, stop.md "The bound of each step").
 5. **Stop 4, the journal** finishes (closing an index appends to it, so it comes after the indexes; see `journal-durability.md`); **Stop 5, the fsync threads** finish.
 6. The hosts are destroyed before the service whose io_contexts they post to; then the registry (and with it the `WorkPool`), the logs and the schemas.
 
