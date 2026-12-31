@@ -28380,9 +28380,9 @@
       "provides": [],
       "repo": ".",
       "risk": "critical",
-      "status": "review",
+      "status": "active",
       "title": "The release's cluster gate",
-      "updated": "2026-12-31T16:51:01",
+      "updated": "2026-12-31T17:51:04",
       "worktree": "../Xapiand-wt/xapiand/cluster-gate"
     },
     "cluster-gate-rows": {
