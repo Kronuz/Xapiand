@@ -73915,7 +73915,36 @@
       "worktree": ""
     },
     "turn-deadline-under-load": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-30T18:45:25",
+          "base": "4c58267c4a2e580c61e071dad21a5fc15ed37316",
+          "blobs": {
+            "harness/engine_mixed_load.py": "100755:cc5cbcf97f6a39696f789cf25d58d34d9405b4a6",
+            "src/database/handler.cc": "100644:5c596e7a324b28e48ec5c9e35f480d08e4e7a250",
+            "src/database/handler.h": "100644:492487a6c66a17fba144077cae3981508ec96af1",
+            "src/database/shard.cc": "100644:f076b4dcb1eb530852ee92c128c3f885ba042656",
+            "src/database/shard.h": "100644:75d11a21335c34040580a6e35de4c57923db7696",
+            "tests/test_turn_deadline.cc": "100644:2786aa8eccf8c19ce1f6fb75aafc9214729de9ce"
+          },
+          "by": "review",
+          "commit": "77c6689eb35761f27ca7b61838bae2f8c0d2aae2",
+          "criteria": "33670f140dbb1208",
+          "diffs": {
+            "harness/engine_mixed_load.py": "472729e39df9004a",
+            "src/database/handler.cc": "3520b05d256f74a4",
+            "src/database/handler.h": "c91df0f4e3e579d6",
+            "src/database/shard.cc": "094c11735e0f82df",
+            "src/database/shard.h": "9033373978e8f47c",
+            "tests/test_turn_deadline.cc": "f47fc1f376fb4e59"
+          },
+          "findings": {},
+          "note": "",
+          "review": "251f0b92ddf81eda2e2acd26e8b515464d0c5a19",
+          "reviewed": "b8d8c2eade79ce5655ff7b87ecea22aec01080f5",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "5885efd83b23c0f066088fc6eec55848b97bd53a",
       "branch": "quest/xapiand/turn-deadline-under-load",
@@ -73948,7 +73977,7 @@
       "risk": "high",
       "status": "review",
       "title": "A write whose turn waits past the request budget answers what happened to it",
-      "updated": "2026-12-30T17:56:28",
+      "updated": "2026-12-30T18:45:25",
       "worktree": "../Xapiand-wt/xapiand/turn-deadline-under-load"
     },
     "turn-log-parity": {
