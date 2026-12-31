@@ -27,7 +27,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 - Test reshaped to race each node's first writes: per level INDEXES=3 indexes, right after each create PER_NODE=16
   writers per node released together, 3 fresh ids each, values in FIELDS=16 new fields (+16 nested). Local
   probes (quiet light, ~/.scratch/xapiand/put-fresh-409/runN/out.txt):
-  - master (run6): 1 node OK; 3 nodes 409 on every index: 16, 5, 17 of 144 at quorum, 5, 21, .. at none.
+  - master (run6): 1 node OK; 3 nodes 409 on every index: 16, 5, 17 of 144 at quorum, 5, 21, 12 at none (76 of 864).
   - settings fix only (run7): 0 409 in 864 PUTs; 3 of 144 answered 500 "Cannot update schema while preparing:
     Too many retries" (fresh_none1), so A2 needs the schema fix too.
   - both fixes (run5): every check ok, 1 node and 3 nodes (75 checks).
@@ -96,7 +96,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | [artifact] "Cause (A1)" above, from the R8 driver's local repro with markers (r8/out-mark) |
+| A1 | [artifact] `.campaign/xapiand/journal/put-fresh-409.md` "Cause (A1)", from the R8 driver's local repro with markers (r8/out-mark) |
 | A2 | pending the evidence round (local: master run6 FAIL 409s, fix run5 ok) |
 | A3 | pending review: no count raised; settings saves joined by index, schema offers by the write's deadline |
 | A4 | pending |
