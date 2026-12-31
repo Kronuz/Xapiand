@@ -1033,9 +1033,10 @@ ShardEndpoint::commit(int flags, cluster::WaitBound bound, task::cancel_token ca
 }
 
 
-// A test's switch (XAPIAND_COMMIT_PAST_BUNDLE): each checkpoint a commit takes commits strata at the group's applied
-// head on its chore and publishes no bundle, as a checkpoint whose publication a kill or a refusal cut leaves: strata's
-// durable head past the last bundle (P_H > P_b), which the reopen replays. The measure is cut, so nothing owes again.
+// A test's switch (XAPIAND_COMMIT_PAST_BUNDLE): each checkpoint a commit or a merge's settle takes commits strata at the
+// group's applied head on its chore and publishes no bundle, as a checkpoint whose publication a kill or a refusal cut
+// leaves: strata's durable head past the last bundle (P_H > P_b), which the reopen replays. A commit's cuts the measure,
+// so nothing owes again.
 static bool
 commit_past_bundle()
 {
@@ -1117,7 +1118,18 @@ ShardEndpoint::settle_merges(int flags)
 		pending = settle();
 		owed = group_ && index_->merge_output_unsynced();
 	});
-	if (owed) {
+	if (owed && commit_past_bundle()) {
+		// The switch's checkpoint: strata commits the output and every entry applied, and no bundle publishes.
+		std::uint64_t head = 0, bundle = 0;
+		co_await index_chores().run(engine::ChoreClass::flush, [&] {
+			index_->commit();
+			head = group_->group.applied();
+			bundle = group_->group.recovered().position;
+			pending = settle();
+		});
+		L_INFO("The index {} commits a merge's output at {} past its last bundle at {} (XAPIAND_COMMIT_PAST_BUNDLE)",
+			repr(to_string()), head, bundle);
+	} else if (owed) {
 		// Entries applied past the last checkpoint: the group's checkpoint publishes them, its commit the output too.
 		co_await checkpoint(*group_);
 		co_await index_chores().run(engine::ChoreClass::flush, [&] { pending = settle(); });

@@ -7,11 +7,11 @@ restart's replay (strata's replication-group.md, "Recovery").
 Three nodes, one index of one shard at three copies, its blobs written at the leader:
 
 1. BEFORE blobs, read back at a follower, which then stops (SIGTERM): its close publishes a bundle with them.
-2. The follower restarts with XAPIAND_COMMIT_PAST_BUNDLE (src/database/shard.cc): its checkpoints commit strata and
-   publish no bundle. It reads its bundle's blobs back (its index open and current), then AFTER blobs pass half the
-   log's bound, each read back at the follower before the next is written: the follower applies every one from the
-   leader's log, never from an install of the leader's checkpoint (which would reset its measure below half), so it
-   owes a checkpoint and commits strata past its bundle (P_H > P_b), then gets SIGKILL.
+2. The follower restarts with XAPIAND_COMMIT_PAST_BUNDLE (src/database/shard.cc): its checkpoints and its merges'
+   settles commit strata and publish no bundle. It reads its bundle's blobs back (its index open and current), then
+   AFTER blobs pass half the log's bound, each read back at the follower before the next is written: the follower
+   applies every one from the leader's log, never from an install of the leader's checkpoint (which would reset its
+   measure below half), so it owes a checkpoint and commits strata past its bundle (P_H > P_b), then gets SIGKILL.
 3. The follower restarts with its replay held (XAPIAND_GROUP_APPLY_HOLD, src/database/shard_group.cc) and every
    write's apply slowed (XAPIAND_GROUP_APPLY_DELAY_US): its open truncates the volume to the bundle's length, strata's
    documents through P_H name records past it, and the replay waits at its first write with blobs until a stored
