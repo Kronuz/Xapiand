@@ -21119,6 +21119,19 @@
         "todo": "60d519c5"
       },
       "text": "to do, critical path first:\ntodo: land dump-cli-hang (nothing keeps it from landing; new): `campaign land dump-cli-hang`\ntodo: resume footprint-residue (its journal waits on jobs 261230-231711-fbd148, 261230-231725-f51c80 and 261230-231731-0cfba7, which ended (done, failed, skipped) 3 min ago; new): `campaign status footprint-residue`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T02:54:15",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T02:54:15",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: submit-repo landed upstream",
+      "id": "msg-1642",
+      "notice": "skill landed b85f2ea8ae56649e9214a1069c666ee02e1993ec",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:b85f2ea campaign: land submit-repo (#89)"
     }
   ],
   "pins": [
