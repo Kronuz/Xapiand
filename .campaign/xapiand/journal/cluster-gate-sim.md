@@ -1,6 +1,6 @@
 # cluster-gate-sim: journal
 
-State: evidence round at 15db11ba2c81
+State: waiting on jobs 261230-222213-2957bc (A1), 261230-222220-4025fb (A5), 261230-222232-7f2beb (A5 fails-without, mutant mutant/cluster-gate-sim/a5), 261230-222223-afc374 (A2, 3 voters), 261230-222226-31d7ba (A2, 5 voters); evidence round at 15db11ba2c81; pushed
 Quest: .campaign/xapiand/quests/cluster-gate-sim.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -17,21 +17,11 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. When the jobs end (all queued behind a busy host): confirm the doc's Result matches the two A2 jobs' logs (expected FAIL at the seeds below), amend docs/perf/group-sim-gate.md if not, the strata branch is pushed at d062ff20, check CI (A4), then the lead rules on the defect quest; A2 cannot pass until the defects are fixed.
+1. When the jobs end: if all pass, fill docs/perf/group-sim-gate.md's Result (job ids, steps, checkpoints from the logs; docs-only commit), set ready for review. The mutant job must FAIL tests (a FAIL line).
 
 ## Blocked on
 
-The gate run FAILS: invariant failures at larger seeds (local scan of `group_sim_test faults V 1 1000 10000`; the jobs are to confirm). Per the lead's ruling, a defect quest in strata, not fixed here. Each reproduces alone and deterministically with `build/group_sim_test faults V S S [EVENTS]`:
-
-| voters | seed | at 2000 events (today's budget) | at 10000 | failure |
-|---|---|---|---|---|
-| 3 | 374 | fails | fails | "the cluster settles once the clients are answered", "node 2 applied what node 1 did" (116 vs 118), "node 2's digest equals the replay" (a digest divergence) |
-| 3 | 523 | passes | fails | "the cluster settles" (node 3 applied 126 vs 128) |
-| 5 | 73 | fails | fails | "the cluster settles" (node 5 applied 94 vs 99) |
-| 5 | 322 | passes | fails | "the cluster settles" |
-| 5 | 617 | fails | fails | "the cluster settles" |
-
-Seed 374 is the serious one (a replica's digest differs from the replay); the rest are the settle step not converging after heal. Three of five fail at today's 2000-event budget, so the existing code fails them without my change (seeds 1-8 pass). Options for the lead: defect quest in strata for these seeds; meanwhile A2 cannot pass.
+Nothing. The five failing seeds were the simulator host's missing checkpoint policy (strata:8cd4fc76 note; the lead moved the fix here as A5), now in sim_test.cc.
 
 ## Evidence
 
@@ -44,10 +34,13 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | job 261230-213651-159bab (ctest: args, range, range_empty, faults_3, corruption) at 4fef28729d06; local pass 5/5 |
-| A2 | jobs 261230-213656-3ea145 (3 voters) and 261230-213701-689989 (5 voters), 1-1000 x 10000 steps; local scan FAILS (Blocked on) |
-| A3 | strata docs/perf/group-sim-gate.md (d062ff20) |
-| A4 | CI on quest/xapiand/cluster-gate-sim, pushed at 4fef28729d06 |
+| A1 | job 261230-222213-2957bc (ctest: args, range, range_empty, faults_3, corruption) at 15db11ba2c81 |
+| A2 | jobs 261230-222223-afc374 (3 voters) and 261230-222226-31d7ba (5 voters), seeds 1-1000 x 10000 steps, at 15db11ba2c81 |
+| A3 | strata docs/perf/group-sim-gate.md (Result filled after the jobs) |
+| A4 | CI on quest/xapiand/cluster-gate-sim, pushed at 15db11ba2c81 |
+| A5 | job 261230-222220-4025fb (ctest simulation_group_seed_*, five rows); fails-without 261230-222232-7f2beb at mutant/cluster-gate-sim/a5 (49318942, the policy patch reverted) |
+
+Superseded (not evidence): 261230-213651-159bab, 261230-213656-3ea145, 261230-213701-689989 (old head d062ff20; the A2 pair failed on the five seeds) and the earlier skipped 181a35, 2427c9, 6e3e6a. Local: all 17 simulation_group_* rows pass at 8dfd9e50.
 
 ## Result
 
@@ -63,6 +56,8 @@ The first three evidence jobs (261230-212620-181a35, 261230-212623-2427c9, 26123
 
 - sim/CMakeLists.txt is outside the file set (test/group/sim_test.cc, docs/perf/group-sim-gate.md) but the only place ctest tests are registered; edited with 3 add_test lines. Lead: widen the file set or object.
 - "Step" = one simulator event (totals.events); the budget is events per run under faults (default 2000) and corruption's traffic (1500). Gate = `faults V 1 1000 10000`, 10^7 steps per voter count (cluster-release.md: at least 10^7 steps over at least 1,000 seeds for 3 and 5).
+- A single-seed range skips the row's coverage counts (`covers` in sim_test.cc): coverage is a property of a range, and the regression row for 5 voters seed 617 otherwise failed only on "covers uploads cut by a leader change" (found locally).
+- The mutant ref is strata branch mutant/cluster-gate-sim/a5: the head's parent with only the truncation-policy hunks reverted (rows and covers change kept).
 
 ## Rulings (lead)
 
