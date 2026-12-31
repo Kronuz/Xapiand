@@ -1,6 +1,6 @@
 # root-close-answers-pending: journal
 
-State: blocked on lead: converge (6 evidence rounds since the last decision); round 3's fix at 96698255b, its class and design in "Round 3"
+State: evidence round at af0737909
 Quest: .campaign/xapiand/quests/root-close-answers-pending.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -37,16 +37,16 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 exits 75 after it, unbind never runs) or *goes on* (the next step runs). Before = round 1 (ef1a2307d; master for
 every step but unbind); after = e15ef5331.
 
-| Phase | Reads the bound | Before e15 | After e15 | Round 3 | Ends at its bound |
-|---|---|---|---|---|---|
-| quiesce (seeds' drain, open root's close) | `Server::quiesce(q)` | q = min(D, max(D - http_stop, now + 250 ms)) | same with S | D (before) | abandons (root_left: Stop 1-3 run, no unbind, exit 75) |
-| control pre-drain | `drain_control(.., false)` | D - http_stop | S - http_stop | S - http_stop | goes on (Stop 2 drains the rest) |
-| Stop 1 graces | `http_shutdown_grace(left)` | left = D - now | left = S - now | S - now | goes on (requests cut, destroyed) |
-| Stop 1 wait | `shutdown_wait::wait(left)` | D - now | S - now | D - now | abandons ("unfinished item") |
-| chores' cancel | `IndexChores::cancel_all` | D | S | S | goes on (a warning) |
-| Stop 2 drains | `drain_control` x2, then the running check | D | S | D | abandons ("left running") |
-| Stop 3 pool join | `database_pool->join` loop | D | S | D | abandons ("Shutdown abandoned the indexes") |
-| unbind | `Server::unbind(D)` | D | D | D | abandons (exit 75, nothing unbound) |
+| Phase | Reads the bound | Before e15 | After e15 | 96698255b | af0737909 (`stop_bounds`) | Ends at its bound |
+|---|---|---|---|---|---|---|
+| quiesce (seeds' drain, open root's close) | `Server::quiesce(q)` | q = min(D, max(D - http_stop, now + 250 ms)) | same with S | D (before) | quiesce: same | abandons (root_left: Stop 1-3 run, no unbind, exit 75) |
+| control pre-drain | `drain_control(.., false)` | D - http_stop | S - http_stop | S - http_stop | pre_drain: S - http_stop | goes on (Stop 2 drains the rest) |
+| Stop 1 graces | `http_shutdown_grace(left)` | left = D - now | left = S - now | S - now | graces: S | goes on (requests cut, destroyed) |
+| Stop 1 wait | `shutdown_wait::wait(left)` | D - now | S - now | D - now | wait: D | abandons ("unfinished item") |
+| chores' cancel | `IndexChores::cancel_all` | D | S | S | cancel: D | goes on (a warning) until af0737909; abandons there (D1: no task is destroyed under a running chore) |
+| Stop 2 drains | `drain_control` x2, then the running check | D | S | D | drains: D | abandons ("left running") |
+| Stop 3 pool join | `database_pool->join` loop | D | S | D | join: D | abandons ("Shutdown abandoned the indexes") |
+| unbind | `Server::unbind(D)` | D | D | D | unbind: D | abandons (exit 75, nothing unbound) |
 
 What the reserve buys, step by step: a step that *goes on* and runs to S instead of D leaves the steps after it
 the reserve: a real 75 -> 0 for a closed cluster of one (F2). A step that *abandons* and stops at S instead of D
@@ -59,7 +59,9 @@ no time for the service's join ("unfinished item", so Stop 3 never names the ind
 the bound ("stopped_in >= bound - 100"). F2's own scenario (Stop 3's join ending at D) exits 75 under e15 too:
 only a floor past the bound (review option b, refused by Rulings 14) changes it.
 
-Decision (Rulings 19): the tests' contract stands, "the stop ends at its bound, abandoning what it cannot finish";
+With S = D when no unbind follows: no cluster, or a left quiesce (af0737909, review N2).
+
+Decision (Rulings 19, the lead's converge ruling; D1 moved the cancel to the abandoning steps, Rulings 20): the tests' contract stands, "the stop ends at its bound, abandoning what it cannot finish";
 the code is fixed. The reserve shapes only the steps that go on: the pre-drain, Stop 1's graces, the chores'
 cancel end by S; every step that abandons (quiesce, Stop 1's wait, Stop 2's drains, Stop 3's join, unbind) keeps
 D, as on master. unbind then has at least the reserve whenever the abandoning steps finished by S, which is all
@@ -138,6 +140,21 @@ closed-close-no-deadline (Xapiand:43af7f428), save-reload-500ms (Xapiand:b72dca6
 (Xapiand:de041755c), abandon-at-reserve (Xapiand:b7c427e00), unbind-reserve-reverted-r3 (Xapiand:b117fd48b).
 
 Review findings, by id (closed ones and round 1-2 sizing in the history):
+- Design review (reviews/root-close-answers-pending-design.md at 96698255b, CHANGES), fixed in Xapiand:af0737909:
+  - D1: the chores' cancel keeps D and abandons on false (no close, no destroy_roots). Class: the D16 bound shared by
+    sequential steps, goes on vs abandons; sites: every row of the table, each now by `stop_bounds`. Test:
+    test_node `a_chore_running_into_unbinds_reserve_is_waited_for` (a chore held to S + 250 ms in a 4 s bound;
+    no warning, its awaiter's frame kept); fails at mutant r3-cancel-goes-on; ASan at the head and at that mutant.
+  - G1: `XapiandManager::stop_bounds` is the table; join reads every row from it. Tests: test_node
+    `the_stop_bounds_follow_the_lifecycle_table` (each row, with and without an unbind, at 35 s and 2 s) and the
+    autocommit test's `stopped_in >= 1900` (Stop 2 at D). One mutant per row: r3-pre-drain-at-deadline,
+    r3-graces-at-deadline, r3-cancel-goes-on, r3-drains-at-reserve, r3-wait-join-at-reserve, r3-unbind-at-reserve,
+    r3-no-reserve (ids in Evidence). Going-on rows and unbind's D are checked through the helper; join's reading
+    of each field is read, not tested (a process test cannot see a 1.5 s shift of the pre-drain or the graces).
+  - N1: stop.md, node-teardown.md, control-plane.md name the quiesce's slice. N2: fixed (a left quiesce recomputes
+    the bounds with no unbind to follow). N3 (two tail reserves, graces from S): owner's call, unchanged; the graces
+    end by D - 5 s or at their floor either way. N4 (unbounded tail after unbind, main): a hunt row for the lead.
+    N5 (F2's literal case exits 75; D245 does not record it): owner's call, for the lead's PLAN row.
 - F2 (round 3): Xapiand:96698255b narrows round 2's class (Rulings 19): "a step whose end abandons the stop abandons
   at the bound; only the steps that go on end by `before_unbind`". Sites and tests: Stop 1's wait and Stop 3, test_node
   `shutdown_abandons...` and `registry_that_cannot_close...` (mutant b7c427e00); unbind, unbind-bound-closed; the
@@ -183,4 +200,9 @@ and what it leaves open. Results and how it works go in the docs of the reposito
    fixed: quiesce (its master formula), Stop 1's wait, Stop 2's drains and Stop 3's join take `deadline`; the
    control's first drain, Stop 1's graces and the chores' cancel take `goes_on` (renamed from `stops`). This
    changes Rulings 14's Stop 3 line, so the lead confirms it at the converge (Blocked on).
+20. Design D1/G1 (lead's assignment): the cancel abandons on false and keeps D; the table lives in
+   `XapiandManager::stop_bounds` (manager.h) and its tests in tests/test_node.cc, both outside the file set and
+   written as the lead's message directs: the lead adds src/manager.h and tests/test_node.cc to it. The held-chore
+   test's task is spawned on HTTP loop 0 by the test (an IndexChores of its own), not an HTTP request: the cancel
+   waits for every IndexChores alive, and a request path has no hook to hold its chore.
 
