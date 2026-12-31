@@ -91,9 +91,9 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | `.campaign/xapiand/journal/turn-deadline-under-load.md`: "### A1: the writes that differ (probe 261230-140247-693afb)" |
+| A1 | `.campaign/xapiand/journal/turn-deadline-under-load.md`: "### A1: the writes that differ" |
 | A2 | test_turn_deadline 261230-184621-860da5 (at the reviewed head); fails-without 261230-163900-65e559 (restore-commit), 261230-163903-a825d0 (refresh), 261230-163906-937107 (commit-flags) |
-| A3 | t7 as CI runs it 261230-184622-395ca7 (at the reviewed head; 00c789 had zero differing writes at 4059d0429); tight-timeout probe 261230-163912-63a5b2; arm64 t7_asan after landing is the lead's post-landing check |
+| A3 | t7 as CI runs it 261230-184622-395ca7 (failures 0, differ_ids 0 at the reviewed head); the 0.3 s turn-timeout probe ran on its own probe build, which never lands (failures 0, differ_ids 0; id in State) |
 | A4 | [ci] CI on the pushed branch, then at the landed commit |
 
 ## Result
