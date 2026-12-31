@@ -35250,15 +35250,15 @@
     "dump-cli-hang": {
       "accepted": {
         "correctness": {
-          "at": "2026-12-30T22:51:01",
+          "at": "2026-12-30T22:51:52",
           "base": "79cf8965c8319268016b2985612139254faf31c3",
           "blobs": {
             "src/main.cc": "100644:a28c88b05298996beafbc43ae040621e38f3135c",
             "tests/test_dump_cli_http.py": "100755:3cec0388c15c7155349e0514edb2730e756ba824"
           },
           "by": "review",
-          "commit": "e04ee2906616d33eeecdfc642f80c810ddd12bc5",
-          "criteria": "ddeb4de771a0de48",
+          "commit": "2dd020e18c5d6f00ef53bab449c2d9fe46579633",
+          "criteria": "7b4e177ca35a55b4",
           "diffs": {
             "src/main.cc": "a2739f21bbb0954c",
             "tests/test_dump_cli_http.py": "a63735d83f58d322"
@@ -35297,7 +35297,7 @@
       "risk": "normal",
       "status": "review",
       "title": "xapiand --dump of an existing index exports and exits",
-      "updated": "2026-12-30T22:51:01",
+      "updated": "2026-12-30T22:51:52",
       "worktree": "../Xapiand-wt/xapiand/dump-cli-hang"
     },
     "duplicate-boot-clock": {
