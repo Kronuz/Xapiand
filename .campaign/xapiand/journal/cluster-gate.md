@@ -1,6 +1,6 @@
 # cluster-gate: journal
 
-State: waiting on jobs 261230-153343-98a331 .. 261230-153457-0161b2 (the 63 kill9/SIGSTOP reruns, list in ~/.scratch/xapiand/lead/cg-rerun3.txt; evidence round at 7ab3fd24a); VM tiers wait on quest umask-state-dirs (F4)
+State: waiting on jobs (evidence round at f044bed3e, master Xapiand:42af96e31 merged with umask-state-dirs; ids follow)
 Quest: .campaign/xapiand/quests/cluster-gate.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -57,7 +57,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Blocked on
 
-- F4 (Blocked on 8, option a): quest umask-state-dirs, started 2026-12-30 (one umask mechanism in src/main.cc, tests under umask 002/000). The VM tiers wait for it: after it lands, merge master, `gate.sh linux`, rerun 261230-111329-0a2b58, the 40 partition and the 20 power-loss jobs.
+- F4: resolved by quest umask-state-dirs (Xapiand:992c3a586), merged at f044bed3e; the VM tiers rerun in this round.
 
 Answered by the lead (2026-12-30): F1 is quest linearizable-get-rejected (evidence passed, landing on CI); the fuzz_index_pattern link is on master (Xapiand:ebc829107, job 261230-044301-cd98d7 passed); F3 is quest stale-journal-refusal (after root-close-answers-pending); round 1's jobs are cancelled or done; R4 stays with the lead; harness/cluster/cluster.py is in the file set; the Linux build and its 22 dependents were rerun (06ca35 passed).
 
