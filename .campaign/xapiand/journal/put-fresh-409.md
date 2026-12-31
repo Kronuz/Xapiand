@@ -1,6 +1,6 @@
 # put-fresh-409: journal
 
-State: blocked on lead: A4's 504s are a relayed write outliving its forward's share; the fix is outside the file set (Blocked on)
+State: working (the lead's option (a): a forwarded write runs to its call's deadline less reply_allowance)
 Quest: .campaign/xapiand/quests/put-fresh-409.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -20,11 +20,21 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   head with handler.cc and index_resolver_lru.{cc,h} at master, the tests kept.
 - A4's 504s diagnosed on a marker TSan build (.scratch/put-fresh-409): a relayed write's serving node keeps its
   own 8 s while the relayer's forward has its share; "Cause of A4's 504s" and Blocked on. No code changed.
+- Option (a), the lead's ruling: `cluster::reply_allowance` (250 ms, src/cluster/write_route.h); LocalWrites::serve
+  and serve_stream take the deadline they run by: route_write's in-place serve and relay_shard's pass the request's,
+  serve_forward_write the call's less the allowance, and refuses `unavailable` ("busy: the forward's deadline leaves
+  no time to serve it") at arrival or at the body's end when less is left. HttpRelay marks its http::Request with
+  that deadline (`RelayMark`, its deleter's type tells it from other user data); `deadline_of` of a relayed request
+  is it (`relayed_deadline`). Test switches XAPIAND_ROUTED_WRITE_LEFT / XAPIAND_RELAYED_WRITE_DELAY (own commit,
+  Xapiand:682e46166) and tests/test_relay_deadline_http.py (Xapiand:950651f3a): local, fix 34 checks ok; mutant (the
+  deadline files at master, switches kept) 13 FAIL: 504 in 4.01 s with the document stored after, 504 in 7.96 s
+  for the late forward. tests/cluster/test_route.cc's FakeGroup needs the new parameter: msg-1648, Blocked on.
 
 ## Next
 
-1. On the lead's ruling below (Blocked on): (a) in this quest or another, then rerun A4; (c) the test's contract and
-   one evidence round.
+1. On msg-1648 (Blocked on): commit the fix with tests/cluster/test_route.cc; the TSan repro shape (3 runs beside
+   8 hogs) at the fix; then the evidence round (A2, A3, the relay test, each with fails-without at the new mutant;
+   A4 TSan 25x with the relay test).
 
 ## Cause (A1)
 
@@ -76,27 +86,12 @@ offers stopped at 10 refusals with a 500, so the mismatch was hidden here, not a
 
 ## Blocked on
 
-A4's 504s (above): the fix is where a relayed write's deadline is made, outside the file set (quest Decisions).
-Options:
+- msg-1648: tests/cluster/test_route.cc (outside the set): its FakeGroup overrides LocalWrites::serve and
+  serve_stream, which now take the deadline they run by; the edit is the parameter only (two lines, compile only).
+  Options: (a) recommended, add tests/cluster/test_route.cc to the set; (b) carry the deadline in rpc::Relayed as a
+  member never encoded, leaving the interface as it is (a wire struct holding a local value: not recommended).
 
-- (a) Recommended. The serving node of a relayed write takes the relay call's deadline: serve_forward_write passes
-  `call->deadline()` into `LocalWrites::serve`/`serve_stream` (src/cluster/write_route.{h,cc}), HttpRelay sets it on
-  the view's Request (src/server/http_relay.{h,cc}), and `deadline_of` takes the earlier of its own budget and that
-  (src/server/search_views.{h,cc}); docs: shard-groups.md's `bound_of` row ("a relayed part at its serving node")
-  and request-deadline.md (held by root-close-answers-pending). No wire change: the transport already carries the
-  call's deadline. Every serving-node wait then ends inside the relayer's share and answers 503 busy. One point for
-  the lead: the served deadline is the call's timeout from receipt, so a busy decided at that instant reaches the
-  relayer after its own timer (still 504); the serving node needs a reply allowance (for example its deadline less
-  a fixed allowance, or less a fraction of the call's timeout). Tests: test_put_fresh_http as it is (A2), plus a
-  test that a relayed write refused past its forward's share answers 503, not 504.
-- (b) In the set: the offers end at `share(until, max_attempts)`. Couples handler.cc to write_route's shares,
-  halves an in-place write's offers, and leaves the class's other sites. Not recommended.
-- (c) Rule the 504 honest (the write may still apply, and it did): test_put_fresh_http accepts 504 at a relayed
-  PUT if its document reads back by value (every 2xx too), still never 409/500. Leaves the mismatch for a later
-  quest.
-
-F1 (batching concurrent offers per index, schemas_lru.cc) would cut the median 9 refusals, so 504s get rarer,
-but it does not fix the mismatch.
+Earlier, answered by the lead's rulings below: A4's 504s (option (a) ruled), the file set and the schema offers.
 
 ## Evidence
 
@@ -174,7 +169,60 @@ and handler, which a detached frame would outlive; a joiner there still leaves b
 | flying(k) | `settings_loads`, `settings_saves`: joins, flying(k+1) (a joined save's requester then saves its own settings over it if they differ) | the value published to the cache first, then every waiter wakes with it or its error; the flight is erased: none | that requester leaves with 503 (past its deadline) or cancelled: flying(k-1); the work goes on, and at 0 it still ends and publishes | the work's frame ends (run, or destroyed unrun): its `Lead`, the work's parameter, ends the flight as abandoned and every waiter runs it again, inline once no loop takes it |
 <!-- request-deadline.md:111-145 replacement ends -->
 
+The relay's deadline (the lead's ruling on A4's 504s). For the lead to apply with root-close-answers-pending's
+hold: each passage below replaces the lines its markers name, or adds after them where they say so.
+
+<!-- request-deadline.md:9-10 replacement begins -->
+`deadline_of(request)` (src/server/search_views.cc) is `max(Request::begins, Request::received) +
+request_budget`, and a relayed request's is its relay's (below). `received` is set when the request's body is complete:
+<!-- request-deadline.md:9-10 replacement ends -->
+
+<!-- request-deadline.md:31-32 replacement begins -->
+- A relayed request's serving node builds its own Request when the relay arrives and runs it by the relay's
+  deadline (`relayed_deadline`, src/server/http_relay.h), never a fresh budget: at a peer, the forward's call
+  deadline less `reply_allowance` (250 ms, src/cluster/write_route.h: the reply's serialization and one hop back);
+  in process, the relayer's own. Every wait at the serving node so ends before its relayer stops waiting, and its
+  answer, 2xx or 503 busy, reaches the relayer within the forward's share. A forward that arrives, or whose body
+  ends, with less than the allowance left is refused busy (`unavailable`) before it runs (`serve_forward_write`).
+<!-- request-deadline.md:31-32 replacement ends -->
+
+<!-- request-deadline.md, added after line 41 begins -->
+tests/test_relay_deadline_http.py: three nodes, one shard at three copies; a relayed write whose serving node waits
+past its forward's share (XAPIAND_RELAYED_WRITE_DELAY) answers 2xx with the document stored, or 503 busy inside the
+share with it absent, never 504; a forward routed 100 ms before its deadline (XAPIAND_ROUTED_WRITE_LEFT) is refused
+busy at once, its document absent.
+<!-- request-deadline.md, added after line 41 ends -->
+
+<!-- shard-groups.md:260 replacement begins -->
+never its own timeout: a forward's serving node runs the write by the forward's call deadline less `reply_allowance`
+(250 ms), so its answer reaches the relayer inside the forward's share, and one that arrives with less left is refused
+busy, unrun. A bulk's parts each take the budget from their own start: each is a document's write arriving
+<!-- shard-groups.md:260 replacement ends -->
+
+<!-- shard-groups.md:263-264 replacement begins -->
+The in-place serve at a leader (no forward) runs by the request's own deadline, as a forward's serving node runs by
+its call's; a cut-off leader is bounded by CheckQuorum stepping it down within `election_max`.
+<!-- shard-groups.md:263-264 replacement ends -->
+
+<!-- shard-groups.md:271 replacement begins -->
+| `bound_of(request)` | the request's deadline: `request_budget` from its arrival, or a relayed request's relay's (`relayed_deadline`: its forward's call deadline less `reply_allowance` at a peer, the relayer's own in process) | an HTTP view; a relayed request at its serving node (it is one request, never a fresh budget) |
+<!-- shard-groups.md:271 replacement ends -->
+
+<!-- shard-groups.md:363-364 replacement begins -->
+`LocalWrites` is `HttpRelay` (src/server/http_relay.*): it rebuilds the relayed request as an
+`http::Request` marked relayed in its user data, with the deadline it runs by, and runs `SearchService::handle` on an HTTP reactor (the
+<!-- shard-groups.md:363-364 replacement ends -->
+
 ## Rulings I made
+
+- Option (a)'s shape: the in-process serves (route_write's own target, relay_shard's serve here) run by the relayer's
+  own deadline, no allowance (no hop); `deadline_of` of a relayed request is its relay's alone, not the earlier of it
+  and a fresh budget, so no relayed request has a deadline of its own. A forward refused for want of time answers
+  `unavailable`, which the relayer answers 503 Retry-After 1 s and which forgets the leader hint: the next write at
+  that node costs at most one redirect.
+- The relay's tests drive timing with two env switches in search_views.cc (as XAPIAND_PART_VIEW_DELAY does), matched
+  by a document id prefix, so the warm-up writes and other ids are untouched; they sit in their own commit so the
+  mutant keeps them.
 
 - A4's "handler's write tests": test_restore_batch and test_indexing_restructure_{apply,counted,turn} (DocIndexer's
   RESTORE and apply paths), with both new tests; the other restructure tests (crash, keys, region, replicas,
