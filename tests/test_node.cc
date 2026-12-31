@@ -1613,14 +1613,15 @@ static void test_an_autocommit_during_the_shutdown_drain_runs_on_the_control_loo
 	}
 }
 
-// The child: a task on an HTTP loop awaits an index chore that runs, held, past the bound less unbind's reserve, and
-// the chore ends 250 ms after that, before the bound. Prints whether the task's frame, where the chore's awaiter is,
-// was destroyed while the chore still ran.
+// The child: a task on an HTTP loop awaits an index chore that runs, held, until `release` after the shutdown starts.
+// Prints whether the task's frame, where the chore's awaiter is, was destroyed while the chore still ran: the frame's
+// destructor writes it at once, since a stop that abandons ends the process before the child's own report.
 struct HeldChore {
 	std::mutex m;
 	std::condition_variable cv;
 	bool released = false;
 	std::atomic<bool> entered{false};
+	std::atomic<bool> running{false};
 	std::atomic<bool> frame_alive{false};
 	std::atomic<bool> destroyed_under_chore{false};
 };
@@ -1629,19 +1630,26 @@ static HeldChore held_chore;
 static task::task<void> await_the_held_chore(IndexChores& chores) {
 	struct Frame {
 		Frame() { held_chore.frame_alive = true; }
-		~Frame() { held_chore.frame_alive = false; }
+		~Frame() {
+			held_chore.frame_alive = false;
+			if (held_chore.running) {
+				std::fputs("CHORE_FRAME destroyed under its chore\n", stderr);
+			}
+		}
 	} frame;
 	co_await chores.run(engine::ChoreClass::query, [] {
+		held_chore.running = true;
 		held_chore.entered = true;
 		std::unique_lock<std::mutex> lk(held_chore.m);
 		held_chore.cv.wait(lk, [] { return held_chore.released; });
 		if (!held_chore.frame_alive) {
 			held_chore.destroyed_under_chore = true;   // its awaiter's frame is gone: the resume reads freed memory
 		}
+		held_chore.running = false;
 	});
 }
 
-[[noreturn]] static void held_chore_child(const char* log_path) {
+[[noreturn]] static void held_chore_child(const char* log_path, std::chrono::milliseconds release) {
 	std::freopen(log_path, "w", stderr);
 	std::setvbuf(stderr, nullptr, _IONBF, 0);
 	Logging::handlers.push_back(std::make_unique<StderrLogger>());
@@ -1663,7 +1671,7 @@ static task::task<void> await_the_held_chore(IndexChores& chores) {
 	const auto now = static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count());
 	L(-LOG_NOTICE, NOTICE_COL, "SHUTDOWN_AT {}", now);
 	manager()->shutdown(now, now);
-	std::this_thread::sleep_for(bound - cluster::Server::unbind_reserve + 250ms);
+	std::this_thread::sleep_for(release);
 	{
 		std::lock_guard<std::mutex> lk(held_chore.m);
 		held_chore.released = true;
@@ -1684,13 +1692,31 @@ static task::task<void> await_the_held_chore(IndexChores& chores) {
 // the task's frame, where the chore's awaiter is, is not destroyed under the running chore (run it under ASan too).
 static void test_a_chore_running_into_unbinds_reserve_is_waited_for() {
 	const char* log_path = "node_held_chore.log";
-	const auto result = run_child([&] { held_chore_child(log_path); }, 90s);
+	const auto result = run_child([&] { held_chore_child(log_path, 4000ms - cluster::Server::unbind_reserve + 250ms); }, 90s);
 	CHECK(result.exited);
 	CHECK_EQ(result.code, 0);
 	const auto log = read_file(log_path);
 	CHECK(log.find("Index chores were still running") == std::string::npos);
 	CHECK(log.find("CHORE_FRAME kept") != std::string::npos);
 	if (result.code != 0 || log.find("CHORE_FRAME kept") == std::string::npos) {
+		std::fprintf(stderr, "%s\n", log.c_str());
+	}
+}
+
+// A chore still running at the bound abandons the stop: the same held chore, released 500 ms past the bound. The
+// stop exits 75 at the bound with the chores' warning, and the task's frame, where the chore's awaiter is, is never
+// destroyed under the running chore (run it under ASan too: going on to destroy_roots frees it).
+static void test_a_chore_running_past_the_bound_abandons_the_stop() {
+	const char* log_path = "node_held_chore_past.log";
+	const auto result = run_child([&] { held_chore_child(log_path, 4000ms + 500ms); }, 90s);
+	CHECK(result.exited);
+	CHECK_EQ(result.code, 75);   // EX_TEMPFAIL
+	const auto log = read_file(log_path);
+	const bool warned = log.find("Index chores were still running") != std::string::npos;
+	const bool destroyed = log.find("CHORE_FRAME destroyed") != std::string::npos;
+	CHECK(warned);
+	CHECK(!destroyed);
+	if (result.code != 75 || !warned || destroyed) {
 		std::fprintf(stderr, "%s\n", log.c_str());
 	}
 }
@@ -4878,6 +4904,7 @@ int main(int argc, char** argv) {
 		{"test_the_http_grace_follows_the_time_left_in_the_budget", test_the_http_grace_follows_the_time_left_in_the_budget},
 		{"test_the_stop_bounds_follow_the_lifecycle_table", test_the_stop_bounds_follow_the_lifecycle_table},
 		{"test_a_chore_running_into_unbinds_reserve_is_waited_for", test_a_chore_running_into_unbinds_reserve_is_waited_for},
+		{"test_a_chore_running_past_the_bound_abandons_the_stop", test_a_chore_running_past_the_bound_abandons_the_stop},
 		{"test_an_autocommit_during_the_shutdown_drain_runs_on_the_control_loop", test_an_autocommit_during_the_shutdown_drain_runs_on_the_control_loop},
 		{"test_a_write_waiting_for_its_turn_is_let_finish_while_the_budget_has_time", test_a_write_waiting_for_its_turn_is_let_finish_while_the_budget_has_time},
 		{"test_a_write_whose_turn_comes_after_its_deadline_answers_503_during_a_stop", test_a_write_whose_turn_comes_after_its_deadline_answers_503_during_a_stop},
