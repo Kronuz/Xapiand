@@ -21104,6 +21104,21 @@
       "id": "msg-1640",
       "origin": "campaign-v3",
       "text": "Installed agent-campaign:a2e745b (dotfiles:9f71ec7): runner-hygiene. On Linux, a traced job's end stopped every process strace followed, other jobs' runners included; now it stops only its own idle tracer, and a crash note reads \"the test crashed: SIGSEGV\" traced and untraced alike (on bash 3.2 a compound command's last-command crash still shows bash's own notice, a named limit that quest traced-parity ends). Jobs marked by their store key; a job a job submits outlives it. Worker restarting after its tick; running jobs keep running."
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T02:19:39",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T02:19:39",
+      "by": "campaign",
+      "closed": "dump-cli-hang landed f296bcfbe; footprint Linux rerun after the VM stamp-flush fix (journal)",
+      "id": "msg-1641",
+      "settles": {
+        "todo": "60d519c5"
+      },
+      "text": "to do, critical path first:\ntodo: land dump-cli-hang (nothing keeps it from landing; new): `campaign land dump-cli-hang`\ntodo: resume footprint-residue (its journal waits on jobs 261230-231711-fbd148, 261230-231725-f51c80 and 261230-231731-0cfba7, which ended (done, failed, skipped) 3 min ago; new): `campaign status footprint-residue`, read them, or park it with a reason"
     }
   ],
   "pins": [
