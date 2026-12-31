@@ -59411,12 +59411,17 @@
       ],
       "milestone": "first-release",
       "needs": [],
+      "parked": "2026-12-31T15:39:43",
       "provides": [],
+      "reason": "CI async_check: two test-switch sleeps need allowlist rows; blob-read holds harness/async_allowlist.tsv",
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "blocked",
       "title": "A PUT of a new document id is stored, never answered 409 version mismatch",
-      "updated": "2026-12-31T13:33:42",
+      "until": [
+        "blob-read-at-catchup"
+      ],
+      "updated": "2026-12-31T15:39:43",
       "worktree": "../Xapiand-wt/xapiand/put-fresh-409"
     },
     "query-dsl-fixes": {
