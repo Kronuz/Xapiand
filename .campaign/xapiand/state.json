@@ -20976,6 +20976,21 @@
       "by": "campaign",
       "closed": "its to-do is done",
       "id": "msg-1631"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T00:26:21",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T00:26:21",
+      "by": "campaign",
+      "closed": "review re-accepted with the reviewer's final probe results (the weaken voided the first acceptance); lands on strata CI",
+      "id": "msg-1632",
+      "settles": {
+        "todo": "b26f9df8"
+      },
+      "text": "to do, critical path first:\ntodo: finish cluster-gate-sim (nothing moved it for 70 min: ready for review (F1 jobs 225616-44b2a3, 225618-ae589a, 225621-073b4b, 225624-8eb005 passed at 4edce98613ae; A4 CI pending); to land: quest/xapiand/cluster-gate-sim in the home edits the lead's files: .campaign/xapiand/reviews/cluster-gate-sim-correctness.md; new): `campaign accept cluster-gate-sim correctness --confirm FINDING=JOB ...`"
     }
   ],
   "pins": [
