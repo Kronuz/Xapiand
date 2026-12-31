@@ -20583,6 +20583,19 @@
       "by": "campaign",
       "closed": "its to-do is done",
       "id": "msg-1607"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T20:12:04",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T20:12:04",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: brief-usage-cache landed, awaiting install",
+      "id": "msg-1608",
+      "notice": "skill landed f18fa8751f388fafa53bea052839f2f7b40d724a",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:f18fa87 campaign: land brief-usage-cache (#86)"
     }
   ],
   "pins": [
