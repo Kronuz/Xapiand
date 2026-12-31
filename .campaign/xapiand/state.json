@@ -21036,6 +21036,21 @@
         "todo": "53630d6d"
       },
       "text": "to do, critical path first:\ntodo: answer put-fresh-409 (its journal waits on the lead: blocked on lead: file set (src/index_resolver_lru.h, three docs) and the schema-offers ruling; it asks: The lead, two items:; new): `campaign status put-fresh-409`, answer it (`campaign message put-fresh-409 TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T01:19:48",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T01:19:48",
+      "by": "campaign",
+      "closed": "branch CI failed on two tests outside its harness-only diff (TSan race in test_linearizable_rejected, ca_replace slow-stream; hunt rows); failed jobs rerun; land --upto when green",
+      "id": "msg-1636",
+      "settles": {
+        "todo": "31d4c3a0"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster-gate-rows (nothing moved it for 2 h: harness lands early once its CI is green (the lead's rulings below); R8's measured run waits for quest put-fresh-409, the VM rows for cluster-gate's harness on master; new): `campaign status cluster-gate-rows`, or park it with a reason"
     }
   ],
   "pins": [
