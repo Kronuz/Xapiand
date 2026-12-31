@@ -59528,7 +59528,8 @@
         "docs/perf/x7-loop-stalls.md",
         "docs/mechanisms/request-deadline.md",
         "docs/mechanisms/shard-groups.md",
-        "tests/cluster/test_cluster_parity_parts.cc"
+        "tests/cluster/test_cluster_parity_parts.cc",
+        "harness/async_allowlist.tsv"
       ],
       "landed": [],
       "lenses": [
@@ -59536,17 +59537,12 @@
       ],
       "milestone": "first-release",
       "needs": [],
-      "parked": "2026-12-31T15:39:43",
       "provides": [],
-      "reason": "CI async_check: two test-switch sleeps need allowlist rows; blob-read holds harness/async_allowlist.tsv",
       "repo": ".",
       "risk": "high",
-      "status": "blocked",
+      "status": "active",
       "title": "A PUT of a new document id is stored, never answered 409 version mismatch",
-      "until": [
-        "blob-read-at-catchup"
-      ],
-      "updated": "2026-12-31T15:39:43",
+      "updated": "2026-12-31T15:57:24",
       "worktree": "../Xapiand-wt/xapiand/put-fresh-409"
     },
     "query-dsl-fixes": {
