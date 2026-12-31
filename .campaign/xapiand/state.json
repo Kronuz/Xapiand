@@ -35726,8 +35726,8 @@
       "risk": "normal",
       "status": "landed",
       "title": "xapiand --dump of an existing index exports and exits",
-      "updated": "2026-12-31T02:20:27",
-      "worktree": "../Xapiand-wt/xapiand/dump-cli-hang"
+      "updated": "2026-12-31T02:24:11",
+      "worktree": ""
     },
     "duplicate-boot-clock": {
       "accepted": {
