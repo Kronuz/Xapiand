@@ -20970,6 +20970,12 @@
       "id": "msg-1631",
       "notice": "skill landed a2e745b4c57c5febe94b6771e24858dd455ec991",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:a2e745b campaign: land runner-hygiene (#87)"
+    },
+    {
+      "at": "2026-12-31T00:10:21",
+      "by": "campaign",
+      "closed": "its to-do is done",
+      "id": "msg-1631"
     }
   ],
   "pins": [
@@ -22584,17 +22590,48 @@
       "files": [
         "tests/cluster/test_ca_replace.py"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-31T00:12:13",
+          "ci": {
+            "carried": true,
+            "commit": "2add321f6f3cd37ba13a1346c7ffb7c86d777dad",
+            "runs": [
+              52864747988
+            ]
+          },
+          "commit": "4d481f7e0a90270e2859f4006bf72c1fcfaf87c3",
+          "criteria": {
+            "A1": "`.campaign/xapiand/journal/ca-replace-test-races.md`: \"## A1: each failing case's cause (file:line at master 591c7c8b2)\"",
+            "A2": "261230-174452-649b26 (passed at 919091e5584c; only 1 merge from main since, none touching its files), 261230-174458-2bddd1 (passed at 919091e5584c; only 1 merge from main since, none touching its files), 261230-174505-980c99 (passed at 919091e5584c; only 1 merge from main since, none touching its files), 261230-174511-0447df (passed at 919091e5584c; only 1 merge from main since, none touching its files); fails without: 261230-174529-eeab04",
+            "A3": "`.campaign/xapiand/hunt.md`: \"A node marks itself suspect and down while it streams a 64 MiB body to another node under TSan\"",
+            "A4": "CI green at 2add321f6f3c (carried to 4d481f7e0a90 across clean merges)"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:Build + unit + smoke",
+              "commit": "2add321f6f3cd37ba13a1346c7ffb7c86d777dad",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "3ac5c9f31f7544159976db19f2cc18436d9e4e72",
+          "reason": "",
+          "tested": "4d481f7e0a90270e2859f4006bf72c1fcfaf87c3"
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "low",
-      "status": "active",
+      "status": "landed",
       "title": "cert-ca-replace's process tests judge what the cluster settled, not a sample's timing",
-      "updated": "2026-12-30T17:32:29",
-      "worktree": "../Xapiand-wt/xapiand/ca-replace-test-races"
+      "updated": "2026-12-31T00:14:31",
+      "worktree": ""
     },
     "catalog-post-lifetime": {
       "accepted": {
