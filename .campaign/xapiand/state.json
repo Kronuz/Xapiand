@@ -20551,6 +20551,19 @@
         "todo": "040af382"
       },
       "text": "to do, critical path first:\ntodo: review turn-deadline-under-load (its journal says waiting on jobs 261230-163900-65e559 261230-163903-a825d0 261230-163906-937107 261230-163909-00c789 (evidence round at 6ad36c3e3); then launch its correctness review; new): `campaign set turn-deadline-under-load status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T19:18:24",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T19:18:24",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: four landed fixes installed (evidence-round-state, answer-counts, check-inputs, drain-idle-trace)",
+      "id": "msg-1605",
+      "notice": "skill installed b5df80a73c66f44e1d68c581daf4a2f973472e0b",
+      "text": "campaign skill: agent-campaign:b5df80a installed here, 4 commits: agent-campaign:b726301 campaign: land evidence-round-state (#82); agent-campaign:8154a50 campaign: land answer-counts (#83); agent-campaign:c176261 campaign: land check-inputs (#84); agent-campaign:b5df80a campaign: land drain-idle-trace (#85)"
     }
   ],
   "pins": [
