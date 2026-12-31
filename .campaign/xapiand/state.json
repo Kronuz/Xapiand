@@ -27440,18 +27440,49 @@
         }
       ],
       "journal": "../Xapiand-wt/xapiand/cluster-gate-sim",
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-31T00:28:29",
+          "ci": {
+            "commit": "15db11ba2c818234c5edbaeb24a317b5512bddf2",
+            "runs": [
+              52900793727
+            ]
+          },
+          "commit": "5cb6a842021d9ebd2ee92f51348aab4ef34e7c99",
+          "criteria": {
+            "A1": "261230-222213-2957bc, 261230-225616-44b2a3 (passed at 4edce98613ae; ignores docs-only docs/perf/group-sim-gate.md)",
+            "A2": "261230-222223-afc374, 261230-222226-31d7ba, 261230-225621-073b4b (passed at 4edce98613ae; ignores docs-only docs/perf/group-sim-gate.md), 261230-225624-8eb005 (passed at 4edce98613ae; ignores docs-only docs/perf/group-sim-gate.md)",
+            "A3": "strata docs/perf/group-sim-gate.md (Result's job ids updated once the jobs pass)",
+            "A4": "CI green at 15db11ba2c81",
+            "A5": "261230-222220-4025fb, 261230-225618-ae589a (passed at 4edce98613ae; ignores docs-only docs/perf/group-sim-gate.md); fails without: 261230-222232-7f2beb"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:ci / linux-x86_64-gcc",
+              "commit": "15db11ba2c818234c5edbaeb24a317b5512bddf2",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "8ff488150cb4ac850d70b956472fbe4ec0b5feb6",
+          "reason": "",
+          "tested": "5cb6a842021d9ebd2ee92f51348aab4ef34e7c99"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": "/Users/kronuz/code/Kronuz/strata",
       "risk": "normal",
-      "status": "review",
+      "status": "landed",
       "title": "The release's cluster gate (split from cluster-gate)",
-      "updated": "2026-12-31T00:26:43",
+      "updated": "2026-12-31T00:29:03",
       "worktree": "../strata-wt/xapiand/cluster-gate-sim"
     },
     "cluster-harness": {
