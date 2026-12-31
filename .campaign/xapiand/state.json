@@ -21391,6 +21391,19 @@
         "todo": "08a9175c"
       },
       "text": "to do, critical path first:\ntodo: resume put-fresh-409 (its journal waits on jobs 261231-052218-1b9478, 261231-052224-2e6bb2, 261231-052229-6ff041, 261231-052235-2e47fa, 261231-052241-06358c, 261231-052246-9bcd87 and 261231-052300-8b00bc, which passed 75 min ago; new): `campaign status put-fresh-409`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T08:59:37",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T08:59:37",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: worker-heartbeat installed (agent-campaign:ea3570f)",
+      "id": "msg-1661",
+      "notice": "skill installed ea3570fbb4eda26b386b5878801b021d201985f8",
+      "text": "campaign skill: agent-campaign:ea3570f installed here, 1 commit: agent-campaign:ea3570f campaign: land worker-heartbeat (#91)"
     }
   ],
   "pins": [
