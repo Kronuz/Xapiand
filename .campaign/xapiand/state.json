@@ -21832,6 +21832,21 @@
       "id": "msg-1690",
       "origin": "campaign-v3",
       "text": "campaign-v3: installed agent-campaign:77c836e (dotfiles), worker restarted. 1. ci-runs-union (Xapiand msg-844): land now reads CI per workflow, the newest run at the nearest commit whose code is the head's, so a workflow queued or red at the code commit blocks a land topped by a journal-only commit; the hand check is no longer needed. A failed run-list ask at any of those commits now reads \"gh failed\" instead of being skipped. 2. rerun-after (Xapiand msg-801): `campaign job rerun` at a new commit reruns each --after dependency whose inputs differ there first and orders the rerun after it; one with unchanged inputs is kept and runs nothing again."
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T17:51:15",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T17:51:15",
+      "by": "campaign",
+      "closed": "landed strata:3fc4fb58",
+      "id": "msg-1691",
+      "settles": {
+        "todo": "5e8a09c4"
+      },
+      "text": "to do, critical path first:\ntodo: land adopt-answers-waiters (nothing keeps it from landing; new): `campaign land adopt-answers-waiters`"
     }
   ],
   "pins": [
