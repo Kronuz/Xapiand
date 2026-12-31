@@ -1,81 +1,71 @@
 # put-fresh-409 review: correctness
 
-Commit: f010e58304390efb47be17ca0d7816c1db2b46a0
+Commit: ba1c1992b017c33af3b2ec6537c51a0671e19819
 Verdict: APPROVE
 Date: 2026-12-31
 
-APPROVE: lands as is, at this commit's code, with no blocking finding. The branch head ca14d8c72 differs from
-f010e5830 only in the journal (`git diff f010e5830 ca14d8c72 -- src tests` is empty). A5 (CI, held on the
-request-deadline.md rows another quest holds) is the lead's known wait, not part of this verdict.
+This review covers only the delta since the approved Xapiand:f010e5830: the master merge Xapiand:4cf50e8c1, the
+relay-deadline and settings-save passages in docs/mechanisms/request-deadline.md and docs/mechanisms/shard-groups.md
+(Xapiand:67448d1f4), and the deadline argument added to tests/cluster/test_cluster_parity_parts.cc (Xapiand:b0e7a2744).
+The round at f010e5830 (APPROVE) covered everything else. There is no blocking finding.
 
 ## Evidence I relied on
 
-- A2: 261231-052218-1b9478 (test_put_fresh_http, one and three processes, every document a new field) and
-  261231-052241-06358c (test_relay_deadline_http), with their fails-without at the every-fix-reverted mutant
-  261231-052224-2e6bb2 and 261231-052246-9bcd87. These are passing job records at this code, so I did not rerun them.
-- A3: 261231-052229-6ff041 (test_put_fresh_node) and its fails-without 261231-052235-2e47fa.
-- A4: 261231-052300-8b00bc (TSan 25x of the new tests and the handler's write tests).
-- `campaign status put-fresh-409` reports A1-A4 met at this code.
+- The APPROVE at f010e5830 and the job records it names (A2-A4), for the code itself. `git diff 4cf50e8c1 HEAD -- src
+  tests` touches only test_cluster_parity_parts.cc, and the merge leaves the quest's src files unchanged (below).
+- The jobs queued at this head are the lead's to settle. I relied on none of them and ran none.
 
 ## What I checked myself
 
-I read the code against the quest file and the lead's rulings of 2026-12-31. I ran no probe jobs: every question
-below was settled from the code and the passing jobs, and the one residual (F1) is pre-existing and has a `file:line`.
-
-1. **Settings saves take turns** (src/index_resolver_lru.cc:802-821). A joiner gets the joined save's stored
-   settings. It re-applies its own request settings (`apply_settings`, :614-673, which clears `saved` only when a
-   count differs), and saves again at the stored version only when they differ. A joiner's own settings are never
-   dropped: last finisher wins, and no loop can livelock, because each request stops after its own save. The
-   flight's lifetime is safe:
-   - The work is `post_detached`, so a leader that is cancelled or times out leaves with 503 (`bounded`, :525-541)
-     and the save goes on.
-   - The save's frame owns copies of everything it uses (`path`, `unsaved`, `epoch` and the gate's `shared_ptr`).
-   - Abandonment (no pool) re-runs the work, per single_flight.h:152-153.
-   - Each pass takes `save_gate` and `bounded` by the same request bound, so a pass ends by its deadline.
-2. **Schema offers run to the write's deadline** (handler.cc:353-361 `offer_refused`; prepare :561-570;
-   update_schema/write_schema :938-997; DocIndexer::take :3905-3916). Each `false` from `SchemasLRU::set` comes
-   from one of two sources:
-   - A compare that found another writer's schema in the cache or metadata (schemas_lru.cc:619, 648, 696, 795, 890,
-     944, 1033). The newer schema is put into the cache, or the next read loads it.
-   - The root's record conflict, or a base that moved (schemas_lru.cc:417-420, 462-464).
-
-   Either way the next pass is made over a newer schema. `until` is captured once per write. For `unrequested`,
-   `deadline()` is now+30 s at capture (deadline.h:72-74), so no loop is unbounded. Past `until` the write throws
-   `errc::busy` (503 with Retry-After). test_put_fresh_node checks the 503, the Retry-After header and the absent
-   document for a PUT and a RESTORE item, and that the item has no 500 status.
-3. **Forwarded deadline.** Every path that serves a forward takes its deadline from the call that carries it:
-   - serve_forward_write takes `call.deadline() - reply_allowance`, on the streamed path (write_route.cc:407-411)
-     and on the buffered one (:460-464, checked again once the body has arrived).
-   - route_write's in-process serve gets the relayer's own deadline (:306), as does relay_shard's (search_views.cc:1245).
-   - HttpRelay carries the deadline into the request's user data (http_relay.cc:201), and deadline_of returns it
-     for a relayed request (search_views.cc:166-174).
-   - A relayed restore part uses bound_of and is never re-parted (search_views.cc:2418, 2426-2428).
-
-   `ServerCall::deadline()` is the caller's timeout measured from receipt (rpc.h:241-242), so it is not an
-   absolute time compared across hosts. A late forward is refused `unavailable` before it runs. The relayer then
-   answers 503 with Retry-After (write_route.cc:335-337).
-4. **Test switches** (search_views.cc:1097-1158). Each environment variable is read once, into a function-local
-   static. Unset, it is an empty vector and the switch returns at once. The delay also requires `relayed()` and an
-   id prefix match. This follows the XAPIAND_PART_VIEW_DELAY precedent, and nothing on a non-test path depends on them.
-5. **Tests check values**: documents are read back by field value at every node, along with status, Retry-After,
-   the JSON message, timing within the share, absence after a 503, and the schema record's attributes. Where the
-   tests count something, the count sits beside those value checks.
+1. The parity tests' deadline (test_cluster_parity_parts.cc:238-239, :279) is right. In process, the product's
+   relayer passes the request's own deadline to `HttpRelay::serve` (search_views.cc:1245, `relay_shard`). For a
+   buffered request that deadline is `deadline_of` = `max(begins, received) + request_budget` (search_views.cc:166-174),
+   which is about now + 8 s (deadline.h:42). `Clock::now() + request_budget` is the same value. It is also what the
+   served request got before this quest, when `serve` took no deadline and the relayed Request made a fresh one. So
+   these tests test what they tested before.
+2. That deadline cannot hide what the tests check. Both tests expect 503 with nothing created or written: the stale
+   group's refusal in `resolve_index_endpoints`/`relayed_shard`. With an 8 s budget a busy 503 from the deadline cannot
+   happen in a single local call. That could only happen with a deadline already past, and the tests do not pass one.
+3. Doc claims, checked against the merged code:
+   - `deadline_of` is the relay's when relayed (search_views.cc:166-174, `relayed_deadline`, http_relay.h:53 and
+     http_relay.cc:115-121).
+   - The mark carries the deadline the request runs by (http_relay.cc:201).
+   - A peer's serving deadline is the call deadline less `reply_allowance` 250 ms (write_route.h:63,
+     write_route.cc:378 `served_by`). With less than that left, the forward is refused `unavailable` busy
+     (write_route.cc:385-388, :407-411, :460-464).
+   - In process, the relayer's own deadline is used (search_views.cc:1245).
+   - The test switches XAPIAND_ROUTED_WRITE_LEFT (search_views.cc:1131-1135, `engine::sleep_for(wait)`) and
+     XAPIAND_RELAYED_WRITE_DELAY (search_views.cc:1143-1152, `engine::sleep_for(until - now)`) match the two new table
+     rows. test_relay_deadline_http.py's three nodes, the 100 ms LEFT and the 2xx-or-503, never-504 contract match its
+     docstring (:4-18, :49-55).
+   - `settings_saves` is keyed by the index (index_resolver_lru.h:134, a `SingleFlight<std::string, ...>`). It is
+     joined once (index_resolver_lru.cc:809), and the requester re-applies its settings and loops only while they
+     still differ (:804-820).
+   - `settings_own` is now joined once, for the reload only (index_resolver_lru.cc:763). The rows "`settings_saves.join(`"
+     and "`settings_own.join(`" (no ×2) are right.
+   - The shard-groups.md maker row for `bound_of`, the in-place serve "runs by the request's own deadline" (the
+     in-process `serve` at search_views.cc:1245 gets the request's deadline), and the `HttpRelay` sentence all match.
+4. The quest's passages do not contradict root-close's. root-close's text in these docs is limited to the node.cc and
+   manager.cc wait rows (request-deadline.md:219-223, the `SHUTDOWN_GRACE_MIN` row dropped) and the unbind bound
+   sentence (shard-groups.md:65-67). None of it mentions relays, request deadlines or settings flights. A grep of
+   docs/mechanisms for stale claims ("no request deadline", "fresh budget", "same budget", "settings_own ×2", the old
+   relayed `read_chunk` sentence) finds only the new text.
+5. The merge resolved cleanly in the quest's files. On the quest's whole file set, master's side since the merge base
+   Xapiand:a842fe6b1 changed only request-deadline.md (8 lines) and shard-groups.md (4 lines). The merge's diff against
+   its quest parent is exactly those lines, compared line for line. `git show --remerge-diff 4cf50e8c1` on the set is
+   empty, so there was no hand resolution. Against its master parent, the merge differs only by the quest's own
+   changes.
 
 ## Findings
 
 | ID | Blocking | Kind | Introduced | Finding | Evidence | Fix | Class | Regression |
 |---|---|---|---|---|---|---|---|---|
-| F1 | no | gap | main | A request misses the turn-taking when its settings snapshot was read before a save stored, but it joins only after that save's flight has ended. It then saves that stale snapshot as a new flight. At UNKNOWN_REVISION (fresh placements) this is a harmless identical merge. At an explicit version, the update throws version_conflict: a 409 for a fresh PUT. That happens when a loaded index's shard is modified by a replica-count change or a missing-replica rebuild. The stale snapshot can also revert settings that a concurrent request saved. Master saved every snapshot this way, so this change narrows the window and does not open it. | src/index_resolver_lru.cc:755 (snapshot from the cache; or the load flight at :779-785) to :807-813 (join); probe `[] { return std::optional<IndexSettings>(); }` at :812; handler.cc:927 (explicit version: no retry) | Give `settings_saves` a probe that returns the cache's settings when they are `saved`. A request that missed the flight then re-applies its own settings over what was stored, as a joiner does. Test: a hook between the snapshot and the join, with a save completing in between at an explicit version, answers 2xx and the stored settings stay the newer ones. A hunt row unless the lead extends this quest. | settings saves never race on a stale snapshot | "" |
-| F2 | no | nit | this branch | A stale comment says the serving node bounds a relayed restore part "by the same budget from its arrival". It now runs by the relay's deadline less `reply_allowance`. | src/server/search_views.cc:2318-2319 | Reword the comment to name the relay's deadline. | comments match the mechanism | "" |
-| F3 | no | nit | this branch | Behavior change: a joiner whose request names a different `number_of_shards` than the joined save now gets 400 "not allowed to change". It runs apply_settings over the loaded result (index_resolver_lru.cc:816 to :655-656). On master it overwrote the save with its own. A conflicting shard count is a client error, so this is arguably better. I did not show it reachable for a fresh PUT, since every follow carries the record's count. The owner's call: keep it (recommended) or document it. | src/index_resolver_lru.cc:816, :655-656 | None required. | settings precedence | "" |
+| N1 | no | nit | this branch | request-deadline.md:35-36 says a forward "that arrives, or whose body ends, with less than the allowance left is refused busy ... before it runs". The body-end check exists only for a buffered body. A streamed forward is checked only on arrival (write_route.cc:407-412); its view starts while the body streams, and a late body end makes the view's own waits answer busy instead of refusing it unrun. | write_route.cc:407-412, :460-464 | Say "or whose buffered body ends" | doc states the relay deadline's refusals | "" |
+| N2 | no | nit | main | The two stale-relay parity tests check status 503 without telling the stale-group refusal from a busy 503. With the full budget a busy 503 cannot happen, so nothing is hidden today. This is the same as before the quest. | test_cluster_parity_parts.cc:241, :284 | Optional: check the 503's body names the stale relay | test asserts the refusal's reason | "" |
 
 ## Not run
 
-- No probe jobs ran. F1's window (between the snapshot and the join, with a cross-thread save completing inside it)
-  has no deterministic hook in the code at this commit. Its fix's test needs one.
-- Post-proposal waits at a serving node now run by a shorter deadline. I did not trace whether any of them answers
-  503 busy for a write that already applied (shard.cc:971's commit join is the local path and predates this
-  change). This is outside the change; the relay test covers only waits made before the write.
-- The search parts (stats, search_partial) are served by `rpc_entry(call)` with no reply allowance
-  (cluster/node.cc:414). They are reads, so no write applies after their answer, and they are outside the quest.
-- CI (A5) and the request-deadline.md and shard-groups.md passages that root-close-answers-pending holds.
+No build, test or probe job was run; the jobs queued at ba1c1992b are the lead's. The test_cluster_parity_parts change
+is checked by reading only: it compiles and passes only if its queued job does. The claim that
+tests/cluster/test_request_deadline.py's relayed case still answers 2xx under the relay's deadline (an 8 MiB stream over
+11 s, a call deadline of arrival + 16 s less 250 ms) is reasoned, not run. I am a subagent, not a titled session.

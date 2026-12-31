@@ -59276,10 +59276,12 @@
     "put-fresh-409": {
       "accepted": {
         "correctness": {
-          "at": "2026-12-31T07:16:52",
-          "base": "a842fe6b1f513d22e881a05e11c809ece61c3edf",
+          "at": "2026-12-31T13:33:42",
+          "base": "5b22c313312e7427e0d99a233cf53e2b9ab97c2b",
           "blobs": {
             "docs/design/shard-group-host/schema-record.md": "100644:c0c648c365d2c61829e207dbfd6b69a82a9a0978",
+            "docs/mechanisms/request-deadline.md": "100644:078c6140a1a91900a14ff6f63fb5f81607e8e72f",
+            "docs/mechanisms/shard-groups.md": "100644:888b4dde2ebccb012d0f052f231951610f4d5de2",
             "docs/perf/x7-loop-stalls.md": "100644:fac4000104967f1ddd0d017e7518a0a15a25850d",
             "src/cluster/write_route.cc": "100644:5681e5751315c56e768c9dda0cbdd5db863ba23d",
             "src/cluster/write_route.h": "100644:d9164e208e4e14ed1501fe4233d6966dd08ba05a",
@@ -59289,16 +59291,19 @@
             "src/server/http_relay.cc": "100644:73af3b707f69721ed8133c36ede3e6433056f537",
             "src/server/http_relay.h": "100644:450d00b84fa43846279a86f8e21d612443de8640",
             "src/server/search_views.cc": "100644:e4186a3c1511345eeedf29b10dda4e0d3fc84167",
+            "tests/cluster/test_cluster_parity_parts.cc": "100644:7f099472238b82c91237fb70e286232bafd81bfc",
             "tests/cluster/test_route.cc": "100644:b2c37729efa6b6009ca41be6b99cce3b40e7143d",
             "tests/test_put_fresh_http.py": "100755:b2a62488cda40135ee214609c902e6db62feda20",
             "tests/test_put_fresh_node.cc": "100644:0db2656ddc3be9b7644fdf2cd281ad832f961792",
             "tests/test_relay_deadline_http.py": "100644:377b4ed8116fe47c816474b0d44afde76e5437d7"
           },
           "by": "review",
-          "commit": "e00ee8de81a4927701de34b289eed2da3306dfab",
+          "commit": "ba1c1992b017c33af3b2ec6537c51a0671e19819",
           "criteria": "1dbbc01a327cf325",
           "diffs": {
             "docs/design/shard-group-host/schema-record.md": "501b68c00581f2b5",
+            "docs/mechanisms/request-deadline.md": "47b7d784345d53dd",
+            "docs/mechanisms/shard-groups.md": "b6ed997f7f365806",
             "docs/perf/x7-loop-stalls.md": "7181fcf64cd80d64",
             "src/cluster/write_route.cc": "0be6eef3c58c8520",
             "src/cluster/write_route.h": "afa7ec7e50acc6e3",
@@ -59308,6 +59313,7 @@
             "src/server/http_relay.cc": "d1d8f8e0f93bbe12",
             "src/server/http_relay.h": "689fbcbd2b18ee3c",
             "src/server/search_views.cc": "ed1b81a785ba3787",
+            "tests/cluster/test_cluster_parity_parts.cc": "caef5136a147ac71",
             "tests/cluster/test_route.cc": "67092ac528a3bfe3",
             "tests/test_put_fresh_http.py": "f38abe0a1db706c5",
             "tests/test_put_fresh_node.cc": "25c207bd323649fd",
@@ -59315,8 +59321,8 @@
           },
           "findings": {},
           "note": "",
-          "review": "a31479a1c8a338997610a247007c3d32b0926a48",
-          "reviewed": "f010e58304390efb47be17ca0d7816c1db2b46a0",
+          "review": "3cc7e3bc3f3f5cf789d2c8e78b0874e4c8bc8370",
+          "reviewed": "ba1c1992b017c33af3b2ec6537c51a0671e19819",
           "verdict": "APPROVE"
         }
       },
@@ -59367,7 +59373,7 @@
       "risk": "high",
       "status": "active",
       "title": "A PUT of a new document id is stored, never answered 409 version mismatch",
-      "updated": "2026-12-31T13:26:45",
+      "updated": "2026-12-31T13:33:42",
       "worktree": "../Xapiand-wt/xapiand/put-fresh-409"
     },
     "query-dsl-fixes": {
