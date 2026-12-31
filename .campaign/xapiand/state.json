@@ -21172,6 +21172,21 @@
         "todo": "b92bc99e"
       },
       "text": "to do, critical path first:\ntodo: review put-fresh-409 (its journal says waiting on jobs 261231-011437-31600f 261231-011443-745852 261231-011450-4343ef 261231-011456-2849ac 261231-011520-35fba4 (evidence round at 897230f1d); then launch its correctness review; new): `campaign set put-fresh-409 status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T04:22:42",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T04:22:42",
+      "by": "campaign",
+      "closed": "not ready: A4 TSan set 6152ba failed (reads missed the replay window under TSan); contributor making the window deterministic",
+      "id": "msg-1646",
+      "settles": {
+        "todo": "7340bb23"
+      },
+      "text": "to do, critical path first:\ntodo: review blob-read-at-catchup (its journal says waiting on jobs 261231-013744-bda99d 261231-013745-ad9b4e 261231-013833-ab4a60 261231-013755-c5cfe9 261231-013756-cfaff6 261231-013820-884d30 261231-013821-39974a 261231-013822-eb2b3b 261231-013823-17b65f 261231-013824-6152ba 261231-013825-c6fc62 261231-013825-6d7345 (evidence round at db97aa3ba, run at 4f28efd5d); then launch its correctness review; new): `campaign set blob-read-at-catchup status=review`"
     }
   ],
   "pins": [
