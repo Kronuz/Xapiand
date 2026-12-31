@@ -20991,6 +20991,21 @@
         "todo": "b26f9df8"
       },
       "text": "to do, critical path first:\ntodo: finish cluster-gate-sim (nothing moved it for 70 min: ready for review (F1 jobs 225616-44b2a3, 225618-ae589a, 225621-073b4b, 225624-8eb005 passed at 4edce98613ae; A4 CI pending); to land: quest/xapiand/cluster-gate-sim in the home edits the lead's files: .campaign/xapiand/reviews/cluster-gate-sim-correctness.md; new): `campaign accept cluster-gate-sim correctness --confirm FINDING=JOB ...`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T00:43:02",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T00:43:02",
+      "by": "campaign",
+      "closed": "evidence passed; file set extended (CMakeLists.txt, group-install.md, group-close.md); stale docs being fixed, then status=review and a correctness reviewer at that head",
+      "id": "msg-1633",
+      "settles": {
+        "todo": "78e6b352"
+      },
+      "text": "to do, critical path first:\ntodo: review install-activation-reads (its journal says waiting on jobs (evidence round at bc08e088) 261231-001855-738879 261231-001905-1286ec 261231-001911-b36e75 261231-001919-9825dd 261231-001926-0e076c; then launch its correctness review; new): `campaign set install-activation-reads status=review`"
     }
   ],
   "pins": [
