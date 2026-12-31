@@ -1,6 +1,6 @@
 # cluster-gate-sim: journal
 
-State: waiting on jobs 261230-222213-2957bc (A1), 261230-222220-4025fb (A5), 261230-222232-7f2beb (A5 fails-without, mutant mutant/cluster-gate-sim/a5), 261230-222223-afc374 (A2, 3 voters), 261230-222226-31d7ba (A2, 5 voters); evidence round at 15db11ba2c81; pushed
+State: ready for review (all five jobs passed at 15db11ba2c81; A4 CI pending on the pushed branch)
 Quest: .campaign/xapiand/quests/cluster-gate-sim.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -17,7 +17,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. When the jobs end: if all pass, fill docs/perf/group-sim-gate.md's Result (job ids, steps, checkpoints from the logs; docs-only commit), set ready for review. The mutant job must FAIL tests (a FAIL line).
+1. Check strata CI (A4) on the pushed head; review.
 
 ## Blocked on
 
@@ -44,9 +44,7 @@ Superseded (not evidence): 261230-213651-159bab, 261230-213656-3ea145, 261230-21
 
 ## Result
 
-<When the round's jobs pass: what changed, its measured effect with numbers and the jobs behind them,
-and what it leaves open. Results and how it works go in the docs of the repository it changed
-(docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
+Gate run passes: 3 voters 10,562,104 steps and 5 voters 10,808,672 steps over seeds 1-1000, each in about 57 s, zero invariant failures (jobs 261230-222223-afc374, 261230-222226-31d7ba). The host's truncation policy (strata docs/mechanisms/group-sim-seeds.md) fixes the five seeds; their rows fail at the mutant (261230-222232-7f2beb: 5 of 5). Details in strata docs/perf/group-sim-gate.md.
 
 ## Notes
 
