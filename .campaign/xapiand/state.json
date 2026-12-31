@@ -27183,9 +27183,9 @@
       "provides": [],
       "repo": "/Users/kronuz/code/Kronuz/strata",
       "risk": "normal",
-      "status": "active",
+      "status": "review",
       "title": "The release's cluster gate (split from cluster-gate)",
-      "updated": "2026-12-30T22:16:01",
+      "updated": "2026-12-30T22:29:46",
       "worktree": "../strata-wt/xapiand/cluster-gate-sim"
     },
     "cluster-harness": {
