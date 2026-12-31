@@ -74063,8 +74063,8 @@
     "turn-deadline-under-load": {
       "accepted": {
         "correctness": {
-          "at": "2026-12-30T18:45:25",
-          "base": "4c58267c4a2e580c61e071dad21a5fc15ed37316",
+          "at": "2026-12-30T20:46:26",
+          "base": "34099feebfe4a1881ee3a7a0086bf4c5de1a896f",
           "blobs": {
             "harness/engine_mixed_load.py": "100755:cc5cbcf97f6a39696f789cf25d58d34d9405b4a6",
             "src/database/handler.cc": "100644:5c596e7a324b28e48ec5c9e35f480d08e4e7a250",
@@ -74074,8 +74074,8 @@
             "tests/test_turn_deadline.cc": "100644:2786aa8eccf8c19ce1f6fb75aafc9214729de9ce"
           },
           "by": "review",
-          "commit": "77c6689eb35761f27ca7b61838bae2f8c0d2aae2",
-          "criteria": "33670f140dbb1208",
+          "commit": "2eb1f9e164fb34a4e7d6d00d9b877b0aaeb23c5c",
+          "criteria": "0c42d4c193d5f417",
           "diffs": {
             "harness/engine_mixed_load.py": "472729e39df9004a",
             "src/database/handler.cc": "3520b05d256f74a4",
@@ -74124,7 +74124,7 @@
       "risk": "high",
       "status": "review",
       "title": "A write whose turn waits past the request budget answers what happened to it",
-      "updated": "2026-12-30T20:45:10",
+      "updated": "2026-12-30T20:46:26",
       "worktree": "../Xapiand-wt/xapiand/turn-deadline-under-load"
     },
     "turn-log-parity": {
