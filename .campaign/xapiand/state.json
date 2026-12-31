@@ -75310,6 +75310,45 @@
       "updated": "2026-11-21T11:27:36",
       "worktree": ""
     },
+    "token-join-multicast": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:CI",
+          "level": "light",
+          "minutes": 60,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/cluster/identity.cc",
+        "src/cluster/identity.h",
+        "src/cluster/server.cc",
+        "src/cluster/server.h",
+        "src/cluster/seed_listen*",
+        "tests/cluster/test_cluster_node.cc",
+        "tests/cluster/test_token_join_multicast*",
+        "docs/design/cluster-membership.md",
+        "docs/mechanisms/cluster-identity*",
+        "docs/mechanisms/cluster-discovery*"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [
+        "torn-founding"
+      ],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "A token join takes its seeds from multicast",
+      "updated": "2026-12-31T17:53:06"
+    },
     "torn-founding": {
       "accepted": {
         "durability": {
