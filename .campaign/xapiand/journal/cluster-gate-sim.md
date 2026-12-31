@@ -1,6 +1,6 @@
 # cluster-gate-sim: journal
 
-State: working
+State: evidence round at 4fef28729d06
 Quest: .campaign/xapiand/quests/cluster-gate-sim.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
