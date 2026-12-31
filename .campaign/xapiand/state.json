@@ -21759,6 +21759,21 @@
         "todo": "01f7b6f0"
       },
       "text": "to do, critical path first:\ntodo: unpark tsan-unit-races (until blob-read-at-catchup met; new): `campaign set tsan-unit-races status=active`, or park it again with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T16:09:24",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T16:09:24",
+      "by": "campaign",
+      "closed": "not yet: torn-founding's jobs never built its tests; resubmitted (456b9b, a06b42, d438e3, 69bf21); review after they pass",
+      "id": "msg-1685",
+      "settles": {
+        "todo": "7790a6b7"
+      },
+      "text": "to do, critical path first:\ntodo: review torn-founding (its journal says waiting on jobs 261231-152852-f6c231, 261231-152901-bc022e, 261231-152913-39a438, 261231-152925-8aad68 (evidence round at 7eba57695814); then launch its durability review; new): `campaign set torn-founding status=review`"
     }
   ],
   "pins": [
