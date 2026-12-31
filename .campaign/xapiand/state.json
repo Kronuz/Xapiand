@@ -20653,6 +20653,21 @@
         "todo": "9bb3c744"
       },
       "text": "to do, critical path first:\ntodo: converge cluster-gate (6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge cluster-gate --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`; new): `campaign converge cluster-gate --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T20:40:41",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T20:40:41",
+      "by": "campaign",
+      "closed": "evidence passed; landing on CI",
+      "id": "msg-1612",
+      "settles": {
+        "todo": "6b010e42"
+      },
+      "text": "to do, critical path first:\ntodo: resume turn-deadline-under-load (its journal waits on jobs 261230-184621-860da5 and 261230-184622-395ca7, which passed 86 min ago; new): `campaign status turn-deadline-under-load`, read them, or park it with a reason"
     }
   ],
   "pins": [
