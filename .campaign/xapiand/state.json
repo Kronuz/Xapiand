@@ -21333,6 +21333,21 @@
         ]
       },
       "text": "set tsan-unit-races: unlocks frees tests/test_linearizable_rejected*, tests/test_index_delete_node*, src/server/http_utils.h, src/engine/error.h, .campaign/xapiand/journal/tsan-unit-races.md for tsan-unit-races"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T07:43:32",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T07:43:32",
+      "by": "campaign",
+      "closed": "harness increment landed at 03a42b9d6 (--no-ci: only the master-wide TSan race failed); R5/R8/R10 rows wait on put-fresh-409 and the VM rows",
+      "id": "msg-1656",
+      "settles": {
+        "todo": "4813260c"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster-gate-rows (nothing moved it for 9 h: harness lands early once its CI is green (the lead's rulings below); R8's measured run waits for quest put-fresh-409, the VM rows for cluster-gate's harness on master; new): `campaign status cluster-gate-rows`, or park it with a reason"
     }
   ],
   "pins": [
