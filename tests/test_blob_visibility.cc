@@ -25,7 +25,7 @@
 // bundle (P_H > P_b) leaves documents whose records recovery cuts from the volume (truncated to the bundle's
 // lengths) until the replay rewrites them. A replica that does not lead serves reads as soon as its open returns:
 // its blob read waits for the replay and, past its bound, answers 503, never "ends before its locator's size".
-// Leading again, the replica replays and every blob reads back byte-equal.
+// A lone voter's reopen replays past P_H before it serves, and every blob reads back byte-equal.
 
 #include "test_harness.h"
 
@@ -34,6 +34,7 @@
 #include <filesystem>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <signal.h>
@@ -120,27 +121,18 @@ Locator locator_of(Shard& shard, engine::docid did) {
 	throw std::runtime_error("no stored blob in document " + std::to_string(did));
 }
 
-GroupMarker marker_of(const std::string& path) {
-	kronuz::journal::PosixIO io(path, engine::strata::posix_io_options());
-	auto marker = read_marker(io);
-	if (!marker) {
-		throw std::runtime_error("no group marker in " + path);
-	}
-	return *marker;
-}
-
-void set_marker(const std::string& path, const GroupMarker& marker) {
-	kronuz::journal::PosixIO io(path, engine::strata::posix_io_options());
-	write_marker(io, marker);
-}
-
-// The replica as another member that joined the group: no voter of its membership, so no leader and no commit
-// past the bundle reaches it.
-GroupMarker as_joiner(GroupMarker marker) {
-	marker.role = GroupMarker::Role::joiner;
-	marker.member = 2;
-	marker.voters.clear();
-	return marker;
+// Appends a membership that adds voter 2, a node that never runs: the lone voter's change can never commit, and
+// from its append the group needs voter 2 to elect (Raft uses a configuration once it is in the log). Placed, not
+// committed.
+void add_absent_voter(ShardGroup& shard_group) {
+	namespace cs = kronuz::consensus;
+	cs::Membership next;
+	next.members = {cs::Member{1, 1, cs::MemberRole::Voter}, cs::Member{2, 2, cs::MemberRole::Voter}};
+	next.next_incarnation = 3;
+	engine::sync_wait([](ShardGroup& g, cs::Membership m) -> task::task<void> {
+		co_await task::schedule_on{g.group.owner().scheduler()};
+		(void)co_await g.group.owner().driver().change_membership(g.group.id(), std::move(m));
+	}(shard_group, std::move(next)));
 }
 
 double ms_since(std::chrono::steady_clock::time_point t0) {
@@ -148,8 +140,8 @@ double ms_since(std::chrono::steady_clock::time_point t0) {
 }
 
 // Phase 1, in a child: BEFORE documents, a checkpoint (its bundle at P_b), AFTER documents, strata committed past the
-// bundle (P_H), then kill -9 with no close.
-void write_and_kill(const std::string& journal, const std::string& path) {
+// bundle (P_H), with `leaderless` a voter added that never runs, then kill -9 with no close.
+void write_and_kill(const std::string& journal, const std::string& path, bool leaderless) {
 	std::fflush(nullptr);
 	const pid_t pid = ::fork();
 	if (pid == 0) {
@@ -167,6 +159,10 @@ void write_and_kill(const std::string& journal, const std::string& path) {
 			put(shard, n);
 		}
 		PoolTestAccess::commit_past_bundle(entry.entry());
+		if (leaderless) {
+			add_absent_voter(*shard.group());
+			std::this_thread::sleep_for(300ms);   // the configuration entry durable in the journal
+		}
 		std::fflush(nullptr);
 		::raise(SIGKILL);
 	}
@@ -175,15 +171,13 @@ void write_and_kill(const std::string& journal, const std::string& path) {
 	REQUIRE(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
 }
 
-// A replica that does not lead (reopened as a joiner member), with P_H > P_b: the index names every document, its
-// replay has not reached P_H, and each blob read waits for it until its bound, then answers 503; never the corrupt
-// "ends before its locator's size". Reopened as the lone voter again, it leads, replays, and every blob reads back.
-void test_a_blob_reads_only_once_its_replay_reaches_the_index() {
+// A replica that does not lead (its group needs a voter that never runs), reopened with P_H > P_b: the index names
+// every document, its replay stays below P_H, and each blob read waits for it until its bound, then answers 503;
+// never the corrupt "ends before its locator's size".
+void test_a_blob_read_waits_for_the_replay_at_a_replica_that_does_not_lead() {
 	const auto journal = fresh("journal");
 	const auto path = fresh("index");
-	write_and_kill(journal, path);
-	const auto founder = marker_of(path);
-	set_marker(path, as_joiner(founder));
+	write_and_kill(journal, path, true);
 	{
 		cluster::Groups journal_host(journal, 1, engine::strata::posix_io_options());
 		DatabasePool pool(control_loop(), 8);
@@ -223,7 +217,16 @@ void test_a_blob_reads_only_once_its_replay_reaches_the_index() {
 			CHECK_GE(waited, 150.0);
 		}
 	}
-	set_marker(path, founder);
+	fresh("journal");
+	fresh("index");
+}
+
+// The same kill with its lone voter intact: the reopen leads, its ready point replays past P_H, and every blob reads
+// back byte-equal.
+void test_a_blob_reads_back_once_the_replay_passes_the_index() {
+	const auto journal = fresh("journal");
+	const auto path = fresh("index");
+	write_and_kill(journal, path, false);
 	{
 		cluster::Groups journal_host(journal, 1, engine::strata::posix_io_options());
 		DatabasePool pool(control_loop(), 8);
@@ -231,6 +234,7 @@ void test_a_blob_reads_only_once_its_replay_reaches_the_index() {
 		auto entry = pin_index(pool, path, WRITE);
 		auto* group = PoolTestAccess::group(entry.entry());
 		REQUIRE(group != nullptr);
+		CHECK_GT(group->group.durable_head().index, group->group.recovered().position);
 		CHECK_TRUE(group->group.readable());
 		Shard shard = use_index(entry, DB_OPEN);
 		for (int n = 1; n <= BEFORE + AFTER; ++n) {
@@ -244,4 +248,4 @@ void test_a_blob_reads_only_once_its_replay_reaches_the_index() {
 
 }  // namespace
 
-TEST_MAIN(test_a_blob_reads_only_once_its_replay_reaches_the_index)
+TEST_MAIN(test_a_blob_read_waits_for_the_replay_at_a_replica_that_does_not_lead, test_a_blob_reads_back_once_the_replay_passes_the_index)
