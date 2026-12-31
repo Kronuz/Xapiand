@@ -78,15 +78,29 @@ the waits.
 | N2 | no | nit | this branch | A seed range or budget given to `barriers`, `membership` or `growth` (and EVENTS given to `device`) is accepted and ignored. `group_sim_test barriers 3 1 1000` runs the default and prints ok. | sim_test.cc:1254-1256; parse | Refuse FIRST/LAST/EVENTS for rows that do not take them. | arguments | |
 | N3 | no | nit | this branch | The policy bounds entries (32 of `log_entries` 64) but not `log_bytes` (64 KiB). The faults row's commands are tiny, so bytes never bind there. The device row's 1,800-byte entries put 32 of them near 58 KiB. | sim_test.cc:634; world.hh:78-79 | Note the bound in the doc, or bound bytes too. | policy faithful to consensus limits | |
 
+## Probe results (added after the jobs ended; same commit, same verdict)
+
+- Policy probe 261230-224645-0699a0 (exit 0), `faults V 1 1000 10000`:
+  - Every policy checkpoint whose outcome was reaped ended ok: 603 at 3 voters and 1,029 at 5. The
+    one exception at 5 voters was a single `rejected 6`. No outcome was `OTHER`, so N1 stays a nit.
+  - The policy fires rarely: about 600 to 1,000 of its checkpoints, against 51,000 to 55,000 in
+    total. 128 to 138 of them overlapped the fault model's checkpoint on the same member.
+  - Without `finish`'s two waits, both voter counts still end `: ok`, although 17 and 19 `finish`
+    entries were not yet truncated.
+  - Answer to Question 1: the waits are a safeguard. They hide no settle failure the group should
+    recover from by itself.
+- Timing jobs, every `simulation_group_*` row in Release:
+  - 261230-224743-38db3b at the merge-base strata:8ff48815: nine rows in 1.45 s.
+  - 261230-224746-5f6b71 at the head: 17 rows in 1.98 s.
+  - The existing rows run in the same time, within noise. The exception is corruption, from 0.37 s
+    to 0.63 s.
+  - The new rows add about 1.4 s of test time in all. The CI cost is under a second of wall time in
+    Release, plus each sanitizer's factor.
+  - Answer to Question 3: the ranges are kept exactly, and CI time grows slightly, mostly from the
+    A5 rows.
+
 ## Not run
 
-These are required for the next round:
-1. Probe 261230-224645-0699a0 (the policy's checkpoint outcomes, and the gate rows without
-   `finish`'s waits). An `OTHER:` outcome, or a nowait failure not explained by a full log, is a
-   new finding.
-2. Timing jobs 261230-224743-38db3b (merge-base) and 261230-224746-5f6b71 (head) for Question 3's
-   CI-time delta.
-
-All three were queued behind light holds when I wrote this. I ran no sanitizer builds and checked
-no other platforms; strata CI (A4) was still running at 98006d2f. I am a subagent, so no session
+I ran no sanitizer builds and checked no other platforms; strata CI (A4) was still running at
+98006d2f. I did not review the new head strata:4edce986 or its jobs. I am a subagent, so no session
 title applies.
