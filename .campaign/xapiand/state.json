@@ -21006,6 +21006,21 @@
         "todo": "78e6b352"
       },
       "text": "to do, critical path first:\ntodo: review install-activation-reads (its journal says waiting on jobs (evidence round at bc08e088) 261231-001855-738879 261231-001905-1286ec 261231-001911-b36e75 261231-001919-9825dd 261231-001926-0e076c; then launch its correctness review; new): `campaign set install-activation-reads status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T00:58:03",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T00:58:03",
+      "by": "campaign",
+      "closed": "answered in put-fresh-409's journal: option (a) minus request-deadline.md (root-close holds it); schema offers retry to the request deadline then 503 accepted",
+      "id": "msg-1634",
+      "settles": {
+        "todo": "1a28b59f"
+      },
+      "text": "to do, critical path first:\ntodo: answer put-fresh-409 (its journal waits on the lead: blocked on lead: file set (src/index_resolver_lru.h, three docs) and the schema-offers ruling; it asks: The lead, two items:; new): `campaign status put-fresh-409`, answer it (`campaign message put-fresh-409 TEXT`), or park it with a reason"
     }
   ],
   "pins": [
