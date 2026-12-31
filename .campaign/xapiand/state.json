@@ -20916,6 +20916,19 @@
         "todo": "2f2ab642"
       },
       "text": "to do, critical path first:\ntodo: resume footprint-residue (its journal waits on jobs 261230-144326-c4dcb2, 261230-144352-d20293 and 261230-144358-b0947a, which ended (done, failed, skipped) 1 min ago; new): `campaign status footprint-residue`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T23:22:09",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T23:22:09",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: merge-keeps-evidence-2 installed",
+      "id": "msg-1628",
+      "notice": "skill installed 309d2136c6e31272f96870c11b41bf124abf43e4",
+      "text": "campaign skill: agent-campaign:309d213 installed here, 1 commit: agent-campaign:309d213 campaign: land merge-keeps-evidence-2 (#81)"
     }
   ],
   "pins": [
