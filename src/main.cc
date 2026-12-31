@@ -61,6 +61,7 @@
 #endif
 
 #include "database/handler.h"                     // for DatabaseHandler
+#include "database/pool.h"                        // for DatabasePool::set_control
 #include "engine/sync.h"                          // for engine::sync_wait
 #include "database/schema.h"                      // for default_spc
 #include "endpoint.h"                             // for Endpoint, Endpoint::cwd
@@ -870,13 +871,21 @@ static Endpoint cli_endpoint(std::string_view name) {
 }
 
 
+// A command's manager: the command runs no control loop, so the work the pool posts to one (a settings flight, a
+// detached chore) runs where the command awaits it, under its sync_wait, instead of waiting on a loop nobody runs.
+static void make_command_manager() {
+	XapiandManager::make();
+	XapiandManager::manager()->database_pool->set_control(nullptr);
+}
+
+
 void dump_documents() {
 	int fd = opts.filename.empty() ? STDOUT_FILENO : io::open(opts.filename.c_str(), O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
 	if (fd != -1) {
 		ManagerScope scope;
 		try {
 			setup();
-			XapiandManager::make();
+			make_command_manager();
 			DatabaseHandler db_handler(cluster::unrequested);   // the command line's dump
 			auto endpoint = cli_endpoint(opts.dump_documents);
 			auto endpoints = resolve_index_endpoints(endpoint);
@@ -907,7 +916,7 @@ void restore_documents() {
 		ManagerScope scope;
 		try {
 			setup();
-			XapiandManager::make();
+			make_command_manager();
 			auto endpoint = cli_endpoint(opts.restore_documents);
 			std::string sha256;
 			try {

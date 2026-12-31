@@ -27,7 +27,8 @@ quorum-loss-trusting  two of three root voters SIGSTOPped at trusting, W 2 s: th
                healed, Heard drops a pending retry; settles under B, no renewal after settle; reports the renewals
                under A against the rounds in flight at the heal (F2, N21)
 cold-trusting  every node stopped at trusting (all applied) or resigning (some renewed) until every leaf expired, then
-cold-resigning all started: every node links, ca.pem [B, A] until settle, then A1's file checks (A3)
+cold-resigning all started, still held at the step: every node links, ca.pem [B, A] judged while held and until
+               settle, then A1's file checks (A3)
 rotate-stall   a 64 MiB blob streamed between nodes across a renewal's rotation at its shard's leader, then at the
                sender: it lands, no call refused or timed out, rotate_aborted 0, unverified 0 at every node
                before each generation and after its settle (F4); CA_STALL_REPORT=PATH writes the
@@ -49,6 +50,7 @@ from __future__ import annotations
 import calendar
 import hashlib
 import http.client
+import itertools
 import json
 import os
 import re
@@ -72,6 +74,16 @@ LIFETIME = 600  # seconds: no routine renewal inside a case
 DEADLINE = 60  # seconds: both of the driver's deadlines, by switch (down-before, late-save: 20)
 LATE_LIFETIME = 120  # late-save: a routine round (R at 2/3 L less up to L/12) falls inside a held trusting
 COLD_LIFETIME = 30  # cold: every leaf expires within a short down
+
+
+class Unmet(Exception):
+    """A precondition failed (its check counted): the case ends there, its logs printed, instead of every later check
+    waiting out its bound past ctest's timeout."""
+
+
+def required(ok: bool, what: str) -> None:
+    if not check(ok, what):
+        raise Unmet(what)
 
 
 class Cluster:
@@ -110,13 +122,13 @@ class Cluster:
 
     def up(self) -> str:
         one = self.start("node1")
-        check(one.ready(), "node1 founds and answers GET /")
+        required(one.ready(), "node1 founds and answers GET /")
         found = CLUSTER_ID.search(one.text())
         self.cluster = bytes.fromhex(found.group(1)) if found else b""
         token = one.create()
         for name in list(self.ports)[1:]:
-            check(self.start(name, token).ready(), f"{name} joins")
-        check(root_grown(list(self.nodes.values()), 3, 120.0), "the root grows to three voters")
+            required(self.start(name, token).ready(), f"{name} joins")
+        required(root_grown(list(self.nodes.values()), 3, 120.0), "the root grows to three voters")
         return token
 
     def index(self) -> None:
@@ -227,26 +239,77 @@ def settled_at(c: Cluster, generation: int, seconds: float) -> dict[str, object]
     return got
 
 
+Answer = tuple[tuple[str, ...], object]  # a node's loaded bundle and its leaf's issuer
+
+
+def pair_faults(last: dict[tuple[str, int], Answer], now: dict[tuple[str, int], Answer]) -> tuple[int, list[str]]:
+    """The pair rule at the instant between two passes (by node name and pid): the nodes held there, and each pair
+    (i, j) whose j's issuer is outside i's bundle."""
+    held = {k[0]: v for k, v in now.items() if last.get(k) == v}
+    faults = [
+        f"{j}'s issuer {issuer} outside {i}'s bundle {list(bundle)}"
+        for i, (bundle, _) in held.items()
+        for j, (_, issuer) in held.items()
+        if i != j and issuer not in bundle
+    ]
+    return len(held), faults
+
+
+def check_pair_rule() -> None:
+    """pair_faults on scripted passes of two nodes through a replacement: a pass that read node1 a step behind node2
+    (B outside [A], A outside [B]) is no fault; the same answers held over two passes are."""
+    a, b = "a" * 64, "b" * 64
+
+    def answers(one: Answer, two: Answer, pid: int = 2) -> dict[tuple[str, int], Answer]:
+        return {("node1", 1): one, ("node2", pid): two}
+
+    passes = [
+        answers(((a,), a), ((a,), a)),
+        answers(((a,), a), ((b, a), b)),  # node1 read before its trusting, node2 after its renewal: B outside [A]
+        answers(((b, a), a), ((b, a), b)),
+        answers(((b, a), a), ((b, a), b)),
+        answers(((b, a), a), ((b,), b)),  # node1 read before its renewal, node2 after its settle: A outside [B]
+        answers(((b,), b), ((b,), b)),
+        answers(((b,), b), ((b,), b)),
+    ]
+    got = [pair_faults(x, y) for x, y in itertools.pairwise(passes)]
+    check(
+        [n for n, _ in got] == [1, 1, 2, 1, 1, 2] and not any(f for _, f in got),
+        f"the pair rule judges held answers only, none faulty through a replacement ({got})",
+    )
+    stuck = answers(((a,), a), ((b, a), b))
+    held, faults = pair_faults(stuck, stuck)
+    check(held == 2 and len(faults) == 1, f"the pair rule faults node2 under B while node1 holds [A] ({faults})")
+    held, faults = pair_faults(stuck, answers(((a,), a), ((b, a), b), pid=3))
+    check(held == 1 and not faults, f"a restarted node's answer is not held from before its restart ({held} {faults})")
+
+
 class PairCheck(threading.Thread):
-    """Every ~0.5 s at every running node: for each ordered pair (i, j), j's leaf issuer pin in i's loaded bundle;
-    Links' `unverified` 0 at every node until `settled` is set."""
+    """Every ~0.5 s a pass reads `--local` at every running node, one after another; Links' `unverified` 0 at every
+    node until `settled` is set. A pass spans seconds under a sanitizer, so its answers are not one instant: the pair
+    rule (j's leaf issuer pin in i's loaded bundle) is judged at the instant between two passes, over the nodes whose
+    process answered both the same. Bundles ([A], [B, A], [B]) and issuers (A, B) move one way, so such an answer
+    held throughout."""
 
     def __init__(self, c: Cluster) -> None:
         super().__init__(daemon=True)
         self.c, self.stopped, self.settled = c, threading.Event(), threading.Event()
         self.failures: list[str] = []
         self.samples = 0
+        self.judged = 0  # instants judged with two nodes or more
 
     def run(self) -> None:
+        last: dict[tuple[str, int], Answer] = {}
         while not self.stopped.is_set():
-            seen = {p.name: local(p) for p in self.c.running()}
-            seen = {n: s for n, s in seen.items() if s is not None}
-            for i, si in seen.items():
-                for j, sj in seen.items():
-                    if i != j and sj.get("issuer") not in si["bundle"]:  # type: ignore[operator]
-                        self.failures.append(f"{j}'s issuer {sj.get('issuer')} outside {i}'s bundle {si['bundle']}")
-                if not self.settled.is_set() and si.get("unverified", 0):
+            seen = {(p.name, p.process.pid): local(p) for p in self.c.running()}
+            now = {k: (tuple(s["bundle"]), s.get("issuer")) for k, s in seen.items() if s is not None}  # type: ignore[arg-type]
+            held, faults = pair_faults(last, now)
+            self.failures.extend(faults)
+            for (i, _), si in seen.items():
+                if si is not None and not self.settled.is_set() and si.get("unverified", 0):
                     self.failures.append(f"{i}: unverified {si.get('unverified')} before settle")
+            self.judged += held > 1
+            last = now
             self.samples += 1
             self.stopped.wait(0.5)
 
@@ -489,7 +552,7 @@ def test_live(binary: str, root: Path, with_file: bool = False, baseline: bool =
         )
         check(
             pairs.samples > 10 and not pairs.failures,
-            f"the pair check holds over {pairs.samples} samples ({pairs.failures[:3]})",
+            f"the pair check holds over {pairs.samples} samples, {pairs.judged} instants judged ({pairs.failures[:3]})",
         )
         file_checks(c, new_pin, "live")
         listed = tcp.at_leader(c.running(), "list")
@@ -547,7 +610,10 @@ def test_blip(binary: str, root: Path) -> None:
         )  # type: ignore[union-attr]
         pairs.settled.set()
         pairs.finish()
-        check(not pairs.failures, f"the pair check holds ({pairs.failures[:3]})")
+        check(
+            not pairs.failures,
+            f"the pair check holds over {pairs.samples} samples, {pairs.judged} instants judged ({pairs.failures[:3]})",
+        )
         file_checks(c, new_pin, "blip")
     finally:
         c.stop()
@@ -669,7 +735,10 @@ def test_crash(binary: str, root: Path, point: str) -> None:
             new_pin = s["cas"][0][0] if s.get("cas") else ""  # type: ignore[index]
             file_checks(c, new_pin, point)
         pairs.finish()
-        check(not pairs.failures, f"{point}: the pair check holds over {pairs.samples} samples ({pairs.failures[:3]})")
+        check(
+            not pairs.failures,
+            f"{point}: the pair check holds over {pairs.samples} samples, {pairs.judged} instants judged ({pairs.failures[:3]})",
+        )
     finally:
         c.stop()
 
@@ -734,7 +803,10 @@ def test_late_save(binary: str, root: Path) -> None:
         unverified = {p.name: (local(p) or {}).get("unverified") for p in c.running()}
         check(all(v == 0 for v in unverified.values()), f"unverified 0 at every node at settle ({unverified})")
         pairs.finish()
-        check(not pairs.failures, f"the pair check holds over {pairs.samples} samples ({pairs.failures[:3]})")
+        check(
+            not pairs.failures,
+            f"the pair check holds over {pairs.samples} samples, {pairs.judged} instants judged ({pairs.failures[:3]})",
+        )
         file_checks(c, new_pin, "late-save")
     finally:
         c.stop()
@@ -817,7 +889,10 @@ def test_crash_save(binary: str, root: Path) -> None:
         check(s.get("step") == "settled", f"the record settles ({s.get('text')})")
         pairs.settled.set()
         pairs.finish()
-        check(not pairs.failures, f"the pair check holds over {pairs.samples} samples ({pairs.failures[:3]})")
+        check(
+            not pairs.failures,
+            f"the pair check holds over {pairs.samples} samples, {pairs.judged} instants judged ({pairs.failures[:3]})",
+        )
         file_checks(c, new_pin, "crash-save")
     finally:
         c.stop()
@@ -877,7 +952,10 @@ def test_partition(binary: str, root: Path, point: str) -> None:
         )
         pairs.settled.set()
         pairs.finish()
-        check(not pairs.failures, f"{point}: the pair check holds over {pairs.samples} samples ({pairs.failures[:3]})")
+        check(
+            not pairs.failures,
+            f"{point}: the pair check holds over {pairs.samples} samples, {pairs.judged} instants judged ({pairs.failures[:3]})",
+        )
         file_checks(c, new_pin, f"partition-{point}")
     finally:
         for name in list(c.paused):
@@ -1075,7 +1153,10 @@ def test_quorum_loss_trusting(binary: str, root: Path) -> None:
         after = {n: len(log.kinds(n, "renewed", settled)) for n in c.nodes}
         check(not any(after.values()), f"no node renews after settle ({after})")
         pairs.finish()
-        check(not pairs.failures, f"the pair check holds over {pairs.samples} samples ({pairs.failures[:3]})")
+        check(
+            not pairs.failures,
+            f"the pair check holds over {pairs.samples} samples, {pairs.judged} instants judged ({pairs.failures[:3]})",
+        )
         under_a = {n: len(log.kinds(n, "renewed", stopped, released)) for n in c.nodes}
         flight = sorted(n for n, f in in_flight.items() if f)
         dropped = {n: len(log.kinds(n, "again", healed, released)) for n in c.nodes}
@@ -1094,7 +1175,8 @@ def test_quorum_loss_trusting(binary: str, root: Path) -> None:
 
 def test_cold(binary: str, root: Path, step: str) -> None:
     """A3 `cold` (D4): every node stopped at `step` (trusting, all applied; resigning, some renewed), down until every
-    leaf expired, then all started: they link (the pair check), ca.pem [B, A] until settle, then A1's file checks."""
+    leaf expired, then all started, the holds kept until a round reads every node's bundle before settle: they link (the
+    pair check), ca.pem [B, A] until settle, then A1's file checks."""
     c = Cluster(binary, root, 3)
     try:
         c.up()
@@ -1114,8 +1196,7 @@ def test_cold(binary: str, root: Path, step: str) -> None:
         renewed = {p.name: (local(p) or {}).get("issuer") for p in c.running()}
         for p in c.running():
             p.stop()
-        for name in c.nodes:
-            hold(c, name, None)
+        for name in c.nodes:  # the holds stay through the start, until a round is judged
             cas, _ = pins(c.state(name))
             check(len(cas) == 2 and cas[0] == new_pin, f"{name} stopped with ca.pem [B, A] ({cas})")
         expired = max(not_after(c.state(n)) for n in c.nodes)
@@ -1145,11 +1226,18 @@ def test_cold(binary: str, root: Path, step: str) -> None:
             if s.get("generation") == 2 and s.get("step") == "settled":
                 return True
             if s.get("ok") and s.get("generation") == 2:
-                judged += 1
+                judged += len(seen) == len(c.nodes) and all(seen.values())
                 narrowed = [n for n, got in seen.items() if got and len(got.get("bundle", [])) != 2]  # type: ignore[arg-type]
                 bundles.extend(f"{n} {seen[n].get('bundle')}" for n in narrowed)
             return False
 
+        # Held at `step`, the record cannot settle: a round reads every node's bundle before it does.
+        check(
+            until(lambda: settled() or judged > 0, 60.0, 0.5),
+            f"a round reads every node's bundle with the record held at {step}",
+        )
+        for name in c.nodes:
+            hold(c, name, None)
         check(until(settled, 180.0, 0.5), f"the record settles after the cold start ({time.time() - started:.1f} s)")
         check(
             judged > 0 and not bundles,
@@ -1157,7 +1245,10 @@ def test_cold(binary: str, root: Path, step: str) -> None:
         )
         pairs.settled.set()
         pairs.finish()
-        check(not pairs.failures, f"the pair check holds over {pairs.samples} samples ({pairs.failures[:3]})")
+        check(
+            not pairs.failures,
+            f"the pair check holds over {pairs.samples} samples, {pairs.judged} instants judged ({pairs.failures[:3]})",
+        )
         file_checks(c, new_pin, f"cold-{step}")
     finally:
         c.stop()
@@ -1583,8 +1674,16 @@ def main() -> int:
     elif case == "quorum-loss-trusting":
         os.environ["XAPIAND_CLUSTER_CA_WINDOW_MS"] = "2000"
     root = Path(tempfile.mkdtemp(prefix=f"ca_replace.{case}.", dir=os.getcwd()))
+
+    def run(binary: str, root: Path) -> None:
+        check_pair_rule()
+        try:
+            cases[case](binary, root)
+        except Unmet:
+            pass
+
     try:
-        return tcp.spawn_user.as_node_user(root, partial(tcp.run_case, cases[case], binary, case, root))
+        return tcp.spawn_user.as_node_user(root, partial(tcp.run_case, run, binary, case, root))
     finally:
         if "CLUSTER_PROCESS_KEEP" not in os.environ:
             shutil.rmtree(root, ignore_errors=True)
