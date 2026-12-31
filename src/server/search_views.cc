@@ -75,7 +75,7 @@
 #include "log.h"                            // for L_CALL, L_ERR, LOG_DEBUG
 #include "logger.h"                         // for Logging
 #include "manager.h"                        // for XapiandManager
-#include "server/http_relay.h"              // for relayed
+#include "server/http_relay.h"              // for relayed, relayed_group
 #include "metrics.h"                        // for Metrics::metrics
 #include "mime_types.h"                    // for mime_type
 #include "msgpack.h"                        // for MsgPack, msgpack::object
@@ -1088,6 +1088,70 @@ private:
 };
 
 
+// A test's switches (tests/test_relay_deadline_http.py), each "PREFIX=MS[,PREFIX=MS...]" matched against the id of
+// the document a write names: XAPIAND_ROUTED_WRITE_LEFT routes a write at its receiving node only once MS remain of
+// its deadline; XAPIAND_RELAYED_WRITE_DELAY makes a relayed write's serving node wait MS under its request's
+// deadline before writing, busy past it, as a refused schema offer retries until it.
+static std::vector<std::pair<std::string, std::chrono::milliseconds>>
+test_switch(const char* name)
+{
+	std::vector<std::pair<std::string, std::chrono::milliseconds>> out;
+	const char* text = std::getenv(name);
+	for (std::string_view rest = text != nullptr ? text : ""; !rest.empty();) {
+		const auto comma = rest.find(',');
+		const auto entry = rest.substr(0, comma);
+		rest = comma == std::string_view::npos ? std::string_view{} : rest.substr(comma + 1);
+		if (const auto eq = entry.find('='); eq != std::string_view::npos) {
+			out.emplace_back(std::string(entry.substr(0, eq)), std::chrono::milliseconds(std::strtoull(std::string(entry.substr(eq + 1)).c_str(), nullptr, 10)));
+		}
+	}
+	return out;
+}
+
+static std::optional<std::chrono::milliseconds>
+switched(const std::vector<std::pair<std::string, std::chrono::milliseconds>>& entries, std::string_view id)
+{
+	for (const auto& [prefix, ms] : entries) {
+		if (!id.empty() && id.starts_with(prefix)) {
+			return ms;
+		}
+	}
+	return std::nullopt;
+}
+
+static task::task<void>
+routed_write_left(Request& request)
+{
+	static const auto entries = test_switch("XAPIAND_ROUTED_WRITE_LEFT");
+	if (const auto left = entries.empty() ? std::nullopt : switched(entries, request.path_parser.get_id())) {
+		const auto wait = deadline_of(request) - *left - std::chrono::steady_clock::now();
+		if (wait > std::chrono::steady_clock::duration::zero()) {
+			co_await engine::sleep_for(wait);   // on the host's timers
+		}
+	}
+}
+
+static task::task<void>
+relayed_write_delay(Request& request)
+{
+	static const auto entries = test_switch("XAPIAND_RELAYED_WRITE_DELAY");
+	if (entries.empty() || request.http_req == nullptr || !relayed(*request.http_req)) {
+		co_return;
+	}
+	if (const auto delay = switched(entries, request.path_parser.get_id())) {
+		const auto now = std::chrono::steady_clock::now();
+		const auto deadline = bound_of(request).deadline();
+		const auto until = std::min(now + *delay, deadline);
+		if (until > now) {
+			co_await engine::sleep_for(until - now);
+		}
+		if (now + *delay > deadline) {
+			throw engine::Error(engine::errc::busy, "A test's delay of this relayed write outlasted its deadline");
+		}
+	}
+}
+
+
 // D8 (docs/mechanisms/shard-groups.md, "Write routing"): a request for `shard` of the record at a node that does not
 // lead its group goes to the leader, one forward with a fresh hint and at most two with a stale one; true once
 // answered. A relayed request is served here, never relayed again, and so is one with no shard (document_shard).
@@ -1109,6 +1173,7 @@ routed_elsewhere(Request& request, const std::vector<cluster::ShardReplicas>& re
 	relay.query = hreq->query;
 	relay.content_type = std::string(hreq->content_type());
 	relay.accept = std::string(hreq->header("Accept"));
+	co_await routed_write_left(request);
 	const auto home = task::current();
 	const auto deadline = deadline_of(request);
 	std::optional<cluster::Routed> routed;
@@ -1321,6 +1386,7 @@ write_document_view(Request& request)
 	if (co_await routed_elsewhere(request, recorded, shard)) {
 		co_return;
 	}
+	co_await relayed_write_delay(request);
 
 	auto selector = query_field.selector.empty() ? request.path_parser.get_slc() : query_field.selector;
 
