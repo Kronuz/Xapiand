@@ -20760,6 +20760,19 @@
         "todo": "ef4ca5a6"
       },
       "text": "to do, critical path first:\ntodo: start cluster-gate-rows (launchable; new): `campaign start cluster-gate-rows`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T21:17:14",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T21:17:14",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: brief-usage-cache installed",
+      "id": "msg-1619",
+      "notice": "skill installed f18fa8751f388fafa53bea052839f2f7b40d724a",
+      "text": "campaign skill: agent-campaign:f18fa87 installed here, 1 commit: agent-campaign:f18fa87 campaign: land brief-usage-cache (#86)"
     }
   ],
   "pins": [
