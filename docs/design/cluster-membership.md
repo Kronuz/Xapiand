@@ -38,6 +38,7 @@ root or index groups (M9); `node leave` streams its drain. `invite` and `recover
 |---|---|---|
 | nothing | founds a cluster of one | joins, never founding |
 | a saved key and no identity | refused, naming the token | joins with the key (M4) |
+| a founding a cut tore (`ca.key` and no certificate) | founds again, the torn one discarded | joins, the torn one discarded |
 | a cluster of one that never had a second node and has no live token | runs | joins, carrying its indexes (M3) |
 | a member of the token's cluster | runs | runs, ignoring the token |
 | another cluster's member otherwise, a cluster of one with a live token included | runs | refused (`cluster`), naming both ids |
