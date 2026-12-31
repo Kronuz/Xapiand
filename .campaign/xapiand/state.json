@@ -21706,6 +21706,8 @@
     "adopt-answers-waiters": {
       "accepted": {},
       "after": [],
+      "base": "b0e267e7f99d2b5203908382bc83076240578be9",
+      "branch": "quest/xapiand/adopt-answers-waiters",
       "checks": [
         {
           "cmd": "ci:CI",
@@ -21723,6 +21725,7 @@
         "docs/mechanisms/install-activation.md",
         "docs/mechanisms/group-install.md"
       ],
+      "journal": "../Xapiand-wt/xapiand/adopt-answers-waiters",
       "landed": [],
       "lenses": [
         "correctness"
@@ -21732,9 +21735,10 @@
       "provides": [],
       "repo": "/Users/kronuz/code/Kronuz/strata",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "An install's activation answers every proposal waiter its image covers",
-      "updated": "2026-12-31T15:45:16"
+      "updated": "2026-12-31T15:45:51",
+      "worktree": "../strata-wt/xapiand/adopt-answers-waiters"
     },
     "agents-md": {
       "accepted": {},
