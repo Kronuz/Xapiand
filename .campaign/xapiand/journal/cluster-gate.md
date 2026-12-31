@@ -67,7 +67,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
      The fix (sample after the `mkfs` mark) is in `harness/power_loss_check.sh`, outside my file set: Blocked on 1.
   3. Power loss seed 13 (261230-200549-f28ceb): "the node exited 78 at start on /home/cluster/replayed" at mark
      a4. Unexplained: the harness keeps no node log (stderr goes to the guest's ~/node.log, never collected);
-     the guest journal shows only clean ext4 recoveries. A probe copy that keeps the log ran seed 13 three
+     the guest journal shows only clean ext4 recoveries. A probe copy that keeps the log ran seed 13 five
      times (12-31): PASS each, 60 replays. Not a product finding until reproduced; Blocked on 1 asks for the log.
   4. Kill9 61-66, 73-78, 91-96, 97-102 at c5dcd6317 (exit 1): harness, FileNotFoundError on the host binary at
      the new key (journal round 3); reruns 201740-a707db, 201741-f2dd98, 201742-8daddd pass, 201741-379fec
