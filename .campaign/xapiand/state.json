@@ -21232,6 +21232,18 @@
         "todo": "8c0e9a86"
       },
       "text": "to do, critical path first:\ntodo: answer put-fresh-409 (its journal waits on the lead: blocked on lead: A4's 504s are a relayed write outliving its forward's share; the fix is outside the file set (Blocked on); it asks: A4's 504s (above): the fix is where a relayed write's deadline is made, outside the file set (quest Decisions). Options:; new): `campaign status put-fresh-409`, answer it (`campaign message put-fresh-409 TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T04:30:05",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T04:30:05",
+      "by": "contributor put-fresh-409",
+      "closed": "tests/cluster/test_route.cc added to put-fresh-409's set",
+      "id": "msg-1648",
+      "text": "put-fresh-409 file set: option (a) changes cluster::LocalWrites::serve/serve_stream to take the serving deadline (route_write's in-place serve, serve_forward_write and relay_shard all pass one). tests/cluster/test_route.cc's FakeGroup overrides serve(request, body): it needs the same parameter (one line, compile only). Please add tests/cluster/test_route.cc to put-fresh-409's files; without it the alternative is a non-wire deadline member on rpc::Relayed, which I do not recommend. I proceed with the signature change and check brief before committing."
     }
   ],
   "pins": [
