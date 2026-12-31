@@ -337,7 +337,6 @@ a library's own wait, ended by that library's mechanism, which the row names.
 | src/lua/processor.cc | `resident_lock.lock(task::cancel_token{})` | a script's cached state, tried | no wait: a try |
 | src/manager.cc | `task::current().now() +` | a schema save held by a first token's move | not a request's: the move's (SchemaMoves), the turn timeout plus 5 s |
 | src/manager.cc | `now() + std::chrono::seconds(30)` | the start's index registration | not a request's: the start's |
-| src/manager.cc | `SHUTDOWN_GRACE_MIN` | the shutdown's quiesce | not a request's: the shutdown's |
 | src/manager.cc | `task::sleep_until(until, token)` | a schema save held by a first token's move | not a request's: the move's (SchemaMoves), the turn timeout plus 5 s |
 | src/manager.cc | `milliseconds(200)` | the start's index registration, retried | not a request's: the start's |
 | src/manager.cc | `resolve_index_endpoints(Endpoint(index), cluster::unrequested)` | a schema move's resolve (`SchemaMoves::attributes`) | not a request's: the closed node's schema move |

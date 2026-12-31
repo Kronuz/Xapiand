@@ -1588,8 +1588,9 @@ static void test_a_write_whose_turn_comes_after_its_deadline_answers_503_during_
 // A detached task (a timer's autocommit) that fires while the shutdown drains the control loop runs on that loop,
 // not on the draining thread: there it would wait for the turn or the commit of a task of that loop, which only that
 // thread resumes. The drain before the HTTP stop leaves it its two graces (2 x 250 ms in a 2 s bound), though the
-// autocommit cannot end. The stop ends in its bound, abandoning the index whose checkpoint cannot run, and leaves the
-// autocommit suspended in that checkpoint running: destroying its frame would leave the group a waiter to resume.
+// autocommit cannot end. Stop 2 waits for it to the bound, not to unbind's reserve; the stop ends in its bound,
+// abandoning the index whose checkpoint cannot run, and leaves the autocommit suspended in that checkpoint running:
+// destroying its frame would leave the group a waiter to resume.
 static void test_an_autocommit_during_the_shutdown_drain_runs_on_the_control_loop() {
 	const char* log_path = "node_late_autocommit.log";
 	const auto result = run_child([&] { late_autocommit_child(log_path); }, 90s);
@@ -1601,10 +1602,13 @@ static void test_an_autocommit_during_the_shutdown_drain_runs_on_the_control_loo
 	const auto http_in = stop_ms(log, "Stop 1: the HTTP service");
 	CHECK_GE(http_in, 0);
 	CHECK_LE(http_in, 2000 - 2 * 250 + 300);   // not at the deadline, with no time left for the requests
+	// Stop 2's end, not the process's: Stop 3's join waits for the held index to the bound either way.
+	const auto drained_in = stop_ms(log, "The control loop's unfinished tasks are left running");
+	CHECK_GE(drained_in, 2000 - 100);   // Stop 2 waited for the autocommit until the bound
 	const auto stopped_in = stop_ms(log);
-	CHECK_GE(stopped_in, 2000 - 100);   // Stop 2 waited for the autocommit until the bound
+	CHECK_GE(stopped_in, drained_in);
 	CHECK_LT(stopped_in, 2000 + 800);
-	if (result.code != 75 || !left || http_in < 0 || http_in > 2000 - 2 * 250 + 300 || stopped_in < 2000 - 100 || stopped_in >= 2000 + 800) {
+	if (result.code != 75 || !left || http_in < 0 || http_in > 2000 - 2 * 250 + 300 || drained_in < 2000 - 100 || stopped_in < drained_in || stopped_in >= 2000 + 800) {
 		std::fprintf(stderr, "%s\n", log.c_str());
 	}
 }
