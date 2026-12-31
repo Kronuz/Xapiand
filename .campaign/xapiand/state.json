@@ -22395,7 +22395,7 @@
       "risk": "low",
       "status": "landed",
       "title": "ca_replace's process tests pass when ctest runs as root (FreeBSD)",
-      "updated": "2026-12-30T11:42:22",
+      "updated": "2026-12-30T21:52:24",
       "worktree": ""
     },
     "ca-replace-test-races": {
