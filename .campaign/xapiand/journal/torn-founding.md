@@ -1,6 +1,6 @@
 # torn-founding: journal
 
-State: evidence round at 7eba57695814
+State: waiting on jobs 261231-152852-f6c231, 261231-152901-bc022e, 261231-152913-39a438, 261231-152925-8aad68 (evidence round at 7eba57695814)
 Quest: .campaign/xapiand/quests/torn-founding.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,15 +9,13 @@ round at <sha>, waiting on jobs <ids>, ready for review, fixing <findings>, bloc
 
 ## Doing
 
-- Round 1: fix (identity.cc `discard_torn_founding`, called at resolve_identity:595), tests
-  (`resolve_torn`, run by case `resolve`), docs (docs/mechanisms/cluster-identity.md, the design
-  table row). Building in the worktree under quiet light.
+- Round 1 code done at 7eba57695 (fix 37b858c76, test vectors 7eba57695); the local build stayed
+  queued (load 47-79 on 16 CPUs), so the round's jobs build it.
 
 ## Next
 
-1. Targeted build + `cluster_server_resolve` in the worktree; commit; evidence round.
-2. Evidence: A2 job (`ctest -R ^cluster_server_resolve$`), A2 fails-without at a mutant
-   (identity.cc without the call), A4 power-loss seed 1 with the Linux build, `campaign verify --for A5`? (CI by push).
+1. Read the four jobs; on a compile or test failure, fix, cancel what it supersedes, resubmit.
+2. When they pass: State "ready for review" (durability lens), with CI (A5) green on the push.
 
 ## Blocked on
 
@@ -71,16 +69,13 @@ discarding still reads as torn founding. Also in docs/mechanisms/cluster-identit
 
 ## Evidence
 
-Jobs prove criteria by their tags (`--for A1`); paste `campaign brief`'s generated table here.
-Write the rows of [artifact], [decision] and [manual] criteria (a `path`, a decision id, who
-checked what). A row cites only what proves its criterion: every job it names passed at the code,
-or is a fails-without result that still holds; a proof job still running stays in its row, where
-`land` waits for it. Name the other jobs you examined, failures included, below the table (`campaign brief`
-lists failed jobs no journal names), and answer each message by its id (msg-N).
-
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | the "A1" section above (identity.cc and consensus 1f288fc1 admission_join.h at file:line); docs/mechanisms/cluster-identity.md |
+| A2 | 261231-152852-f6c231 (cluster_server_resolve runs resolve_torn, with state_files, join, clusters, at 36e0fd2cb, pending); fails-without 261231-152901-bc022e (the same at mutant `torn-founding-no-discard` cea346a77: the call removed, pending) |
+| A3 | the "A3" section above (identity.cc:317, server.cc:817-850) |
+| A4 | 261231-152925-8aad68 (power_loss_check.sh seed 1 from cluster-gate's branch ba9d5fa29, `--ref GATE`, copying its gate.sh, gate_linux.sh and power_loss_check.sh into the checkout), after the Linux build 261231-152913-39a438 of this commit (pending) |
+| A5 | CI on the pushed branch |
 
 ## Result
 
@@ -90,4 +85,15 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- The mark is ca.key (the quest's first option): founding publishes it, synced, before node.key
+  exists; no join writes it. No new marker file.
+- A torn founding is discarded (node.key, ca.pem, then ca.key last) before either path, so a
+  token start on one joins cleanly instead of carrying a foreign ca.key into founder_record; one
+  rule for both paths rather than a founding-only overwrite.
+- The tests run inside case `resolve` (`resolve_torn`), since registering a new ctest case needs
+  tests/cluster/CMakeLists.txt, outside the file set.
+- A4 runs at this quest's commit with cluster-gate's harness copied in from `--ref GATE`
+  (gate.sh/gate_linux.sh are not on master), so the Linux build is of this commit's src.
+- Suggested to the lead, outside the file set: a row for the torn founding in
+  docs/mechanisms/cluster-membership.md's "Joiner's directory" table, pointing to
+  docs/mechanisms/cluster-identity.md.
