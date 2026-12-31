@@ -1,6 +1,6 @@
 # root-close-answers-pending: journal
 
-State: evidence round at af0737909
+State: waiting on jobs 261230-234110-77f9a6 261230-234116-7115e3 261230-234124-98844e 261230-234131-2842ab 261230-234141-03d4f8 261230-234150-b7cc49 261230-234159-91eb0e 261230-234211-5340a6 261230-234220-2c7146 261230-234241-7c2c0d 261230-234259-603042 261230-234309-3bb24c (evidence round at af0737909)
 Quest: .campaign/xapiand/quests/root-close-answers-pending.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -21,13 +21,9 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Lead: the converge ruling (Blocked on). Then queue the rest of round 3 at the head, which converge refused:
-   `campaign verify root-close-answers-pending` (suite build-test); test_node at mutant Xapiand:b7c427e00 and
-   unbind-reserve at mutant Xapiand:b117fd48b, each `--for A3 --fails-without` (commands as 9dd97c's, `-R
-   "^test_node$"` and `-R "^cluster_cert_renewal_unbind-reserve$"`); TSan 25x as 4267bd's at the head (`--for A5`).
-2. Lead: a re-review of F2's fix (correctness, round 3's split); add tests/cluster/test_cluster_node.cc (Rulings
-   17) and, for the class's two untested sites, tests/test_node.cc to the file set.
-3. Lead: confirm F1 with 201b25 + 914a50; rule N1 (Rulings 9).
+1. Lead: when the round's jobs pass, the design re-review of af0737909 (D1, G1); add src/manager.h and
+   tests/test_node.cc to the file set (Rulings 20) and tests/cluster/test_cluster_node.cc (Rulings 17).
+2. Lead: confirm F1 with 201b25 + 914a50; rule N1 (Rulings 9); design N3, N5 (owner's calls), N4 (hunt row).
 
 ## Round 3: the stop's lifecycle and class sweep
 
@@ -96,33 +92,31 @@ quiesce and Stop 2's drains: none checks the abandon point's time, and test_node
 
 ## Blocked on
 
-Lead: converge (`campaign brief`: 6 evidence rounds since the last decision); it refused this round's mutants and
-TSan, and `verify --for A5` (A5 is [ci]). Queued before the refusal: teardown + test_node 261230-224748-9dd97c.
-Recommendation: `campaign converge root-close-answers-pending --ruling` with the design that ends the class (Round 3
-above): "A step whose end at its bound abandons the stop (quiesce, Stop 1's wait, Stop 2, Stop 3, unbind) abandons
-at the stop's bound; only the steps that go on past their end (the control's first drain, Stop 1's graces, the
-chores' cancel) end by `Server::before_unbind(deadline)`." It keeps Rulings 14's reserve for unbind where it buys a
-75 -> 0, and the tests' contract "the stop ends at its bound" (Rulings 19). It changes Rulings 14's "Stop 3 joins by
-`deadline - unbind_reserve`": Stop 3 joins by the deadline again. Alternative: keep e15 as ruled and change
-test_node's two expectations (outside the file set), which ends abandoned stops 1.5 s early for nothing (not
-recommended).
+Nothing for this round: the converge ruling is the lead's (quest file, 2026-12-30) and waits for a design APPROVE
+after af0737909.
 
 ## Evidence
 
 Jobs prove criteria by their tags (`--for A1`); paste `campaign brief`'s generated table here. A row cites only
 what proves its criterion. Name the other jobs examined below the table; answer each message by its id (msg-N).
 
-Round 3 (code Xapiand:96698255b, evidence round at b1080e179): teardown tests + test_node 261230-224748-9dd97c
-(A1-A3, pending); the rest held by converge (Next 1). Rows move to round 3's ids once its jobs pass.
+Round 3 (code Xapiand:af0737909, evidence round at 3f8e649b6): suite build-test 261230-234110-77f9a6; teardown +
+test_node 261230-234116-7115e3 (A1-A3); mutants, each `--for A3 --fails-without` (must fail): 98844e pre-drain at
+master's bound (a6df15601), 2842ab graces from D (27dc63775), 03d4f8 cancel goes on at S (a3c5f4b48), b7cc49 Stop 2
+at S (f74fcae9d), 91eb0e wait and join at S (4730a73a6), 5340a6 unbind at S (7b4f2c9f7), 2c7146 no reserve
+(06dc83ed3: unbind-reserve and the table). Probes (--long, no criterion): TSan 25x 261230-234241-7c2c0d; ASan
+held-chore 3x at the head 261230-234259-603042 (must pass), at mutant a3c5f4b48 261230-234309-3bb24c (expected to
+fail: ASan's use-after-free, or the test's FAIL). Superseded by af0737909: 261230-224748-9dd97c passed at 96698255b
+(teardown + test_node); the 96698255b mutants b7c427e00 and b117fd48b were never queued.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | <round 3: 9dd97c (close-join)>; fails without: 261230-073845-979c10 |
-| A2 | <round 3: 9dd97c (close-run, close-record)>; fails without: 261230-073849-3f951b, 261230-073852-6d878a |
-| A3 | <round 3: 9dd97c (unbind-bound, unbind-bound-closed, unbind-reserve, closed_unbind, test_node)>; fails without: 261230-073842-ab2100, 261230-073855-4c7971, <mutants b7c427e00, b117fd48b: not queued> |
+| A1 | <7115e3 (close-join)>; fails without: 261230-073845-979c10 |
+| A2 | <7115e3 (close-run, close-record)>; fails without: 261230-073849-3f951b, 261230-073852-6d878a |
+| A3 | <7115e3 (unbind-bound, unbind-bound-closed, unbind-reserve, closed_unbind, test_node)>; fails without: 261230-073842-ab2100, 261230-073855-4c7971, <98844e, 2842ab, 03d4f8, b7cc49, 91eb0e, 5340a6, 2c7146> |
 | A4 | <none passed: 288abb failed (seed-rejoin x100, lead's, not examined)>; 261230-010311-07a688 (500 ms mutant) |
-| A5 | [ci] CI on the pushed branch; <suite and TSan 25x at round 3: not queued> |
-| A6 | `docs/mechanisms/node-teardown.md` |
+| A5 | [ci] CI on the pushed branch; suite <77f9a6>; TSan 25x <7c2c0d> |
+| A6 | `docs/mechanisms/node-teardown.md`, `docs/mechanisms/stop.md` ("The bound of each step") |
 
 Round 2's failures (code Xapiand:4a9b40b93): suite 261230-141650-fd7747 failed test_node's
 `shutdown_abandons...` (:1435, :1436) and `registry_that_cannot_close...` (:2126): introduced by e15ef5331 (Round 3's
