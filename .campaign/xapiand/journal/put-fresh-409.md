@@ -1,6 +1,6 @@
 # put-fresh-409: journal
 
-State: working (the lead's option (a): a forwarded write runs to its call's deadline less reply_allowance)
+State: blocked on lead: msg-1648, tests/cluster/test_route.cc into the file set (Blocked on); the fix is committed, its evidence round waits
 Quest: .campaign/xapiand/quests/put-fresh-409.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -29,12 +29,19 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   Xapiand:682e46166) and tests/test_relay_deadline_http.py (Xapiand:950651f3a): local, fix 34 checks ok; mutant (the
   deadline files at master, switches kept) 13 FAIL: 504 in 4.01 s with the document stored after, 504 in 7.96 s
   for the late forward. tests/cluster/test_route.cc's FakeGroup needs the new parameter: msg-1648, Blocked on.
+- Fix committed, Xapiand:5430031d9 (src only; test_route.cc's two lines left out, so xapiand_cluster_test_route does
+  not build at this head; not pushed). Local, with test_route.cc's change applied: cluster_route_* 16/16 passed;
+  test_relay_deadline_http 34 ok. TSan repro shape (run.sh, 3 concurrent three-node runs, 8 hogs, 2 rounds each):
+  0 of 5184 PUTs answered 504, every PUT 2xx (before: 32 of 2592). request_deadline_waits: 4 FAIL at this head,
+  all doc rows (Result has them; 0 failures with them applied to a copy); census and selftest passed.
 
 ## Next
 
-1. On msg-1648 (Blocked on): commit the fix with tests/cluster/test_route.cc; the TSan repro shape (3 runs beside
-   8 hogs) at the fix; then the evidence round (A2, A3, the relay test, each with fails-without at the new mutant;
-   A4 TSan 25x with the relay test).
+1. Once tests/cluster/test_route.cc is in the set: commit the FakeGroup parameter (the diff under Blocked on), then
+   the evidence round at that head: A2 (test_put_fresh_http), A3 (test_put_fresh_node), the relay test, each with
+   fails-without at a new mutant (handler.cc, index_resolver_lru.{cc,h}, write_route.{h,cc}, http_relay.{h,cc},
+   tests/cluster/test_route.cc at master; search_views.cc at Xapiand:682e46166, the switches without the fix);
+   A4 TSan 25x of 35fba4's command plus test_relay_deadline_http; inputs src/**,CMakeLists.txt,cmake/**,tests/**.
 
 ## Cause (A1)
 
@@ -90,6 +97,11 @@ offers stopped at 10 refusals with a 500, so the mismatch was hidden here, not a
   serve_stream, which now take the deadline they run by; the edit is the parameter only (two lines, compile only).
   Options: (a) recommended, add tests/cluster/test_route.cc to the set; (b) carry the deadline in rpc::Relayed as a
   member never encoded, leaving the interface as it is (a wire struct holding a local value: not recommended).
+  The diff, in FakeGroup (tests/cluster/test_route.cc:98 and :139):
+  `serve(rpc::Relayed request, std::string body, rpc::Clock::time_point) override` and
+  `serve_stream(rpc::Relayed request, std::shared_ptr<cluster::StreamedBody> body, rpc::Clock::time_point) override`.
+- For the lead, not blocking: request_deadline_waits fails at this head (and at the last round's) until
+  request-deadline.md takes the table rows under Result: if CI runs it, A5 waits on root-close's hold too.
 
 Earlier, answered by the lead's rulings below: A4's 504s (option (a) ruled), the file set and the schema offers.
 
@@ -212,6 +224,20 @@ its call's; a cut-off leader is bounded by CheckQuorum stepping it down within `
 `LocalWrites` is `HttpRelay` (src/server/http_relay.*): it rebuilds the relayed request as an
 `http::Request` marked relayed in its user data, with the deadline it runs by, and runs `SearchService::handle` on an HTTP reactor (the
 <!-- shard-groups.md:363-364 replacement ends -->
+
+The wait gate's table (tests/test_request_deadline_waits.py reads it; at this head it fails on these four lines,
+three of the settings saves (last round) and two of the test switches; with the rows below applied to a copy of
+the note it reports 227 matches, 171 rows, 0 failures):
+
+<!-- request-deadline.md, added after line 197 begins -->
+| src/server/search_views.cc | `engine::sleep_for(wait)` | a test's switch (XAPIAND_ROUTED_WRITE_LEFT) | no wait unset: a test's delay, to a given time before the request's deadline |
+| src/server/search_views.cc | `engine::sleep_for(until - now)` | a test's switch (XAPIAND_RELAYED_WRITE_DELAY) | no wait unset: a test's delay, to the request's deadline at most (busy past it) |
+<!-- request-deadline.md, added after line 197 ends -->
+
+<!-- request-deadline.md:332 replacement begins -->
+| src/index_resolver_lru.cc | `settings_saves.join(` | the shared settings save, by index (W2) | detached `unrequested` work; each requester its own bound, as a token. A save holds the index's gate to its end |
+| src/index_resolver_lru.cc | `settings_own.join(` | a request's own settings reload (W2) | detached `unrequested` work; the requester its bound, as a token |
+<!-- request-deadline.md:332 replacement ends -->
 
 ## Rulings I made
 
