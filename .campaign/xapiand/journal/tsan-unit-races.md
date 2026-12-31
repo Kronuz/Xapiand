@@ -1,6 +1,6 @@
 # tsan-unit-races: journal
 
-State: blocked on lead: fixes 1 and 2 need files outside the set (shard_group.cc, index_delete.cc) and fix 2 a design ruling; cause 3 open
+State: working: fix 2 option a (ack under the remove gate), R6 test and doc rewrite
 Quest: .campaign/xapiand/quests/tsan-unit-races.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
