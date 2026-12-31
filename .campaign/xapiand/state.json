@@ -21445,6 +21445,21 @@
         "todo": "903448a8"
       },
       "text": "to do, critical path first:\ntodo: resume put-fresh-409 (nothing moved it for 62 min: blocked on root-close-answers-pending (after): the evidence round at f010e5830 passed (A2 1b9478, A3 6ff041, relay 06358c, fails-without 2e6bb2/2e47fa/9bcd87, A4 TSan 8b00bc) and the correctness review is accepted at e00ee8de8. When root-close lands, the lead adds docs/mechanisms/request-deadline.md and shard-groups.md, applies their rows, merges master and reruns the round.; new): `campaign status put-fresh-409`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T09:58:49",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T09:58:49",
+      "by": "campaign",
+      "closed": "both parked: tsan-unit-races until blob-read-at-catchup (fix 1 joins, one review); cluster-gate-rows until put-fresh-409 and cluster-gate",
+      "id": "msg-1665",
+      "settles": {
+        "todo": "18546a18"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster-gate-rows (nothing moved it for 11 h: harness lands early once its CI is green (the lead's rulings below); R8's measured run waits for quest put-fresh-409, the VM rows for cluster-gate's harness on master; new): `campaign status cluster-gate-rows`, or park it with a reason\ntodo: review tsan-unit-races (its journal says waiting on jobs (evidence round at 6ef1bac80; ids follow) 261231-091516-8d3255, 261231-091521-b39990, 261231-091525-df4319, 261231-091529-559044, 261231-091532-613738; then launch its correctness review; new): `campaign set tsan-unit-races status=review`"
     }
   ],
   "pins": [
