@@ -8,8 +8,10 @@ Three nodes, one index of one shard at three copies, its blobs written at the le
 
 1. BEFORE blobs, read back at a follower, which then stops (SIGTERM): its close publishes a bundle with them.
 2. The follower restarts with XAPIAND_COMMIT_PAST_BUNDLE (src/database/shard.cc): its checkpoints commit strata and
-   publish no bundle. AFTER blobs pass half the log's bound, so the follower owes a checkpoint and commits strata
-   past its bundle (P_H > P_b), then gets SIGKILL.
+   publish no bundle. It reads its bundle's blobs back (its index open and current), then AFTER blobs pass half the
+   log's bound, each read back at the follower before the next is written: the follower applies every one from the
+   leader's log, never from an install of the leader's checkpoint (which would reset its measure below half), so it
+   owes a checkpoint and commits strata past its bundle (P_H > P_b), then gets SIGKILL.
 3. The follower restarts with every write's apply slowed (XAPIAND_GROUP_APPLY_DELAY_US): its open truncates the
    volume to the bundle's length, strata's documents through P_H name records past it, and the replay rewrites them
    one entry each APPLY_DELAY_US. Readers send GETs of every blob (a prefix read, the default) to it meanwhile.
@@ -77,8 +79,9 @@ def call(port: int, method: str, path: str, body: bytes | None = None) -> tuple[
         return 0, f"{type(e).__name__}: {e}".encode()
 
 
-def put_blobs(leader: t.Process, names: list[str], blobs: dict[str, bytes]) -> bool:
-    """Each named blob PUT at the leader (quorum), retried on a 503: whether every one landed."""
+def put_blobs(leader: t.Process, names: list[str], blobs: dict[str, bytes], follower: t.Process | None = None) -> bool:
+    """Each named blob PUT at the leader (quorum), retried on a 503, and read back at `follower` byte-equal before the
+    next: whether every one landed (and was read back)."""
     for name in names:
         blobs[name] = os.urandom(BLOB_BYTES)
         got = (0, b"")
@@ -90,7 +93,12 @@ def put_blobs(leader: t.Process, names: list[str], blobs: dict[str, bytes]) -> b
 
         if not t.until(landed, 30.0, 0.25):
             return t.check(False, f"{INDEX}: {name} written at {leader.name} ({got[0]} {got[1][:120]!r})")
-    return t.check(True, f"{INDEX}: {len(names)} blobs of {BLOB_BYTES >> 10} KiB written at {leader.name}")
+        if follower is not None:
+            ok, said = rc.read_back(follower, f"/{INDEX}/{name}", "application/octet-stream", blobs[name].__eq__)
+            if not ok:
+                return t.check(False, f"{INDEX}: {follower.name} (the follower) reads {name} back ({said})")
+    at = f", each read back at {follower.name} before the next" if follower is not None else ""
+    return t.check(True, f"{INDEX}: {len(names)} blobs of {BLOB_BYTES >> 10} KiB written at {leader.name}{at}")
 
 
 class Readers:
@@ -183,7 +191,13 @@ def test_blob_visibility(binary: str, root: Path) -> None:
         follower = launch(name, env={"XAPIAND_COMMIT_PAST_BUNDLE": "1"})
         if not t.check(follower.ready(), f"{name} restarts with XAPIAND_COMMIT_PAST_BUNDLE"):
             return
-        if not put_blobs(leader, [f"a{i}" for i in range(AFTER)], blobs):
+        for blob in list(blobs):
+            ok, said = rc.read_back(follower, f"/{INDEX}/{blob}", "application/octet-stream", blobs[blob].__eq__)
+            if not t.check(
+                ok, f"{INDEX}: {name} reads {blob} back after its restart ({said if not ok else 'byte-equal'})"
+            ):
+                return
+        if not put_blobs(leader, [f"a{i}" for i in range(AFTER)], blobs, follower):
             return
         past = None
 
