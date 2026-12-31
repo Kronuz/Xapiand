@@ -101,3 +101,13 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 - R10 counts first-write latency from one client on --probes indexes, apart from the creation (8 clients), so the
   latency is not queueing; the remaining R10 items (retained turn log, keepalives, root costs) are listed in the
   doc as not harnessed yet.
+
+## Rulings (lead)
+
+- 2026-12-31, Blocked on 1: the 409 is quest put-fresh-409 (high risk). The harness lands now as an increment
+  (`land --upto` at f605c561b once its CI is green); R8's measured run waits for put-fresh-409.
+- Blocked on 2: the VM rows wait for gate_vm's GuestCluster on master (cluster-gate's harness increment) and guests
+  with alpha.11's libraries (libicu74 and the rest); the lead adds that to cluster-gate's harness landing.
+- The two signals (ingest 3-6x slower than alpha.11; groups created at ~6/s) are recorded on hunt.md as leads,
+  not measurements; R8 and R10 measure them at the release candidate under exclusive holds.
+
