@@ -1,6 +1,6 @@
 # blob-read-at-catchup: journal
 
-State: working (the live TSan sets' lost forced state, fix 165a8564d; local TSan iteration)
+State: waiting on jobs (evidence round at 165a8564d; ids follow)
 Quest: .campaign/xapiand/quests/blob-read-at-catchup.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -85,9 +85,15 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   lead"), the group's close (a SIGKILL skips it). Local reproduction before the fix: 2 failures in 3 rounds (run1 r1,
   run2 r2).
 
+- Local TSan iteration at 165a8564d (build in .scratch, xapiand only): 12 of 12 live rounds passed (2 sets of 6 run
+  side by side), each "serves while it replays to strata's durable head 39 from its bundle at 7", the hold ended by a
+  read, 4 503 and no 500. The settle site fired in 2 of the 12 ("commits a merge's output at 39 past its last bundle at
+  7", 4.7 ms after the owed commit in one), and both reopens still served below P_H: the path that failed 3 of 25
+  rounds at 924bceb29 now keeps the forced state. Mutant for the fails-without: mutant/blob-read-at-catchup-no-gate-r2
+  (cc9a91d8f, the gate's 3 lines removed atop 165a8564d; never pushed).
 ## Next
 
-1. The evidence round at 924bceb29 (ids in State). Then the correctness review.
+1. The evidence round at 165a8564d (ids in State). Then the correctness review.
 
 ## Blocked on
 
@@ -146,6 +152,9 @@ and what it leaves open. Results and how it works go in the docs of the reposito
   head); never pushed.
 - R8 No local build this round: since the passing probe 261230-210128-992e8f the code changed only by the strata
   pin (header-compatible) and a master test file; the round's jobs build incrementally in the quest's slot.
+- R10 XAPIAND_COMMIT_PAST_BUNDLE covers settle_merges's owed checkpoint too (165a8564d): the switch's contract is that no
+  checkpoint a follower takes publishes a bundle; settle commits strata alone and leaves the measure, so the owed
+  checkpoint still fires and logs the line the test waits on. Test-only switch, inert when unset.
 - R9 The window is a handshake, not a longer sleep: the replay's hold ends when a blob read arrives at the
   unreadable replica (in-process: the hold and the read share the process), bounded by the test's 60 s. Holding the
   chore is safe for the reads: the volume read runs on the index's own chores, not the group's.
