@@ -1,6 +1,6 @@
 # dump-cli-hang: journal
 
-State: waiting on jobs (evidence round at ff6c8d9a4ba4; ids follow)
+State: waiting on jobs 261231-015305-7967e7 (evidence round at ff6c8d9a4ba4)
 Quest: .campaign/xapiand/quests/dump-cli-hang.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -45,7 +45,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 Cause (A1): the pool's control loop is the manager's control host, set in its constructor (src/manager.cc:545), and a command (--dump, --restore) never runs that loop: it drives its tasks with `engine::sync_wait` (src/main.cc:743, :885, :914). The resolve's settings load is a detached flight (src/index_resolver_lru.cc:779, `settings_loads.join(..., post_detached, ...)`), posted by `DatabasePool::post_detached` (src/database/pool.cc:2139) to that host, so `SingleFlight::join` (src/single_flight.h:221) never runs it inline and its await never ends. Introduced by 0bec7a579 (request-deadline, settings work detached). Stack: ~/.scratch/xapiand/dump-cli-hang/sample-master.txt (main at main.cc:743 in sync_wait, every worker parked).
 | A1 | `.campaign/xapiand/journal/dump-cli-hang.md`: "Cause (A1): the pool's control loop is the manager's control host" |
-| A2 | 261230-225321-955588 (the test at the merged head); 261230-205521-d93d64 (--fails-without at mutant 00c2cfde8: 3 FAIL). Probe: 261230-205524-fd0438 |
+| A2 | 261231-015305-7967e7 (the test at the merged head); 261230-205521-d93d64 (--fails-without at mutant 00c2cfde8: 3 FAIL). Probe: 261230-205524-fd0438 |
 | A3 | `src/main.cc`: "static void make_command_manager()" |
 | A4 | CI on the pushed branch |
 
