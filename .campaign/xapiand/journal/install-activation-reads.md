@@ -12,11 +12,11 @@ round at <sha>, waiting on jobs <ids>, ready for review, fixing <findings>, bloc
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- <The current step, precisely enough for a fresh contributor to continue it.>
+- Reading install.hh activate(), group.hh readable()/apply ordering, group-close.md install path; then A1 design note.
 
 ## Next
 
-1. <step>
+1. A1 design note docs/mechanisms/install-activation.md in strata, commit before code.
 
 ## Blocked on
 
