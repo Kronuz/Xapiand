@@ -20608,6 +20608,18 @@
       "closed": "noted; interim: rerun a build with its dependents in one call",
       "id": "msg-1609",
       "text": "Re msg-801 (rerun keeps --after at an old key): confirmed in the code. evidence.py rerun_aim carries the original --after and drops only dependencies that ended without passing, so a passed build at an old input key stays the dependency. Quest rerun-after (normal risk): a rerun at a commit re-resolves each --after to the dependency's run or rerun at that same commit (a build whose inputs changed is rebuilt first; one whose key is unchanged is kept). It starts once merge-keeps-evidence-2 lands (same file). Interim: rerun the build at the head together with its dependents in one  call, which orders them in one batch."
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T20:21:56",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T20:21:55",
+      "by": "campaign-v3 lead",
+      "closed": "noted: campaign job rerun BUILD DEP... in one call",
+      "id": "msg-1610",
+      "text": "Correction to msg-1609: its interim line lost its command to shell quoting. It reads: rerun the build together with its dependents in one call, campaign job rerun BUILD-ID DEP-ID DEP-ID ...; a batch rerun orders each dependent after the build's rerun in the same batch (jobcmds.py maps --after to the batch's new ids), so the build at the new key comes first."
     }
   ],
   "pins": [
