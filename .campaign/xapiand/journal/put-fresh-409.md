@@ -1,6 +1,6 @@
 # put-fresh-409: journal
 
-State: working (cause named; implementing the fix)
+State: blocked on lead: file set (src/index_resolver_lru.h, three docs) and the schema-offers ruling
 Quest: .campaign/xapiand/quests/put-fresh-409.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -24,10 +24,24 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   "follow rows_ingest_none_t2 threw Version mismatch: the current version is 13" (x2, and 12 x1). Per index, 18
   requests ran a save of the node-local settings ("save ... version=UNKNOWN modified=1"), the settings document's
   versions climbing 1..16. Cause recorded under A1 below.
+- Test reshaped to race each node's first writes: per level INDEXES=3 indexes, right after each create PER_NODE=16
+  writers per node released together, 3 fresh ids each, values in FIELDS=16 new fields (+16 nested). Local
+  probes (quiet light, ~/.scratch/xapiand/put-fresh-409/runN/out.txt):
+  - master (run6): 1 node OK; 3 nodes 409 on every index: 16, 5, 17 of 144 at quorum, 5, 21, .. at none.
+  - settings fix only (run7): 0 409 in 864 PUTs; 3 of 144 answered 500 "Cannot update schema while preparing:
+    Too many retries" (fresh_none1), so A2 needs the schema fix too.
+  - both fixes (run5): every check ok, 1 node and 3 nodes (75 checks).
+  - every document its own new field, both fixes (run4): 504 "shard rpc: timed_out" for 3 and 31 of 144: 144
+    serial root-record schema changes per index outrun the relay's deadline. A schema-change storm's cost, not
+    this quest's; finding F1 below.
+- Fix in the worktree: src/index_resolver_lru.{cc,h} (settings saves by index, uncommitted: the header is outside
+  the file set; patch ~/.scratch/xapiand/put-fresh-409/settings-saves.patch) and src/database/handler.cc (schema
+  offers until the write's deadline, committed).
 
 ## Next
 
-1. Reproduce and name the cause at file:line (A1).
+1. On the lead's answer: commit src/index_resolver_lru.{cc,h} and the docs, then the evidence round (A2
+   fails-without at master, A2 at head, A4 TSan 25x, push for A5).
 
 ## Cause (A1)
 
@@ -54,7 +68,22 @@ in prepare (handler.cc:551-561) loses to concurrent offers of other fields and g
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+The lead, two items:
+
+1. File set. The 409's fix needs one member in src/index_resolver_lru.h, outside the set:
+   `SingleFlight<std::string, IndexSettings> settings_saves;` (saves of one index's settings take turns: a
+   request joins the save in flight, then saves its own settings over the saved ones only where they differ;
+   index_resolver_lru.cc resolve_index_settings). Docs that describe the replaced mechanisms are outside it too:
+   docs/mechanisms/request-deadline.md:111-145 (`settings_own` no longer saves), docs/design/shard-group-host/
+   schema-record.md:51 and docs/perf/x7-loop-stalls.md:178 (`SCHEMA_RETRIES` rounds, "Too many retries").
+   Options: (a) add the header and the three docs to the set (recommended: the member belongs to its owner);
+   (b) a file-static map in the .cc keyed by resolver and path (works; state outside its owner).
+2. Ruling on the schema offers (handler.cc, in the set): a refused offer is made again until the write's own
+   deadline (`bound_.deadline()`), then 503 busy, instead of SCHEMA_RETRIES rounds then 500. Each refusal means
+   another change was saved, so the writes progress; the deadline is the request's, not widened. Without it A2
+   fails at the settings fix alone (run7, 3 x 500). The same change covers update_schema, write_schema and the
+   RESTORE accept (one helper, `offer_refused`). Recommendation: accept; or rule the schema part a quest of its own
+   and narrow A2's shape.
 
 ## Evidence
 
@@ -67,7 +96,21 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | [artifact] "Cause (A1)" above, from the R8 driver's local repro with markers (r8/out-mark) |
+| A2 | pending the evidence round (local: master run6 FAIL 409s, fix run5 ok) |
+| A3 | pending review: no count raised; settings saves joined by index, schema offers by the write's deadline |
+| A4 | pending |
+| A5 | pending |
+
+Findings for the lead:
+- F1: a schema-change storm (every concurrent write a new field) makes each change a serial root-record write and
+  each loser re-index; at 48 writers 31 of 144 PUTs answered 504 at the relay (run4). A batching of concurrent
+  offers per index would cut both; not this quest.
+- F2: load_settings leaves loaded settings `saved` false, so every node's first writable resolve after a load
+  re-saves identical settings (now one save per index, the rest join). Harmless now; a cleanup.
+- F3: DatabaseHandler::update/patch at UNKNOWN_REVISION (handler.cc:806-839, :858-921) still retry a read-merge-
+  write CONFLICT_RETRIES times: 11+ concurrent updates of one id can answer 409. Same class, not a PUT of a new
+  id; left for the lead.
 
 ## Result
 
@@ -77,4 +120,7 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- The 409's fix is at the settings save, not at follow_record_impl (src/manager.cc, outside the set): every
+  writable resolve's save takes turns by index, so every caller is covered, not only the follow.
+- The schema offers' fix is in this quest (pending the lead's ruling above): A2's "every write stored" with a
+  growing schema fails without it.

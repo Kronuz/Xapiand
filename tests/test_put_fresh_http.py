@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 # Copyright © 2026 Germán Méndez Bravo (Kronuz)
 # SPDX-License-Identifier: MIT
-"""Concurrent first PUTs of new ids are stored, never answered 409 (docs/mechanisms/put-fresh.md).
+"""Concurrent first PUTs of new ids are stored, never answered 409 (docs/mechanisms/request-deadline.md).
 
 A PUT without an expected version of an id that does not exist has no version to conflict with. Each case creates
-an index of three shards and sends WRITERS threads of PUTs of fresh ids at once, each document with a field no other
-has, so every write grows the schema while the others do:
+INDEXES indexes of three shards per level and, right after each create, PER_NODE writers per node send PUTs of fresh
+ids at once, each document with one of FIELDS new fields: every node's first writes of the index race (each saves the
+node's settings of the index, which it has not seen yet) and every write grows the schema while the others do.
 
 - one: a cluster of one node (the schema in the shards' metadata), at ack=quorum;
-- three: three nodes, three copies of each shard (the schema in the root's record), the PUTs spread over the
-  nodes, at ack=quorum and at ack=none.
+- three: three nodes, three copies of each shard (the schema in the root's record), at ack=quorum and at ack=none.
 
 Checked: no answer is 409; each PUT is answered 2xx (a 503 with Retry-After, which applied nothing, is sent again
 until LANDED); every document reads back at every node with its own field's value; the index's search counts
@@ -39,8 +39,10 @@ import test_replica_checkpoint as rc
 
 import spawn_user
 
-WRITERS = 16  # concurrent clients
-DOCS = 160  # fresh ids per level, each with its own field
+PER_NODE = 16  # concurrent writers per node, released together
+PER_WRITER = 3  # fresh ids each writer PUTs, each with its own field
+INDEXES = 3  # indexes per level, each a race of first writes
+FIELDS = 16  # new fields per index: the first writes' schema changes race
 LANDED = 60.0  # seconds a PUT resends its 503s with Retry-After
 VISIBLE = 30.0  # seconds a document has to read back
 DEADLINE = 10 * 60  # the whole run, in seconds
@@ -48,11 +50,15 @@ CORPUS = [json.loads(line) for line in Path(os.environ.get("PUT_FRESH_CORPUS", o
 SETTINGS = {"_settings": {"number_of_shards": 3}, "_schema": {"_type": "object", "common": {"_type": "keyword"}}}
 
 
+def field(k: int) -> str:
+    return f"f{k % FIELDS}"
+
+
 def doc(k: int) -> dict[str, object]:
-    """Document `k`: a field no other document has, beside a shared one (a probe's corpus document instead)."""
+    """Document `k`: its value in one of FIELDS new fields, beside a shared one (a probe's corpus document instead)."""
     if CORPUS:
         return {key: v for key, v in CORPUS[k % len(CORPUS)].items() if key != "_id"} | {"f": k}
-    return {"common": f"c{k % 7}", f"f{k}": k, "nested": {f"g{k}": f"v{k}"}}
+    return {"common": f"c{k % 7}", field(k): k, "nested": {field(k): f"v{k}"}}
 
 
 def put(port: int, path: str, body: dict[str, object]) -> tuple[int, str]:
@@ -67,20 +73,22 @@ def put(port: int, path: str, body: dict[str, object]) -> tuple[int, str]:
         time.sleep(float(retry))
 
 
-def ingest(nodes: list[t.Process], index: str, query: str) -> dict[int, tuple[int, str]]:
-    """DOCS fresh ids PUT by WRITERS threads, each id sent to the nodes in turn: each id's last answer."""
+def ingest(nodes: list[t.Process], index: str, query: str, docs: int) -> dict[int, tuple[int, str]]:
+    """`docs` fresh ids PUT by PER_NODE writers per node, released together, writer w at node w mod the nodes: each
+    id's last answer."""
     answers: dict[int, tuple[int, str]] = {}
     lock = threading.Lock()
-    start = threading.Barrier(WRITERS)
+    writers = PER_NODE * len(nodes)
+    start = threading.Barrier(writers)
 
     def writer(w: int) -> None:
         start.wait()
-        for k in range(w, DOCS, WRITERS):
-            answer = put(nodes[k % len(nodes)].http, f"/{index}/d{k}{query}", doc(k))
+        for k in range(w, docs, writers):
+            answer = put(nodes[w % len(nodes)].http, f"/{index}/d{k}{query}", doc(k))
             with lock:
                 answers[k] = answer
 
-    threads = [threading.Thread(target=writer, args=(w,), daemon=True) for w in range(WRITERS)]
+    threads = [threading.Thread(target=writer, args=(w,), daemon=True) for w in range(writers)]
     for thread in threads:
         thread.start()
     for thread in threads:
@@ -98,7 +106,7 @@ def stored(p: t.Process, index: str, k: int) -> bool:
         return False
     if CORPUS:
         return isinstance(got, dict) and got.get("f") == k
-    return isinstance(got, dict) and got.get(f"f{k}") == k and got.get("nested", {}).get(f"g{k}") == f"v{k}"
+    return isinstance(got, dict) and got.get(field(k)) == k and got.get("nested", {}).get(field(k)) == f"v{k}"
 
 
 def counted(p: t.Process, index: str) -> int | None:
@@ -111,13 +119,14 @@ def counted(p: t.Process, index: str) -> int | None:
         return None
 
 
-def all_counted(p: t.Process, index: str, totals: list[int | None]) -> bool:
+def all_counted(p: t.Process, index: str, docs: int, totals: list[int | None]) -> bool:
     totals.append(counted(p, index))
-    return totals[-1] == DOCS
+    return totals[-1] == docs
 
 
 def checked(nodes: list[t.Process], index: str, query: str) -> None:
-    answers = ingest(nodes, index, query)
+    docs = PER_NODE * len(nodes) * PER_WRITER
+    answers = ingest(nodes, index, query, docs)
     conflicts = sorted(k for k, (status, _) in answers.items() if status == 409)
     t.check(
         not conflicts,
@@ -126,12 +135,12 @@ def checked(nodes: list[t.Process], index: str, query: str) -> None:
     )
     refused = sorted(k for k, (status, _) in answers.items() if not 200 <= status < 300)
     t.check(
-        len(answers) == DOCS and not refused,
-        f"{index}{query}: every PUT of {DOCS} is answered 2xx ({len(answers)} answered, {len(refused)} not: "
+        len(answers) == docs and not refused,
+        f"{index}{query}: every PUT of {docs} is answered 2xx ({len(answers)} answered, {len(refused)} not: "
         f"{[(k, answers[k][0], answers[k][1][:120]) for k in refused[:3]]})",
     )
     for p in nodes:
-        missing = set(range(DOCS))
+        missing = set(range(docs))
 
         def read_back(p: t.Process = p, missing: set[int] = missing) -> bool:
             missing.difference_update([k for k in sorted(missing) if stored(p, index, k)])
@@ -143,8 +152,8 @@ def checked(nodes: list[t.Process], index: str, query: str) -> None:
         )
         totals: list[int | None] = []
         t.check(
-            t.until(partial(all_counted, p, index, totals), VISIBLE, 0.2),
-            f"{index}{query}: {p.name}'s search counts {DOCS} ({totals[-1:]})",
+            t.until(partial(all_counted, p, index, docs, totals), VISIBLE, 0.2),
+            f"{index}{query}: {p.name}'s search counts {docs} ({totals[-1:]})",
         )
 
 
@@ -159,8 +168,9 @@ def test_one(binary: str, root: Path) -> None:
     try:
         if not t.check(node.ready(), "node1 ready"):
             return
-        if create([node], "fresh_one", 0):
-            checked([node], "fresh_one", "?ack=quorum")
+        for n in range(INDEXES):
+            if create([node], f"fresh_one{n}", 0):
+                checked([node], f"fresh_one{n}", "?ack=quorum")
     finally:
         node.stop()
 
@@ -171,9 +181,10 @@ def test_three(binary: str, root: Path) -> None:
         if not rc.start(binary, root, nodes):
             return
         for level in ("quorum", "none"):
-            index = f"fresh_{level}"
-            if create(nodes, index, 2):
-                checked(nodes, index, f"?ack={level}")
+            for n in range(INDEXES):
+                index = f"fresh_{level}{n}"
+                if create(nodes, index, 2):
+                    checked(nodes, index, f"?ack={level}")
     finally:
         for p in nodes:
             p.stop()
