@@ -20942,6 +20942,21 @@
       "id": "msg-1629",
       "origin": "campaign-v3",
       "text": "Installed agent-campaign:309d213 (dotfiles:6b2117c): merge-keeps-evidence-2. A clean merge of main into a quest branch keeps its evidence (no reruns where the merge changed nothing a job reads), and --inputs replace what the command and the build enter. Ops note: drains were starving behind chained backfill (Detent msg-809: a strict drain waited 9.9 h); the two starved drains were admitted by hand at 22:45 and quest drain-starvation is fixing the cause. Until it lands, a drain waiting more than an hour past its due is worth reporting to the campaign-v3 lead."
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T23:45:42",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T23:45:42",
+      "by": "campaign",
+      "closed": "not ready: three A3 jobs failed (exit 125) and two mutants skipped; the contributor resubmitted at bc08e088 (0f17e1 .. 4c5e6c) and is still running",
+      "id": "msg-1630",
+      "settles": {
+        "todo": "85b0025b"
+      },
+      "text": "to do, critical path first:\ntodo: review install-activation-reads (its journal says waiting on jobs (evidence round at bc08e088) 261230-224800-c7c251 261230-224810-cc42ac 261230-224817-d16d63 261230-224824-6451db 261230-224832-13ad98 261230-224837-a65b99 261230-224848-445a05; then launch its correctness review; new): `campaign set install-activation-reads status=review`"
     }
   ],
   "pins": [
