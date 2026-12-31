@@ -1,6 +1,6 @@
 # cluster-gate-rows: journal
 
-State: working
+State: working: building the rows' harness (failover loop, comparison driver, group samplers) with smokes
 Quest: .campaign/xapiand/quests/cluster-gate-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,11 +12,11 @@ round at <sha>, waiting on jobs <ids>, ready for review, fixing <findings>, bloc
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- <The current step, precisely enough for a fresh contributor to continue it.>
+- Round 1: harness/cluster/rows* + docs/gates/cluster-rows.md; smokes as light jobs, not tagged --for.
 
 ## Next
 
-1. <step>
+1. Write rows_failover.py, rows_compare.py, rows_groups.py; smoke each as a job.
 
 ## Blocked on
 
