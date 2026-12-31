@@ -37,6 +37,7 @@ import signal
 import sys
 import threading
 import time
+from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 
@@ -44,9 +45,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "cluster"))
 import test_cluster_process as tcp
 
 STOPS = 6
-COMMITS = 20
-CUT_WAIT = 8.0
-TURN_HOLD = 2.0  # XAPIAND_TURN_HOLD_MS
+COMMITS = 4
+CUT_WAIT = 2.0
+TURN_HOLD = 0.3  # XAPIAND_TURN_HOLD_MS: below the election timeout (1 s), so the write places while it leads
 CASES = ("install", "random")
 KEYS = 8
 SETTINGS = '{"_settings":{"number_of_shards":1,"number_of_replicas":2}}'
@@ -92,16 +93,16 @@ def serves(p: tcp.Process, what: str, value: str | None = None) -> bool:
     return ok
 
 
-def deposed_while_placed(nodes: dict[str, tcp.Process]) -> None:
-    """CASE install: the leader holds its turn on a write placed in its log that no follower has; it stops, the
-    others elect a leader whose commits cut the log past that write, and it resumes behind the cut, so an install
-    catches it up and its placement never applies there."""
+def deposed_while_placed(nodes: dict[str, tcp.Process], start: Callable[[str], tcp.Process]) -> None:
+    """CASE install: the leader holds its turn on a write while both followers are killed; it stops, the restarted
+    followers elect a leader whose checkpoint cuts the log, and it resumes behind the cut, so an install catches it
+    up. The write's schema record read in its turn needs the root's quorum, so at master the write is refused before
+    its placement: placing it in the leader's log alone needs the hold past that read (shard.cc, write_document)."""
     name = leader(nodes)
     if not tcp.check(name is not None, "some node logs that it leads dt"):
         return
     assert name is not None
     old = nodes[name]
-    others = [p for n, p in nodes.items() if n != name]
     answered: list[tuple[int, str]] = []
 
     def held() -> None:
@@ -117,14 +118,20 @@ def deposed_while_placed(nodes: dict[str, tcp.Process]) -> None:
     writer.start()
     # The write removes the marker once its turn is taken, past its root lookup, then holds the turn TURN_HOLD.
     tcp.check(tcp.until(lambda: not marker.exists(), 30.0, 0.01), f"the held write takes {old.name}'s turn")
-    for p in others:
-        os.kill(p.process.pid, signal.SIGSTOP)
+    # Killed, not stopped: a stopped follower's socket would buffer the append and take it at its resume.
+    followers = [n for n in nodes if n != name]
+    for n in followers:
+        nodes[n].process.kill()
+        nodes[n].process.wait()
     try:
-        time.sleep(TURN_HOLD + 1.0)  # proposed and placed in the leader's log alone: the turn waits for its apply
+        time.sleep(TURN_HOLD + 0.4)  # placed in the leader's log alone: the turn waits for its apply
         os.kill(old.process.pid, signal.SIGSTOP)
-    finally:
+        others = [start(n) for n in followers]
         for p in others:
-            os.kill(p.process.pid, signal.SIGCONT)
+            tcp.check(p.ready(), f"{p.name} restarts")
+    except BaseException:
+        os.kill(old.process.pid, signal.SIGCONT)
+        raise
     try:
         # A leader logs its lead at its first write's ready point: a write through a follower elects and finds it.
         status, body = tcp.landed(
@@ -143,7 +150,10 @@ def deposed_while_placed(nodes: dict[str, tcp.Process]) -> None:
             status, _, _ = tcp.http_put(new.http, f"/dt/c{i}?commit=true", f'{{"v": "c{i}"}}', timeout=10.0)
             committed += 200 <= status < 300
         tcp.check(committed == COMMITS, f"{new.name} commits {COMMITS} writes, each a checkpoint ({committed} landed)")
-        time.sleep(CUT_WAIT)  # the new leader's autocommit checkpoints them: its log is cut past the stopped leader
+        # The new leader's checkpoint cuts its log past the stopped leader's: only an install catches it up.
+        status, body = tcp.landed(lambda: tcp.http_put(new.http, "/dt/", "", method="COMMIT", timeout=10.0), 30.0)
+        tcp.check(200 <= status < 300, f"{new.name} checkpoints dt ({status} {body[:160]})")
+        time.sleep(CUT_WAIT)
     finally:
         os.kill(old.process.pid, signal.SIGCONT)
     # Writes through the new leader apply at the deposed one, so each of its reads refreshes in its turn.
@@ -205,7 +215,7 @@ def test(binary: str, root: Path, case: str) -> None:
         tcp.check(200 <= status < 300, f"the first write lands ({status} {body[:200]})")
 
         if case == "install":
-            deposed_while_placed(nodes)
+            deposed_while_placed(nodes, start)
             return
         workers = [threading.Thread(target=load, args=(i, i < 3), daemon=True) for i in range(6)]
         for w in workers:

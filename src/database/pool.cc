@@ -377,7 +377,7 @@ Turn::release() noexcept
 namespace {
 
 // A test's switch (XAPIAND_TURN_HOLD names a file): a write's turn taken while that file exists removes it and waits
-// XAPIAND_TURN_HOLD_MS (2000) inside the turn first, past the write's root lookup and before its proposal.
+// XAPIAND_TURN_HOLD_MS (2000) inside the turn, before the write's schema record read and its proposal.
 std::chrono::milliseconds
 turn_hold()
 {

@@ -121,5 +121,11 @@ The open lock's holders wait only on loops, and no loop waits on a closer, so no
   The open is refused. Without the refusal the key's group applies B2 while its close chore holds the chore bit.
 - `tests/test_shutdown_applies_follower.py`: three nodes. A follower stops while its leader's ack=none RESTOREs keep
   arriving, until 1.5 s past its Stop 3. It exits 0 with no failed assert and no sanitizer report.
-- Their switches: `XAPIAND_GROUP_APPLY_DELAY_US` slows each write's apply on the group's chore (shard_group.cc), and
-  `XAPIAND_CLOSE_COMMIT_HOLD_MS` holds the close chore's commit inside its chore scope (pool.cc, `h.commit`).
+- `tests/test_deposed_turn.py`: three nodes; the node leading `dt` is stopped past an election, then resumed
+  deposed, and must read every later write within 16 s and stop within 40 s. CASE random does it each round under
+  load; CASE install holds the leader's turn on a write while both followers are killed, then restarts them behind a
+  checkpoint the deposed node can only install.
+- Their switches: `XAPIAND_GROUP_APPLY_DELAY_US` slows each write's apply on the group's chore (shard_group.cc),
+  `XAPIAND_CLOSE_COMMIT_HOLD_MS` holds the close chore's commit inside its chore scope (pool.cc, `h.commit`), and
+  `XAPIAND_TURN_HOLD` (a file's path) holds the next write turn taken while that file exists for
+  `XAPIAND_TURN_HOLD_MS` (2000), then removes the file (pool.cc, `take_turn`).
