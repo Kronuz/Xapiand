@@ -5,20 +5,47 @@
 
 `XapiandManager::join` (`src/manager.cc`) runs the stop in this order, every step inside the one bound
 `shutdown_write_bound` (35 s: `DB_TIMEOUT` 30 s, or `SHUTDOWN_GRACE` 5 s, plus `SHUTDOWN_RESERVE` 5 s), counted
-from the signal. With a cluster, the bound's last `Server::unbind_reserve` (1.5 s) is `Server::unbind`'s: the steps
-that go on past their own end (the control drain, Stop 1's graces, the chores' cancel) end by
-`Server::before_unbind(deadline)`; a step whose end abandons the stop abandons at the deadline itself, since no
-unbind follows an abandon.
+from the signal. Each step's share of it is `XapiandManager::stop_bounds`, the table below.
 
 1. `cluster::Server::quiesce`: membership and the seeds stop, an open node's root closes, and its root reads answer
    unknown from here.
 2. The control drain (`drain_control`), until what is left of the bound is the HTTP stop's two graces and the
    reserve.
 3. Stop 1, the HTTP service: its graces sized from what is left before the reserve, its wait to the deadline.
+   Then the chores' cancel waits for the running chores to the deadline; one still running there is in the awaiter
+   of a task suspended on a stopped loop, so the stop is abandoned and no task is destroyed.
 4. Stop 2: the autocommits stop, and the autocommit and control drains run to the deadline.
 5. Stop 3, the indexes, to the deadline; then `Server::unbind` (a closed node's own root closes, the cluster
    transport drains and unbinds) by the bound itself (D245), past which the stop exits abandoned; Stop 4, the
    journal host.
+
+## The bound of each step
+
+A step either goes on at its end (the next step runs) or abandons the stop (the process exits 75 after Stop 3, and
+no unbind runs). With a cluster whose quiesce was not left, the bound's last `Server::unbind_reserve` (1.5 s) is
+`Server::unbind`'s, and only the steps that go on leave it: they end by S = `Server::before_unbind(D)`, the bound D
+less the reserve. A step that abandons keeps D: a reserve kept there would end the stop early for an unbind that
+does not follow. The quiesce keeps master's slice ahead of Stop 1's graces, since Stop 1 to 3 still run after a quiesce
+that was left. Unbind has at least the reserve whenever the abandoning steps finished by S; one that finishes later
+leaves it what is left. With no cluster, or after a left quiesce, S is D.
+
+| Step | Bound (`stop_bounds`) | At its end |
+|---|---|---|
+| `Server::quiesce` | min(D, max(D - http_stop, start + 250 ms)) | abandons (no unbind; Stop 1 to 3 run) |
+| the control drain ahead of Stop 1 | S - http_stop | goes on (Stop 2 drains the rest) |
+| Stop 1's graces | sized from S - now | goes on (the requests are cut) |
+| Stop 1's wait for the work in flight | D | abandons |
+| the chores' cancel (`IndexChores::cancel_all`) | D | abandons (no task is destroyed) |
+| Stop 2's drains | D | abandons |
+| Stop 3's pool join | D | abandons |
+| `Server::unbind` | D | abandons (nothing unbound) |
+
+`http_stop` is Stop 1's two graces at the full bound. Tests: test_node's `test_the_stop_bounds_follow_the_lifecycle_table`
+(every row, with and without an unbind to follow), `shutdown_abandons...` (Stop 1's wait), `a_chore_running_into...`
+(the cancel), `autocommit_during_the_shutdown_drain...` (Stop 2 at D), `registry_that_cannot_close...` (Stop 3 at D),
+and tests/cluster/test_cert_renewal.cc `unbind-reserve` (a closed node's unbind within the reserve).
+
+## What the drains wait for
 
 A drain waits for two counts: the control loop's tasks and the index registry's detached tasks
 (`DatabasePool::run_detached`). Each registry task ends in its own work:
