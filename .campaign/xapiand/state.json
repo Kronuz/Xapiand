@@ -23032,31 +23032,35 @@
     "blob-read-at-catchup": {
       "accepted": {
         "correctness": {
-          "at": "2026-12-31T08:01:34",
-          "base": "d449c9ec4431bf3e5f36e96306759612f64069e1",
+          "at": "2026-12-31T13:17:45",
+          "base": "5b22c313312e7427e0d99a233cf53e2b9ab97c2b",
           "blobs": {
-            "CMakeLists.txt": "100644:06be412374fe5fee5a2097e4ccd048a2b60b4dae",
+            "CMakeLists.txt": "100644:0e25bd25787fa431ec6dca2e2844f9df18717ef5",
+            "harness/async_allowlist.tsv": "100644:c93b8eb6527efb2c30e6734eada709df3eb68257",
             "src/database/shard.cc": "100644:767d38c6ae494d6869323e7f3e4261530a510dae",
             "src/database/shard_group.cc": "100644:d7247fda63f1d3bad14a56c773783b900241d7c7",
             "src/database/shard_group.h": "100644:f2b35f76ed53df0eb5183f5dbbf10224dde5c23b",
+            "tests/cluster/test_root_close.py": "100755:9066f19b4abe5925b09c3913d1a4ffe673c99e49",
             "tests/test_blob_visibility.cc": "100644:dca633c771097ee5f50177efdbf4ff21a232059a",
             "tests/test_blob_visibility_http.py": "100755:ac239889cc787f5a6c1f954e1b540fbfb94e1802"
           },
           "by": "review",
-          "commit": "d1949225794069d9e4d1f3f237ca978ac7962582",
+          "commit": "18afbd4148742c39be71c0fe1abd78435552d144",
           "criteria": "ba457aa86f6f2b17",
           "diffs": {
             "CMakeLists.txt": "04a6b9e87d245c9e",
+            "harness/async_allowlist.tsv": "524ee586f45a759a",
             "src/database/shard.cc": "9497b0abe7311da9",
             "src/database/shard_group.cc": "ccfd30543d20cdb1",
             "src/database/shard_group.h": "cb49772c35d64990",
+            "tests/cluster/test_root_close.py": "9bab9b7dee1ff747",
             "tests/test_blob_visibility.cc": "56de96d6347a4633",
             "tests/test_blob_visibility_http.py": "b95a664182e3dac8"
           },
           "findings": {},
           "note": "",
-          "review": "2ceeb3cad189261600343108617fb2c35d2bd4b0",
-          "reviewed": "165a8564d110d14ec69f0274fddd027d0ceefcf9",
+          "review": "0cec783efe831eb31ffd6438c543dc380561293d",
+          "reviewed": "18afbd4148742c39be71c0fe1abd78435552d144",
           "verdict": "APPROVE"
         }
       },
@@ -23094,7 +23098,7 @@
       "risk": "high",
       "status": "review",
       "title": "A stored blob is readable whenever the index that points at it is",
-      "updated": "2026-12-31T13:02:39",
+      "updated": "2026-12-31T13:17:45",
       "worktree": "../Xapiand-wt/xapiand/blob-read-at-catchup"
     },
     "branch-triage": {
