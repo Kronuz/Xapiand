@@ -34566,12 +34566,19 @@
       ],
       "milestone": "first-release",
       "needs": [],
+      "parked": "2026-12-31T15:46:28",
       "provides": [],
+      "reason": "F5's holder is in strata (adopt-answers-waiters); the Xapiand follow-up needs shard.cc, shard_group.cc and CMakeLists.txt once those quests land",
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "blocked",
       "title": "A deposed leader's index turn is released: a SIGSTOP never wedges an index",
-      "updated": "2026-12-31T15:45:21",
+      "until": [
+        "adopt-answers-waiters",
+        "blob-read-at-catchup",
+        "tsan-unit-races"
+      ],
+      "updated": "2026-12-31T15:46:28",
       "worktree": "../Xapiand-wt/xapiand/deposed-turn-held"
     },
     "dir-shared-lock": {
