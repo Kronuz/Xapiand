@@ -38646,17 +38646,52 @@
         "CMakeLists.txt",
         "docs/perf/footprint-regression.md"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-31T04:46:38",
+          "ci": {
+            "carried": true,
+            "commit": "4555da3f51c0b34db64e46c87c7f17574fb3f8a9",
+            "runs": [
+              52906907072
+            ]
+          },
+          "commit": "e16007cfb7c2394f72c55a0600c7692eb227167a",
+          "criteria": {
+            "A1": "[decision] PLAN D246: the Region keeps its blocks (its fix measured 1.012 of master, reverted at Xapiand:fdbf7ee12); the gap's sites in docs/perf/footprint-regression.md \"Where the gap's bytes are\" and \"Pending documents on the heap\"",
+            "A2": "261230-231711-fbd148 (measured at 391cb51095a2; 1 merge from main since, none touching its files; ignores docs-only docs/perf/footprint-regression.md)",
+            "A3": "261230-231711-fbd148 (measured at 391cb51095a2; 1 merge from main since, none touching its files; ignores docs-only docs/perf/footprint-regression.md)",
+            "A4": "CI green at 4555da3f51c0 (carried to e16007cfb7c2 across clean merges)"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:Build + unit + smoke",
+              "commit": "4555da3f51c0b34db64e46c87c7f17574fb3f8a9",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "c2600acb3ba90bdf2ad9447b9792644868561d0e",
+          "reason": "",
+          "tested": "e16007cfb7c2394f72c55a0600c7692eb227167a",
+          "waived": {
+            "261230-144352-d20293": "harness failure: the VM build stamp was never flushed before its power-off stop (job.sh now syncs); rerun 263fa2 passed",
+            "261230-231725-f51c80": "harness failure: the VM build stamp was never flushed before its power-off stop (job.sh now syncs); rerun 263fa2 passed"
+          }
+        }
+      ],
       "lenses": [],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "landed",
       "title": "C-wiki's footprint back in e5864abe0's range",
-      "updated": "2026-12-30T15:49:26",
-      "worktree": "../Xapiand-wt/xapiand/footprint-residue"
+      "updated": "2026-12-31T04:46:51",
+      "worktree": ""
     },
     "format-14-kv": {
       "accepted": {},
