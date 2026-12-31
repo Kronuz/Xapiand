@@ -75375,7 +75375,6 @@
       "files": [
         "tests/test_linearizable_rejected*",
         "tests/test_index_delete_node*",
-        "tests/test_node.cc",
         "src/server/http_utils.h",
         "src/engine/error.h",
         ".campaign/xapiand/journal/tsan-unit-races.md"
@@ -75391,7 +75390,7 @@
       "risk": "high",
       "status": "planned",
       "title": "master's TSan unit job green: the three recurring races named and fixed",
-      "updated": "2026-12-31T07:46:14"
+      "updated": "2026-12-31T07:46:26"
     },
     "tuple-buffer-restructure": {
       "accepted": {},
