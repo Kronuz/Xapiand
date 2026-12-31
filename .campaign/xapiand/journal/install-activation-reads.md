@@ -1,6 +1,6 @@
 # install-activation-reads: journal
 
-State: evidence round at bc08e088
+State: waiting on jobs (evidence round at bc08e088) 261230-224800-c7c251 261230-224810-cc42ac 261230-224817-d16d63 261230-224824-6451db 261230-224832-13ad98 261230-224837-a65b99 261230-224848-445a05
 Quest: .campaign/xapiand/quests/install-activation-reads.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -22,7 +22,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Submit the round's jobs (A2 reads + fails-without, A3 crash/plain + existing install ctest + fails-without, A4 TSan); push for A5.
+1. Read the round's jobs; all pass: State ready for review. Pushed quest/xapiand/install-activation-reads at bc08e088 for A5 CI.
 
 ## Blocked on
 
@@ -43,7 +43,11 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | docs/mechanisms/install-activation.md (strata:cdf040c1, updated at strata:d670303c) |
+| A2 | 261230-224800-c7c251 (reads, builds the slot); fails without: 261230-224832-13ad98 (index-first mutant) |
+| A3 | 261230-224810-cc42ac (crash), 261230-224817-d16d63 (plain), 261230-224824-6451db (group_install*/group_repair* ctest at the new order); fails without: 261230-224837-a65b99 (index-first-crash) |
+| A4 | 261230-224848-445a05 (TSan, fresh checkout) |
+| A5 | CI at bc08e088 (pushed) |
 
 ## Result
 
