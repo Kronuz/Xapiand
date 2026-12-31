@@ -1,6 +1,6 @@
 # cluster-gate-rows: journal
 
-State: blocked on lead: harness ready for an early landing at 0c7963196 (smokes 261230-213026-99c0c0, 261230-213029-fc3277 passed; R8 smoke 261230-224126-f5f91f red on a product 409)
+State: harness lands early once its CI is green (the lead's rulings below); R8's measured run waits for quest put-fresh-409, the VM rows for cluster-gate's harness on master
 Quest: .campaign/xapiand/quests/cluster-gate-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
