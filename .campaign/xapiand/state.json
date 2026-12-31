@@ -21244,6 +21244,19 @@
       "closed": "tests/cluster/test_route.cc added to put-fresh-409's set",
       "id": "msg-1648",
       "text": "put-fresh-409 file set: option (a) changes cluster::LocalWrites::serve/serve_stream to take the serving deadline (route_write's in-place serve, serve_forward_write and relay_shard all pass one). tests/cluster/test_route.cc's FakeGroup overrides serve(request, body): it needs the same parameter (one line, compile only). Please add tests/cluster/test_route.cc to put-fresh-409's files; without it the alternative is a non-wire deadline member on rpc::Relayed, which I do not recommend. I proceed with the signature change and check brief before committing."
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T05:21:29",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T05:21:29",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: drain-starvation landed upstream",
+      "id": "msg-1651",
+      "notice": "skill landed e8cef84a95264ea62c1c581b339af0a441cd5894",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:e8cef84 campaign: land drain-starvation (#88)"
     }
   ],
   "pins": [
