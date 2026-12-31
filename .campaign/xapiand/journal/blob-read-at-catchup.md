@@ -1,6 +1,6 @@
 # blob-read-at-catchup: journal
 
-State: waiting on jobs (evidence round at db97aa3ba; ids follow)
+State: waiting on jobs 261231-013744-bda99d 261231-013745-ad9b4e 261231-013833-ab4a60 261231-013755-c5cfe9 261231-013756-cfaff6 261231-013820-884d30 261231-013821-39974a 261231-013822-eb2b3b 261231-013823-17b65f 261231-013824-6152ba 261231-013825-c6fc62 261231-013825-6d7345 (evidence round at db97aa3ba, run at 4f28efd5d)
 Quest: .campaign/xapiand/quests/blob-read-at-catchup.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -95,13 +95,13 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | Doing: the read (shard.cc open's NotLeader return, before readable()); shown live by probe 261230-184326-bf68b6 (mutant: 2144 500s, P_H 39 > P_b 7) |
-| A2 | 261230-185453-87b21e (live test at 88dc5e52a), 261230-185456-a05885 (in-process lone voter), 261230-185501-625869 (fails-without, mutant 6430908bf) |
-| A3 | 261230-185513-ea9492 (kill9 seeds 1-6; host build 261230-185510-3de5ad) |
-| A4 | 261230-185526-2ba7ff (TSan 25x in-process + test_pool blob cases); live 5x5: 261230-185530-e2126d, 261230-185534-ac6e8b, 261230-185538-bda9ad, 261230-185542-057c23, 261230-185546-c11fe6 (TSan build 261230-185522-3e355d) |
-| A5 | [ci] quest branch pushed at the round's head |
+| A1 | 261231-013833-ab4a60 (fails-without at the no-gate mutant 05e3dddd1: the 500 at a follower with P_H > P_b); the read named in Doing (shard.cc open's NotLeader return, before readable()) |
+| A2 | 261231-013744-bda99d (live test), 261231-013745-ad9b4e (in-process lone voter), 261231-013833-ab4a60 (fails-without, mutant 05e3dddd1) |
+| A3 | 261231-013756-cfaff6 (kill9 seeds 1-6, GATE 3e5d9b74e; host build 261231-013755-c5cfe9) |
+| A4 | 261231-013821-39974a (TSan 25x in-process + test_pool blob cases); live 5x5: 261231-013822-eb2b3b, 261231-013823-17b65f, 261231-013824-6152ba, 261231-013825-c6fc62, 261231-013825-6d7345 (TSan build 261231-013820-884d30) |
+| A5 | [ci] quest branch pushed at 4f28efd5d |
 
-Examined, not evidence: probes 261230-210128-992e8f (live test at 5d0e05ff3, passed), 261230-210139-5b60e5
+Examined, not evidence: the round at 88dc5e52a/a7e185224 (its rows were 261230-185453-87b21e, 261230-185456-a05885, 261230-185501-625869, 261230-185513-ea9492, 261230-185526-2ba7ff and the live TSan sets, superseded by this round); probes 261230-210128-992e8f (live test at 5d0e05ff3, passed), 261230-210139-5b60e5
 (A3 diagnostic at d2243ed41, its 4 short-read lines), 261230-210131-e355df (its build); the failed round at 88dc5e52a:
 261230-185453-87b21e, 261230-185501-625869 (both the forced-state check), 261230-185513-ea9492 (A3, 6 short reads),
 261230-185546-c11fe6 (TSan set 5, the forced-state check); probes 261230-184319-c0e5f2 (fix, passed), 261230-184326-bf68b6 (mutant, failed as
