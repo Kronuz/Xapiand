@@ -21799,7 +21799,34 @@
   ],
   "quests": {
     "adopt-answers-waiters": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-31T17:03:01",
+          "base": "b0e267e7f99d2b5203908382bc83076240578be9",
+          "blobs": {
+            "CMakeLists.txt": "100644:d19c0987c9b2d4f820fbab1f0570348d9c73de6d",
+            "docs/mechanisms/group-install.md": "100644:cc78d29bf59be5b795209406fb8ffe3c4bc4671a",
+            "docs/mechanisms/install-activation.md": "100644:fc70cd1d41162bdfb58877101b0260b7b948507e",
+            "include/strata/group/group.hh": "100644:b6f08efb6a7ec1a40c216b69c8054bcf482328e2",
+            "test/group/adopt_waiters_test.cc": "100644:184df424aecc7f52362569dab3b8e41a5655cb9e"
+          },
+          "by": "review",
+          "commit": "3fc4fb58732a17f998865c36960ce186eef979b5",
+          "criteria": "af3cf6b2ad6cfd86",
+          "diffs": {
+            "CMakeLists.txt": "79ddce8c3ccd7368",
+            "docs/mechanisms/group-install.md": "571ee72dd723a350",
+            "docs/mechanisms/install-activation.md": "2505366bc6f9c136",
+            "include/strata/group/group.hh": "65e0b1675c080e1a",
+            "test/group/adopt_waiters_test.cc": "43eeebf8a795448c"
+          },
+          "findings": {},
+          "note": "",
+          "review": "948b9f3f5f8ccc84df0436df12aa2cfa1b13762f",
+          "reviewed": "3fc4fb58732a17f998865c36960ce186eef979b5",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "b0e267e7f99d2b5203908382bc83076240578be9",
       "branch": "quest/xapiand/adopt-answers-waiters",
@@ -21832,7 +21859,7 @@
       "risk": "high",
       "status": "review",
       "title": "An install's activation answers every proposal waiter its image covers",
-      "updated": "2026-12-31T16:26:34",
+      "updated": "2026-12-31T17:03:01",
       "worktree": "../strata-wt/xapiand/adopt-answers-waiters"
     },
     "agents-md": {
