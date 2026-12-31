@@ -1,6 +1,6 @@
 # tsan-unit-races: journal
 
-State: evidence round at ccec0e249
+State: waiting on jobs 261231-161334-ae003f, 261231-161341-50215a, 261231-161345-9706b6, 261231-161350-7e3b1c, 261231-161355-f9aaec, 261231-161402-ff23ff, 261231-161409-7633f5 (evidence round at 65ae73537, fix 1 at ccec0e249)
 Quest: .campaign/xapiand/quests/tsan-unit-races.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -77,10 +77,10 @@ Fix 1 diff (as proposed for A4; committed at ccec0e249 with the work in a named 
 | Criterion | Evidence |
 |---|---|
 | A1 | [artifact] `.campaign/xapiand/journal/tsan-unit-races.md` Doing and `.campaign/xapiand/journal/tsan-unit-races-history.md` (cause 1): 1 at shard_group.cc:804-822 (CI 52944193108 stack; not reproducible on macOS libc++: 075454-a4aa24, 082035-80f0d9); 2 at index_delete.cc:770 vs :774-779 (083521-1b1bf5 fails 4/4 at master's leave, 083522-ef98ea passes 8/8 acking under the gate); 3 moved to hunt.md by the lead (075504-7e2acd 0/20, 082337-266fae rules out a commit flight) |
-| A2 | cause 2 at 6ef1bac80 (pending): foreign-save test 50x, 4 copies stalled, TSan 261231-091516-8d3255; R6 test 50x likewise 261231-091521-b39990; whole test_index_delete_node 4x stalled, TSan 261231-091525-df4319; test_index_delete_node + test_index_delete + test_index_delete_http under ASan 261231-091532-613738. Cause 1: Blocked on 1 |
-| A3 | cause 2 (pending): the foreign-save test at mutant/tsan-unit-races-2 (cc3dc54bd, master's leave) must FAIL, --fails-without, TSan 261231-091529-559044; the same pair at master's order before: 083521-1b1bf5 fails 4/4, 083522-ef98ea passes 8/8. Cause 1: Blocked on 1 |
+| A2 | round 2 at 65ae73537 (pending): cause 1, test_linearizable_rejected (with the 300-round refusal stress) 50x, 4 copies stalled, TSan 261231-161334-ae003f; cause 2, foreign-save test 50x 261231-161350-7e3b1c, R6 test 50x 261231-161355-f9aaec, whole test_index_delete_node 4x 261231-161402-ff23ff (TSan, 4 copies stalled); test_index_delete_node + test_index_delete + test_index_delete_http + test_linearizable_rejected under ASan 261231-161409-7633f5. Round 1 at 6ef1bac80 passed: 8d3255, b39990, df4319, 613738 |
+| A3 | cause 1: the refusal stress test at mutant/tsan-unit-races-1 (b561b7e8f, master's run_blocking, the loop dropping its references 5 ms after it signals) must FAIL, --fails-without, TSan 261231-161341-50215a; control: the fix with the same 5 ms pause, 10x, must pass, probe 261231-161345-9706b6; the plain runs at head: 161334-ae003f. Cause 2: the foreign-save test at mutant/tsan-unit-races-2 (cc3dc54bd) failed as it must, 261231-091529-559044 (index_delete.cc unchanged since); the plain run at head 261231-161350-7e3b1c |
 | A4 | [artifact] `.campaign/xapiand/journal/tsan-unit-races.md` Blocked on 1: the shard_group.cc diff |
-| A5 | CI at the pushed head (pending) |
+| A5 | CI at the pushed head 65ae73537+ (pending) |
 
 Other jobs examined: 075502-b1d264 (index_delete 0/20 at master by load alone), 082336-40e9d3 and 083444-7e20b1
 (void: sleep_for ends the leave), 083445-8883e2 (R6 fails under fix 2a), 085150-8723ae (probe compile error),
@@ -96,6 +96,12 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 (docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
 
 ## Rulings I made
+
+- A3's mutant for cause 1 pauses master's done callback 5 ms after it signals: unpaused, the loop drops its
+  references before the caller reads on macOS (0 of 20, 082035-80f0d9), so CI's slow loop is modeled by the
+  pause; the probe at the fix with the same pause at the same point is its control.
+- Fix 1 moves the work into a named local inside the try rather than a co_await temporary: the frame's end at the
+  block's close does not rest on how a compiler orders a co_await temporary's destruction during unwinding.
 
 - Load model: 4 copies at once, each paused 0.3-0.6 s every 2-4 s (root-leave3-tsan's), not a loaded ctest -j4:
   the three binaries alone build in 30 min; nothing reproduces here by load, so the causes rest on
