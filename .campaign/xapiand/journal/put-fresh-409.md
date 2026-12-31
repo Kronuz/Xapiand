@@ -124,3 +124,14 @@ and what it leaves open. Results and how it works go in the docs of the reposito
   writable resolve's save takes turns by index, so every caller is covered, not only the follow.
 - The schema offers' fix is in this quest (pending the lead's ruling above): A2's "every write stored" with a
   growing schema fails without it.
+
+Lead, 2026-12-31 (answers the Blocked on items):
+1. Option (a): src/index_resolver_lru.h, docs/design/shard-group-host/schema-record.md and docs/perf/x7-loop-stalls.md
+   are in the set. docs/mechanisms/request-deadline.md is held by root-close-answers-pending (active): write the
+   replacement for its lines 111-145 under "Result" here; the lead applies it once root-close lands, or adds the file
+   to this set then, whichever comes first.
+2. Accepted: a refused schema offer is made again until the write's own deadline, then 503 busy, in one helper for
+   update_schema, write_schema and the RESTORE accept. Each refusal is another writer's saved change, so the writers
+   progress (lock-free), and the deadline is the request's own (D16), matching turn-deadline's busy answer. Add a
+   test that a refused offer past the deadline answers 503 busy (not 500), and keep A3's "no larger count" check.
+
