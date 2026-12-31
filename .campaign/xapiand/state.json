@@ -22615,7 +22615,8 @@
         "src/database/shard_group.cc",
         "src/database/shard_group.h",
         "src/database/shard.cc",
-        "tests/test_blob_visibility*"
+        "tests/test_blob_visibility*",
+        "CMakeLists.txt"
       ],
       "landed": [],
       "lenses": [
@@ -22630,7 +22631,7 @@
       "risk": "high",
       "status": "active",
       "title": "A stored blob is readable whenever the index that points at it is",
-      "updated": "2026-12-30T20:48:35",
+      "updated": "2026-12-31T04:47:31",
       "worktree": "../Xapiand-wt/xapiand/blob-read-at-catchup"
     },
     "branch-triage": {
