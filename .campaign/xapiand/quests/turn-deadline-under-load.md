@@ -24,7 +24,10 @@ apply (a joined commit that ended after its waiter gave up)? If so, that answer 
   retry-safe 503 (it is a 504 unknown outcome, or it waits for its commit), with a test that fails without the fix
   (a FAIL line); or, if A1 shows every 503 unapplied, the harness counts busy 503s as unacknowledged, stated with
   A1's evidence.
-- A3 t7_asan passes on arm64 CI at the landed commit (failures as the row defines them == 0, model_equals_dump).
+- A3 t7 as CI runs it (ASan+UBSan, 600 s, SIGTERM at 300 s) shows zero writes where the model and the dump differ,
+  locally at the head, and the same with the turn timeout cut to 0.3 s (a probe build that never lands): jobs
+  tagged `--for A3`. arm64's t7_asan row runs only on master, so its first master run after the landing is the
+  lead's post-landing check (hunt.md), not landing evidence.
 - A4 [ci] CI green at the landed commit.
 
 ## Contracts
