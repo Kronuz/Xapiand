@@ -1,6 +1,6 @@
 # adopt-answers-waiters: journal
 
-State: evidence round at 3fc4fb58
+State: waiting on jobs 261231-162016-fe9509 261231-162026-2f15c8 261231-162035-3bbbaf 261231-162044-c81824 261231-162054-3b8ee7 261231-162103-0188ff, CI run 53047322383 (evidence round at 3fc4fb58)
 Quest: .campaign/xapiand/quests/adopt-answers-waiters.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -54,8 +54,8 @@ registration checks covered_ (:1344, :1368).
 
 ## Next
 
-1. Build; run the three cases at the fix and at a mutant (fix reverted, hook kept) locally; commit.
-2. Push the quest branch and a mutant branch; submit A2 jobs (fix, --fails-without at the mutant), A3 TSan 25x.
+1. When the jobs end: paste `campaign brief`'s table; A4 is CI run 53047322383 at strata:3fc4fb58; then ready for
+   the correctness review (high risk).
 
 ## Blocked on
 
@@ -72,7 +72,16 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 [artifact] | this journal, "Waiters and the paths that pass them" (each waiter kind and each path at file:line, verdicts); the rule in strata docs/mechanisms/install-activation.md, "Waiters the image covers" |
+| A2 | 261231-162016-fe9509 (the three cases at strata:3fc4fb58); fails without at 67be24c0 (no covered answer at all): 261231-162026-2f15c8 quorum, 261231-162035-3bbbaf reader, 261231-162044-c81824 unregistered; at 87a3894a (registration check only removed): 261231-162054-3b8ee7 unregistered |
+| A3 | 261231-162103-0188ff (TSan, ctest -R '^group_(adopt_waiters|install)' --repeat until-fail:25 -j3) |
+| A4 | CI run 53047322383 at strata:3fc4fb58 (queued) |
+
+Local runs under `quiet light` (not evidence): the three cases pass at the fix; at the 67be24c0 mutant each prints
+its FAIL lines (quorum 3, reader 4, unregistered 3: "the activation answers the waiter it covers", "... once
+settled", unanswered/parked). Mutant branch quest/xapiand/adopt-answers-waiters-mutant (strata, pushed; never
+lands): its push started CI run 53047329126, cancelled at once (a mutant's CI result proves nothing and the
+runners are shared).
 
 ## Result
 
