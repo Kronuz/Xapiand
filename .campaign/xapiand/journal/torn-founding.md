@@ -1,6 +1,6 @@
 # torn-founding: journal
 
-State: working
+State: evidence round at 7eba57695814
 Quest: .campaign/xapiand/quests/torn-founding.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
