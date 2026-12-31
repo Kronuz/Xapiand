@@ -34534,7 +34534,9 @@
     },
     "deposed-turn-held": {
       "accepted": {},
-      "after": [],
+      "after": [
+        "adopt-answers-waiters"
+      ],
       "base": "61233f4b51a0e9c4a94b4b7504b2a2255e242d56",
       "branch": "quest/xapiand/deposed-turn-held",
       "checks": [
@@ -34565,7 +34567,7 @@
       "risk": "high",
       "status": "active",
       "title": "A deposed leader's index turn is released: a SIGSTOP never wedges an index",
-      "updated": "2026-12-31T12:56:31",
+      "updated": "2026-12-31T15:45:21",
       "worktree": "../Xapiand-wt/xapiand/deposed-turn-held"
     },
     "dir-shared-lock": {
