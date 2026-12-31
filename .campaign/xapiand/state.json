@@ -435,6 +435,24 @@
         "text": "Architecture confirmation Xapiand:99aff8614 at Xapiand:157341a98: the ruling of Xapiand:338bfad99 stands unchanged. Rounds 8-10 closed its own remainders (A3 N-g, A4's two open rows, allowlist rows, D238) with no new wait primitive (census 261229-130808-bdfc86: 37 waits), gate patterns unchanged, no second mechanism; design approved. Nothing after 157341a98 changes the quest's code: the '6 evidence rounds' are reruns at journal-only heads and two one-commit revert mutants (Xapiand:2c0eb5580, Xapiand:ae71f9e55), the tool's false count (campaign-v3 msg-1531). Remaining: evidence, CI, the correctness re-check."
       }
     },
+    "root-close-answers-pending": {
+      "at": 1798692869.877697,
+      "base": {
+        "correctness": 1,
+        "design": 0
+      },
+      "decisions": [
+        {
+          "at": "2026-12-30T22:54:30",
+          "was": "converge root-close-answers-pending: 6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge root-close-answers-pending --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
+          "what": "ruling: Class: the D16 stop bound shared by eight steps, each either going on at its end or abandoning the stop. Rounds 1-2 moved time between them; e15ef5331's reserve applied to every step, so the abandoning steps ended 1.5 s early (both test_node failures). Design that ends it (journal 'Round 3' lifecycle table, Rulings 19, fix 96698255b): the reserve shapes only the steps that go on (the control's first drain, Stop 1's graces, the chores' cancel end by S = D - unbind_reserve); every step that abandons (quiesce, Stop 1's wait, Stop 2's drains, Stop 3's join, unbind) keeps D, as on master. Tests assert the table's rows (abandon at D, never earlier; unbind has at least the reserve when the abandoning steps finished by S). This changes Rulings 14's Stop 3 line, confirmed here.; the count resets after a design-lens APPROVE reviewed after it"
+        }
+      ],
+      "evidence": 6,
+      "ruling": {
+        "text": "Class: the D16 stop bound shared by eight steps, each either going on at its end or abandoning the stop. Rounds 1-2 moved time between them; e15ef5331's reserve applied to every step, so the abandoning steps ended 1.5 s early (both test_node failures). Design that ends it (journal 'Round 3' lifecycle table, Rulings 19, fix 96698255b): the reserve shapes only the steps that go on (the control's first drain, Stop 1's graces, the chores' cancel end by S = D - unbind_reserve); every step that abandons (quiesce, Stop 1's wait, Stop 2's drains, Stop 3's join, unbind) keeps D, as on master. Tests assert the table's rows (abandon at D, never earlier; unbind has at least the reserve when the abandoning steps finished by S). This changes Rulings 14's Stop 3 line, confirmed here."
+      }
+    },
     "stop-registry-task": {
       "at": 1798133721.284232,
       "base": {
@@ -61776,7 +61794,8 @@
       ],
       "landed": [],
       "lenses": [
-        "correctness"
+        "correctness",
+        "design"
       ],
       "messages": [
         {
@@ -61799,7 +61818,7 @@
       "risk": "high",
       "status": "active",
       "title": "A closing root answers every call still in progress, and a node's teardown never throws",
-      "updated": "2026-12-30T14:17:56",
+      "updated": "2026-12-30T22:54:30",
       "worktree": "../Xapiand-wt/xapiand/root-close-answers-pending"
     },
     "root-close-deadline": {
