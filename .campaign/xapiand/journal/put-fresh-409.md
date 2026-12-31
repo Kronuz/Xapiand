@@ -1,6 +1,6 @@
 # put-fresh-409: journal
 
-State: waiting on jobs (evidence round at 67448d1f4; ids follow): the lead reruns the round after the master merge. Local merge check passed (test_put_fresh_node, test_put_fresh_http, test_relay_deadline_http, 16 cluster_route_*: 19/19), except one master test target that does not compile, under Blocked on.
+State: waiting on jobs (evidence round at b0e7a2744; ids follow): the lead reruns A2 1b9478, A3 6ff041, relay 06358c, A4 TSan 8b00bc after the master merge, the doc passages and the parity parts deadline fix (Blocked on answered: the lead added tests/cluster/test_cluster_parity_parts.cc and fixed it).
 Quest: .campaign/xapiand/quests/put-fresh-409.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
