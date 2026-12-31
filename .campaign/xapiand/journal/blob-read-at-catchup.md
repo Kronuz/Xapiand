@@ -1,6 +1,6 @@
 # blob-read-at-catchup: journal
 
-State: working: A4 set 3's window made deterministic (the replay hold, 924bceb29); probes 261231-042803-d1ecc1 261231-042805-489484 261231-042806-5089ce
+State: waiting on jobs (evidence round at 924bceb29; ids follow)
 Quest: .campaign/xapiand/quests/blob-read-at-catchup.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -65,6 +65,9 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   The live test arms it (60 s) on the last restart and checks the hold ended by a read ("resumes: a stored blob's read
   met"). Mutant e1e931166 (the gate's 3 lines atop 924bceb29). Probes: 261231-042803-d1ecc1 (head), 261231-042805-489484
   (mutant), 261231-042806-5089ce (TSan, 2 rounds).
+- Probes passed as intended: head 261231-042803-d1ecc1 (P_H 39 > P_b 7, served below it, the hold ended by a read,
+  1420 reads: 1416 200 equal, 4 503); mutant 261231-042805-489484 failed only "no read answers 500" (4966 of 16526,
+  545 logged "ends before"); TSan 261231-042806-5089ce 2 of 2 rounds (4 503 each, no 500).
 
 ## Next
 
@@ -125,11 +128,11 @@ and what it leaves open. Results and how it works go in the docs of the reposito
   return): read right after open_blocking, before the open lists the index, so no checkpoint moves them.
 - R7 The mutant ref is a local branch, mutant/blob-read-at-catchup-no-gate (the gate's 3 lines removed atop the
   head); never pushed.
+- R8 No local build this round: since the passing probe 261230-210128-992e8f the code changed only by the strata
+  pin (header-compatible) and a master test file; the round's jobs build incrementally in the quest's slot.
 - R9 The window is a handshake, not a longer sleep: the replay's hold ends when a blob read arrives at the
   unreadable replica (in-process: the hold and the read share the process), bounded by the test's 60 s. Holding the
   chore is safe for the reads: the volume read runs on the index's own chores, not the group's.
-- R8 No local build this round: since the passing probe 261230-210128-992e8f the code changed only by the strata
-  pin (header-compatible) and a master test file; the round's jobs build incrementally in the quest's slot.
 
 ## Rulings (lead)
 
