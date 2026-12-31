@@ -34388,8 +34388,6 @@
       "files": [
         "src/database/pool.cc",
         "src/database/pool.h",
-        "src/database/shard.cc",
-        "src/database/shard.h",
         "tests/test_pool*",
         "tests/test_deposed_turn*",
         "docs/mechanisms/pool-shutdown.md",
@@ -34406,7 +34404,7 @@
       "risk": "high",
       "status": "planned",
       "title": "A deposed leader's index turn is released: a SIGSTOP never wedges an index",
-      "updated": "2026-12-31T12:55:39"
+      "updated": "2026-12-31T12:56:16"
     },
     "dir-shared-lock": {
       "accepted": {
