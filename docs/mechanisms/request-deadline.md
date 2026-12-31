@@ -202,9 +202,10 @@ a library's own wait, ended by that library's mechanism, which the row names.
 | src/cluster/joins.cc | `await_asio<void(JoinAnswer)>` | a join's answer (`Joins::request`, the transport's join) | not a request's: a joining node's ask; its answer completes it, a relay by its call's 10 s or the root leader's record read and admission |
 | src/cluster/joins.cc | `await_asio<void(Admission)>` | a join's admission at the root leader | not a request's: the join's; the root's `admit` answer completes it, at once when this node does not lead |
 | src/cluster/node.cc | `rpc::Method::ping` | a peer probe | not a request's: the membership's probe interval |
-| src/cluster/node.cc | `milliseconds(5)` ×2 | the node's quiesce and unbind | not a request's: the shutdown's |
-| src/cluster/node.cc | `return r.get()` | the node's unbind, each loop's transport drained | not a request's: the shutdown's |
-| src/cluster/node.cc | `p.get_future().get()` | the node's unbind | not a request's: the shutdown's |
+| src/cluster/node.cc | `milliseconds(5)` | the pause between polls of the node's drains (`drain`: quiesce's seeds, unbind's transport per loop) | not a request's: the stop's deadline (D245), checked after each poll; 5 ms past it at most |
+| src/cluster/node.cc | `answer.wait_until(deadline)` | a drain's poll on a loop (`on_loop`) | not a request's: the stop's deadline (D245), its slice ahead of the HTTP stop's graces for quiesce, whole for unbind; past it the poll is left to run there |
+| src/cluster/node.cc | `return answer.get()` ×2 | a drain's poll on a loop (`on_loop`), its answer | no wait after `wait_until` answered ready; with no deadline (`stop()`, `~Node`), the caller's choice of none: in the process it runs only after the manager's bounded unbind answered true, where it polls nothing (docs/mechanisms/node-teardown.md) |
+| src/cluster/node.cc | `p.get_future().get()` | the node's unbind, after its drains: two rounds on every loop before the parts go | not a request's: no deadline, the steps already queued on each loop, none waiting on the transport or a peer once the drains ended (docs/mechanisms/node-teardown.md, "the parts") |
 | src/cluster/node.cc | `co_await pending->done` | an RPC's answer (`ask`) | the call's deadline, `ask`'s required argument |
 | src/cluster/node.cc | `probe_timer_->expires_after(` | the probe's tick | not a request's: the probe interval |
 | src/cluster/node.cc | `await_asio<void(std::uint32_t)>` | a peer's boot check (`check_boot`) | exclusion: local CPU, a post to the home loop that answers at once |
@@ -336,7 +337,6 @@ a library's own wait, ended by that library's mechanism, which the row names.
 | src/lua/processor.cc | `resident_lock.lock(task::cancel_token{})` | a script's cached state, tried | no wait: a try |
 | src/manager.cc | `task::current().now() +` | a schema save held by a first token's move | not a request's: the move's (SchemaMoves), the turn timeout plus 5 s |
 | src/manager.cc | `now() + std::chrono::seconds(30)` | the start's index registration | not a request's: the start's |
-| src/manager.cc | `SHUTDOWN_GRACE_MIN` | the shutdown's quiesce | not a request's: the shutdown's |
 | src/manager.cc | `task::sleep_until(until, token)` | a schema save held by a first token's move | not a request's: the move's (SchemaMoves), the turn timeout plus 5 s |
 | src/manager.cc | `milliseconds(200)` | the start's index registration, retried | not a request's: the start's |
 | src/manager.cc | `resolve_index_endpoints(Endpoint(index), cluster::unrequested)` | a schema move's resolve (`SchemaMoves::attributes`) | not a request's: the closed node's schema move |

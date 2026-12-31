@@ -2612,9 +2612,9 @@ DatabaseHandler::storage_get_stored(const Locator& locator, engine::docid did)
 
 
 task::task<bool>
-DatabaseHandler::commit()
+DatabaseHandler::commit(bool writes)
 {
-	L_CALL("DatabaseHandler::commit()");
+	L_CALL("DatabaseHandler::commit({})", writes);
 
 	assert(!endpoints.empty());
 	bool ret = true;
@@ -2627,7 +2627,7 @@ DatabaseHandler::commit()
 		lock_shard lk_shard(endpoints[n], flags, turn_token(), bound_);
 		co_await lk_shard.pin();
 		try {
-			ret = co_await lk_shard->commit() || ret;
+			ret = co_await (writes ? lk_shard->commit_writes() : lk_shard->commit()) || ret;
 		} catch (const engine::Error& error) {
 			lk_shard->collect_failure(error, eptr, valid, true);
 		}
@@ -4138,7 +4138,7 @@ DocIndexer::commit()
 	if (_indexed != 0 && has_db_disable_autocommit(flags)) {
 		DatabaseHandler committer(endpoints, db_handler.bound(), flags);
 		committer.routed_shard = db_handler.routed_shard;
-		co_await committer.commit();
+		co_await committer.commit(true);   // the writes applied: a commit that does not come in time does not fail them
 	}
 }
 

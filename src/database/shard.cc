@@ -631,8 +631,12 @@ ShardEndpoint::open_blocking(kronuz::journal::IO& directory, prospect::index& in
 		};
 		group_->on_checkpoint = [eng] { eng->checkpointed(); };
 		group_->checkpoint_in_turn = [this](task::cancel_token cancel) { return checkpoint_in_turn(std::move(cancel)); };
+		std::uint64_t recovered_bundle = 0, recovered_head = 0;   // P_b and P_H (replication-group.md, "Recovery")
 		try {
 			group_->group.open_blocking();
+			// Read before the open lists the index: no checkpoint moves them yet.
+			recovered_bundle = group_->group.recovered().position;
+			recovered_head = group_->group.durable_head().index;
 			group_chores_on();
 			group_->stored();
 			if (DatabasePool::create_step) {
@@ -664,6 +668,10 @@ ShardEndpoint::open_blocking(kronuz::journal::IO& directory, prospect::index& in
 			} catch (const NotLeader&) {
 				// A replica that does not lead keeps its group open and serves what it applied; its ready point is owed
 				// to its first write in a term it leads (ensure_ready).
+				if (!group_->group.readable()) {
+					L_INFO("The index {} serves while it replays to strata's durable head {} from its bundle at {}: its stored "
+						"blobs wait for the replay", repr(to_string()), recovered_head, recovered_bundle);
+				}
 				return;
 			}
 			// The ready point (A9): the chunked commands this term's earlier proposers left open are aborted.
@@ -1025,6 +1033,18 @@ ShardEndpoint::commit(int flags, cluster::WaitBound bound, task::cancel_token ca
 }
 
 
+// A test's switch (XAPIAND_COMMIT_PAST_BUNDLE): each checkpoint a commit or a merge's settle takes commits strata at the
+// group's applied head on its chore and publishes no bundle, as a checkpoint whose publication a kill or a refusal cut
+// leaves: strata's durable head past the last bundle (P_H > P_b), which the reopen replays. A commit's cuts the measure,
+// so nothing owes again.
+static bool
+commit_past_bundle()
+{
+	static const bool armed = std::getenv("XAPIAND_COMMIT_PAST_BUNDLE") != nullptr;
+	return armed;
+}
+
+
 task::task<bool>
 ShardEndpoint::commit_group()
 {
@@ -1036,7 +1056,23 @@ ShardEndpoint::commit_group()
 	const auto freed = freed_.load();
 	const bool owed = group_->owed.load();
 	try {
-		co_await checkpoint(*group_);
+		if (commit_past_bundle()) {
+			const auto bytes = group_->applied_bytes.load();
+			const auto entries = group_->applied_entries.load();
+			std::uint64_t head = 0, bundle = 0;
+			co_await index_chores().run(engine::ChoreClass::flush, [&] {
+				index_->check_in();
+				index_->commit();
+				head = group_->group.applied();
+				bundle = group_->group.recovered().position;
+				group_->on_checkpoint();
+			});
+			group_->cut(bytes, entries);
+			L_INFO("The index {} commits strata at {} past its last bundle at {} (XAPIAND_COMMIT_PAST_BUNDLE)", repr(to_string()),
+				head, bundle);
+		} else {
+			co_await checkpoint(*group_);
+		}
 	} catch (...) {
 		eng.rethrow_failure();   // a fenced index is the catalog's to replace (x-pool D2)
 	}
@@ -1082,7 +1118,18 @@ ShardEndpoint::settle_merges(int flags)
 		pending = settle();
 		owed = group_ && index_->merge_output_unsynced();
 	});
-	if (owed) {
+	if (owed && commit_past_bundle()) {
+		// The switch's checkpoint: strata commits the output and every entry applied, and no bundle publishes.
+		std::uint64_t head = 0, bundle = 0;
+		co_await index_chores().run(engine::ChoreClass::flush, [&] {
+			index_->commit();
+			head = group_->group.applied();
+			bundle = group_->group.recovered().position;
+			pending = settle();
+		});
+		L_INFO("The index {} commits a merge's output at {} past its last bundle at {} (XAPIAND_COMMIT_PAST_BUNDLE)",
+			repr(to_string()), head, bundle);
+	} else if (owed) {
 		// Entries applied past the last checkpoint: the group's checkpoint publishes them, its commit the output too.
 		co_await checkpoint(*group_);
 		co_await index_chores().run(engine::ChoreClass::flush, [&] { pending = settle(); });
@@ -1669,7 +1716,7 @@ Shard::written_keys(const std::vector<std::string>& terms)
 }
 
 
-static void schedule_autocommit(const Shard& shard);
+static void schedule_autocommit(const Shard& shard, bool asked = false);
 
 
 task::task<void>
@@ -2103,11 +2150,12 @@ Shard::commit()
 }
 
 
-// What follows a write that did not commit: the debounced autocommit.
+// What follows a write that did not commit: the debounced autocommit, unless its flags turn it off (`asked`: its
+// writes asked for a commit, which the autocommit stands in for).
 static void
-schedule_autocommit(const Shard& shard)
+schedule_autocommit(const Shard& shard, bool asked)
 {
-	if (shard.is_autocommit_active() && shard.endpoint().is_modified()) {
+	if ((asked || shard.is_autocommit_active()) && shard.endpoint().is_modified()) {
 		if (!XapiandManager::schedule_autocommit(shard.endpoint())) {
 			committer_commit(Endpoint(shard.endpoint()));   // no control loop to wait on (the shutdown began): commit now
 		}
@@ -2115,37 +2163,63 @@ schedule_autocommit(const Shard& shard)
 }
 
 
+// A step after a write was logged whose wait did not end in time: its turn (busy), its group's apply or its group
+// (not_available). The step is left to what follows the write, logged; the write is not failed.
+static bool
+deferred(const Shard& shard, const engine::Error& error, std::string_view step, std::string_view to)
+{
+	if (error.kind != engine::errc::busy && error.kind != engine::errc::not_available) {
+		return false;
+	}
+	L_WARNING("The {} of a write on {} did not end in time and was left to {}: {}", step, repr(shard.endpoint().to_string()), to, error.description());
+	return true;
+}
+
+
 // What follows a write: its refresh level (D4), then its commit when it asked for one, else the debounced
 // autocommit. The write is logged by now, and applied unless it was answered at placement (ack=none): refresh=true
 // and refresh=wait_for wait for that apply. A read refreshes a shard its writes left dirty first (Q-F27 (a)), so
 // on the leader's replica a write is visible to every read once applied: wait_for asks no more, and refresh=true
-// refreshes now, so no read pays it. A commit whose turn times out (busy) does not fail the write, which a
-// client would retry (and an add without an id would then duplicate): the write stands, the autocommit commits it,
-// and the client is told it succeeded.
+// refreshes now, so no read pays it. A step whose wait does not end in time does not fail the write, which a client
+// would retry (and an add without an id would then duplicate): the write stands, the next read refreshes it, the
+// autocommit commits it, and the client is told it succeeded.
 task::task<void>
 Shard::finish_write(bool commit_)
 {
 	if (has_db_refresh(flags) || has_db_refresh_wait_for(flags)) {
-		if (has_db_ack_none(flags)) {
-			co_await endpoint().caught_up(bound, cancel);
-		}
-		if (has_db_refresh(flags)) {
-			co_await endpoint().fresh(flags, bound, cancel);
+		try {
+			if (has_db_ack_none(flags)) {
+				co_await endpoint().caught_up(bound, cancel);
+			}
+			if (has_db_refresh(flags)) {
+				co_await endpoint().fresh(flags, bound, cancel);
+			}
+		} catch (const engine::Error& error) {
+			if (!deferred(*this, error, "refresh", "the next read")) {
+				throw;
+			}
 		}
 	}
 	if (!commit_) {
 		schedule_autocommit(*this);
 		co_return;
 	}
+	co_await commit_writes();
+}
+
+
+task::task<bool>
+Shard::commit_writes()
+{
 	try {
-		co_await commit();
+		co_return co_await commit();
 	} catch (const engine::Error& error) {
-		if (error.kind != engine::errc::busy) {
+		if (!deferred(*this, error, "commit", "the autocommit")) {
 			throw;
 		}
-		L_WARNING("The commit of a write on {} waited too long for the index and was left to the autocommit", repr(endpoint().to_string()));
-		schedule_autocommit(*this);
 	}
+	schedule_autocommit(*this, true);
+	co_return false;
 }
 
 
@@ -2415,6 +2489,10 @@ Shard::storage_get_stored(const Locator& locator)
 
 	std::string value;
 	co_await ready();
+	blob_read_arrives(endpoint().group());   // a test's handshake, inert unless XAPIAND_GROUP_APPLY_HOLD is set
+	if (auto* group = endpoint().group()) {
+		co_await ::readable(*group, bound.deadline(), cancel);   // the volume holds every record the index names
+	}
 	co_await endpoint().chores->run(engine::ChoreClass::query, [&] { value = endpoint().storage_read_blocking(locator); });
 	co_return value;
 }

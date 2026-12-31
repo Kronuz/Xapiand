@@ -22,7 +22,7 @@ flake under CI's ASan unit job" holds the runs.
   every node; or check the invariant at every sample instead of a timed window), never by a longer sleep or a wider
   timeout alone: the cases 20x each under a local ASan build in a loaded suite (`ctest -j4` beside the cluster
   suite), zero failures.
-- A3 A product defect, if A1 finds one, is not fixed here: it is written under Blocked on with its evidence, and
+- A3 [artifact] A product defect, if A1 finds one, is not fixed here: it is written under Blocked on with its evidence, and
   the lead plans its quest.
 - A4 [ci] CI green at the landed commit.
 

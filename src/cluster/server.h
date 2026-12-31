@@ -136,10 +136,18 @@ class Server {
 	// closes an open node's root (its root reads answer unknown after); the transport still carries the shard groups
 	// the pool hosts, so their closes end, until unbind() closes a closed node's own root (open for the drain until
 	// then) and drains and unbinds the transport (quiescing first when no quiesce ran). Each idempotent. Each answers
-	// false when the open node's root close was left at quiesce's `deadline` (Node::quiesce): the server must
+	// false when its wait passed its `deadline` (Node::quiesce, Node::unbind), never throwing: the server must
 	// outlive the process.
 	bool quiesce(std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max());
-	bool unbind();
+	bool unbind(std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max());
+	// The last slice of a process stop's one bound (D16), kept for unbind(): an idle closed root's close and the
+	// transport's drain, about 0.5 s and 0.74 s at worst measured, twice that (docs/mechanisms/node-teardown.md).
+	static constexpr std::chrono::milliseconds unbind_reserve{1500};
+	// When a stop bounded by `deadline` ends its steps before unbind(deadline) that go on past their own end, so
+	// unbind has the reserve; a step whose end abandons the stop abandons at `deadline`, since no unbind follows it.
+	static constexpr std::chrono::steady_clock::time_point before_unbind(std::chrono::steady_clock::time_point deadline) noexcept {
+		return deadline - unbind_reserve;
+	}
 	// Requested once stop() starts: a caller's retries of this server (index_delete::reconcile) wait on it and end.
 	task::cancel_token stopping() const noexcept;
 
