@@ -26959,6 +26959,33 @@
       "updated": "2026-12-30T20:52:48",
       "worktree": "../Xapiand-wt/xapiand/cluster-gate"
     },
+    "cluster-gate-rows": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:Build + unit + smoke",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "harness/cluster/rows*",
+        "docs/gates/cluster-rows.md"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "normal",
+      "status": "planned",
+      "title": "The cluster gate's failover, Xapian-era comparison and scale rows have a harness and run at the release candidate",
+      "updated": "2026-12-30T20:53:55"
+    },
     "cluster-gate-sim": {
       "accepted": {},
       "after": [],
