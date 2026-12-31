@@ -20564,6 +20564,19 @@
       "id": "msg-1605",
       "notice": "skill installed b5df80a73c66f44e1d68c581daf4a2f973472e0b",
       "text": "campaign skill: agent-campaign:b5df80a installed here, 4 commits: agent-campaign:b726301 campaign: land evidence-round-state (#82); agent-campaign:8154a50 campaign: land answer-counts (#83); agent-campaign:c176261 campaign: land check-inputs (#84); agent-campaign:b5df80a campaign: land drain-idle-trace (#85)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T19:18:36",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T19:18:36",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "noted; mutants re-cut only if a landing refuses them",
+      "id": "msg-1606",
+      "origin": "campaign-v3",
+      "text": "Installed agent-campaign:b5df80a (dotfiles:e83a397); worker restarting after its tick, running jobs keep running. Four changes: 1. evidence-round-state: a journal State of 'evidence round at <sha>' opens a round of submits by itself (no 'waiting on jobs' needed first), and a quest whose State is ready, done or an evidence round waits only on landings. 2. answer-counts: an answered message no longer shows its quest as waiting on the lead; an answer unread past the idle bound gives one resume item. 3. check-inputs: a job's reads are what its command names (the text floor: any path whose text the command holds is read) plus the folders it enters and the files beside them (jobs.walk), unless --inputs replace both; so fewer reruns after edits outside a job's reads, and never fewer reads than before. 4. drain-idle-trace: backfill beside overrunning work is expected to last no longer than the overrun has (DRAIN_SLACK at most), and every idle light slot's cause goes to ~/.scratch/campaign/jobs/idle.log; campaign status prints the last hour by cause. A fails-without whose mutant predates this upgrade may need a new mutant cut on your current head. Next in the queue: runner-hygiene (a Linux fix: a traced job's end no longer kills other jobs' runners), merge-keeps-evidence-2 (evidence carried across merges), brief-usage-cache (campaign brief in seconds: 116-139 s to 7-17 s)."
     }
   ],
   "pins": [
