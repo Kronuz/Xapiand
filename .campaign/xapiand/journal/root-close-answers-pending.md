@@ -1,6 +1,6 @@
 # root-close-answers-pending: journal
 
-State: waiting on jobs 261230-234110-77f9a6 261230-234116-7115e3 261230-234124-98844e 261230-234131-2842ab 261230-234141-03d4f8 261230-234150-b7cc49 261230-234159-91eb0e 261230-234211-5340a6 261230-234220-2c7146 261230-234241-7c2c0d 261230-234259-603042 261230-234309-3bb24c (evidence round at af0737909)
+State: waiting on jobs (evidence round at fe34407a5; ids follow)
 Quest: .campaign/xapiand/quests/root-close-answers-pending.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -18,6 +18,13 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   by `goes_on`), mutant/root-close-answers-pending/unbind-reserve-reverted-r3 (Xapiand:b117fd48b: `before_unbind`
   returns `deadline`). Local (quiet light, not evidence): test_node's seven stop tests and unbind-reserve,
   unbind-bound(-closed) pass at the fix.
+- Round 3's two gaps (lead's assignment, 2026-12-31), fixed at Xapiand:fe34407a5. (1) Suite 77f9a6's
+  request_deadline_waits: "`SHUTDOWN_GRACE_MIN` names 0 waits": `stop_bounds` builds the quiesce's bound from the
+  `now` it is handed, so join has no `now() +` for the gate to match; the table's row named no wait and is removed
+  (the checker passes, 225 matches, 168 rows). (2) Mutant b7cc49 survived: the test timed the process's exit, and
+  Stop 3's join waits for the held index to D either way (at f74fcae9d locally: "left running" at 510 ms, exit at
+  2003 ms). The test now times the "left running" warning, Stop 2's own end: 2005 ms at the head, and the same
+  local mutant FAILs `drained_in >= 2000 - 100`. Mutants rebased on fe34407a5 as `<name>-r3b` (patch-ids equal).
 
 ## Next
 
