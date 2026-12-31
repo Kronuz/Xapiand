@@ -21662,6 +21662,131 @@
       "id": "msg-1675",
       "notice": "skill landed bad2c79146b86ce55e6044a063a5d8aaffef19a0",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:bad2c79 campaign: land prune-clock (#94)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T15:32:47",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T15:32:47",
+      "by": "campaign",
+      "closed": "blob-read: 10 of 11 passed; A3 rerun with its host build (01873d, 6a518f)",
+      "id": "msg-1679",
+      "settles": {
+        "todo": "a6aa8880"
+      },
+      "text": "to do, critical path first:\ntodo: resume blob-read-at-catchup (its journal waits on jobs 261231-130505-768cb8, 261231-130506-612bde, 261231-130506-277d41, 261231-130507-3ec45f, 261231-151422-36ca5c, 261231-130508-092325, 261231-130508-62e25f, 261231-130509-3a89ea, 261231-130509-fdd9f2, 261231-130509-9137d7 and 261231-130510-d1098f, which ended (done, failed) 1 min ago; new): `campaign status blob-read-at-catchup`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T15:38:02",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T15:38:02",
+      "by": "campaign",
+      "closed": "put-fresh-409's jobs passed and its review is accepted; parked on blob-read for two allowlist rows (CI async_check)",
+      "id": "msg-1680",
+      "settles": {
+        "todo": "eed341f2"
+      },
+      "text": "to do, critical path first:\ntodo: review put-fresh-409 (its journal says waiting on jobs 261231-133006-bb1cd0 261231-133007-f94d6a 261231-133008-bc4c20 261231-133010-6db2b3 (evidence round at b0e7a2744): A2 bb1cd0, A3 f94d6a, relay bc4c20, A4 TSan 6db2b3, reruns after the master merge, the doc passages and the parity parts deadline fix (Blocked on answered: the lead added tests/cluster/test_cluster_parity_parts.cc and fixed it).; then launch its correctness review; required probes, the last round's Not run: correctness: No build, test or probe job was run; the jobs queued at ba1c1992b are the lead's. The test_cluster_parity_parts change is checked by reading only: it compiles and passes only if its queued job does. The claim that tests/cluster/test_request_deadline.py's relayed case still answers 2xx under the relay's deadline (an 8 MiB stream over 11 s, a call deadline of arrival + 16 s less 250 ms) is reasoned, not run. I am a subagent, not a titled session.; new): `campaign set put-fresh-409 status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T15:44:48",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T15:44:48",
+      "by": "campaign",
+      "closed": "answered in deposed-turn-held's journal: strata quest adopt-answers-waiters started",
+      "id": "msg-1681",
+      "settles": {
+        "todo": "39b7d675"
+      },
+      "text": "to do, critical path first:\ntodo: answer deposed-turn-held (its journal waits on the lead: blocked on lead: the holder and its fix are in strata (group.hh adopt); see Blocked on; it asks: The holder and its fix are in strata (another repository; the quest's file set has no strata path). Lead: open a strata quest (or fold into install-activation-reads, which changes the same activation path on strata main), then bump Xapiand's strata pin; this quest's A2/A3/A4 run at that pin.; new): `campaign status deposed-turn-held`, answer it (`campaign message deposed-turn-held TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T15:53:54",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T15:53:54",
+      "by": "campaign",
+      "closed": "blob-read-at-catchup landed",
+      "id": "msg-1682",
+      "settles": {
+        "todo": "0049d940"
+      },
+      "text": "to do, critical path first:\ntodo: resume blob-read-at-catchup (its journal waits on jobs 261231-130505-768cb8, 261231-130506-612bde, 261231-130506-277d41, 261231-130507-3ec45f, 261231-153330-01873d, 261231-153331-6a518f, 261231-130508-092325, 261231-130508-62e25f, 261231-130509-3a89ea, 261231-130509-fdd9f2, 261231-130509-9137d7 and 261231-130510-d1098f, which passed 0 min ago; new): `campaign status blob-read-at-catchup`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T15:56:38",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T15:56:38",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1683",
+      "items": {
+        "put-fresh-409": "put-fresh-409 (until blob-read-at-catchup met: `campaign set put-fresh-409 status=active`)",
+        "tsan-unit-races": "tsan-unit-races (until blob-read-at-catchup met: `campaign set tsan-unit-races status=active`)"
+      },
+      "settles": {
+        "start": [
+          "put-fresh-409",
+          "tsan-unit-races"
+        ]
+      },
+      "text": "blob-read-at-catchup landed: unlocks put-fresh-409 (until blob-read-at-catchup met: `campaign set put-fresh-409 status=active`); tsan-unit-races (until blob-read-at-catchup met: `campaign set tsan-unit-races status=active`)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T16:00:25",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T16:00:25",
+      "by": "campaign",
+      "closed": "tsan-unit-races unparked with shard_group.cc",
+      "id": "msg-1684",
+      "settles": {
+        "todo": "01f7b6f0"
+      },
+      "text": "to do, critical path first:\ntodo: unpark tsan-unit-races (until blob-read-at-catchup met; new): `campaign set tsan-unit-races status=active`, or park it again with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T16:09:24",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T16:09:24",
+      "by": "campaign",
+      "closed": "not yet: torn-founding's jobs never built its tests; resubmitted (456b9b, a06b42, d438e3, 69bf21); review after they pass",
+      "id": "msg-1685",
+      "settles": {
+        "todo": "7790a6b7"
+      },
+      "text": "to do, critical path first:\ntodo: review torn-founding (its journal says waiting on jobs 261231-152852-f6c231, 261231-152901-bc022e, 261231-152913-39a438, 261231-152925-8aad68 (evidence round at 7eba57695814); then launch its durability review; new): `campaign set torn-founding status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T16:14:05",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T16:14:05",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: rerun-after landed upstream",
+      "id": "msg-1686",
+      "notice": "skill landed 972aeb457df324f2338bc517997ca539ac08cfcf",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:972aeb4 campaign: land rerun-after (#96)"
     }
   ],
   "pins": [
@@ -21673,6 +21798,70 @@
     }
   ],
   "quests": {
+    "adopt-answers-waiters": {
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-31T17:03:01",
+          "base": "b0e267e7f99d2b5203908382bc83076240578be9",
+          "blobs": {
+            "CMakeLists.txt": "100644:d19c0987c9b2d4f820fbab1f0570348d9c73de6d",
+            "docs/mechanisms/group-install.md": "100644:cc78d29bf59be5b795209406fb8ffe3c4bc4671a",
+            "docs/mechanisms/install-activation.md": "100644:fc70cd1d41162bdfb58877101b0260b7b948507e",
+            "include/strata/group/group.hh": "100644:b6f08efb6a7ec1a40c216b69c8054bcf482328e2",
+            "test/group/adopt_waiters_test.cc": "100644:184df424aecc7f52362569dab3b8e41a5655cb9e"
+          },
+          "by": "review",
+          "commit": "3fc4fb58732a17f998865c36960ce186eef979b5",
+          "criteria": "af3cf6b2ad6cfd86",
+          "diffs": {
+            "CMakeLists.txt": "79ddce8c3ccd7368",
+            "docs/mechanisms/group-install.md": "571ee72dd723a350",
+            "docs/mechanisms/install-activation.md": "2505366bc6f9c136",
+            "include/strata/group/group.hh": "65e0b1675c080e1a",
+            "test/group/adopt_waiters_test.cc": "43eeebf8a795448c"
+          },
+          "findings": {},
+          "note": "",
+          "review": "948b9f3f5f8ccc84df0436df12aa2cfa1b13762f",
+          "reviewed": "3fc4fb58732a17f998865c36960ce186eef979b5",
+          "verdict": "APPROVE"
+        }
+      },
+      "after": [],
+      "base": "b0e267e7f99d2b5203908382bc83076240578be9",
+      "branch": "quest/xapiand/adopt-answers-waiters",
+      "checks": [
+        {
+          "cmd": "ci:CI",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "include/strata/group/group.hh",
+        "test/group/adopt_waiters*",
+        "test/group/install_activation*",
+        "CMakeLists.txt",
+        "docs/mechanisms/install-activation.md",
+        "docs/mechanisms/group-install.md"
+      ],
+      "journal": "../Xapiand-wt/xapiand/adopt-answers-waiters",
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": "/Users/kronuz/code/Kronuz/strata",
+      "risk": "high",
+      "status": "review",
+      "title": "An install's activation answers every proposal waiter its image covers",
+      "updated": "2026-12-31T17:03:01",
+      "worktree": "../strata-wt/xapiand/adopt-answers-waiters"
+    },
     "agents-md": {
       "accepted": {},
       "after": [
@@ -23113,10 +23302,44 @@
         "harness/async_allowlist.tsv",
         "tests/cluster/test_root_close.py"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-31T15:55:56",
+          "ci": {
+            "commit": "8b19723e34db0ddd8596f44e93c3fc2952566110",
+            "runs": [
+              53022029581
+            ]
+          },
+          "commit": "6e0ede5727bcf626a3b04677689077d65d9771ce",
+          "criteria": {
+            "A1": "`.campaign/xapiand/journal/blob-read-at-catchup.md`: \"node2 committed strata at P_H 39 past\"",
+            "A2": "261231-130506-277d41, 261231-130507-3ec45f; fails without: 261230-185501-625869, 261231-013833-ab4a60, 261231-045614-e8ac23, 261231-065355-720e1e",
+            "A3": "261231-153331-6a518f",
+            "A4": "261231-130508-092325, 261231-130508-62e25f, 261231-130509-3a89ea, 261231-130509-fdd9f2, 261231-130509-9137d7, 261231-130510-d1098f",
+            "A5": "CI green at 8b19723e34db"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:Build + unit + smoke",
+              "commit": "8b19723e34db0ddd8596f44e93c3fc2952566110",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "3fb07cae0c43eb72cdc9914389d7ee2075dde234",
+          "reason": "",
+          "tested": "d2e799fdb1c6214090587e5ce114bd77fcd19e86",
+          "waived": {
+            "261231-151422-36ca5c": "harness: no host build at its commit (host builds are keyed by commit); rerun with its host build as 6a518f, which passed"
+          }
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [
         "linearizable-get-rejected"
@@ -23124,10 +23347,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "A stored blob is readable whenever the index that points at it is",
-      "updated": "2026-12-31T13:17:45",
-      "worktree": "../Xapiand-wt/xapiand/blob-read-at-catchup"
+      "updated": "2026-12-31T15:56:38",
+      "worktree": ""
     },
     "branch-triage": {
       "accepted": {},
@@ -28112,9 +28335,9 @@
       "provides": [],
       "repo": ".",
       "risk": "critical",
-      "status": "active",
+      "status": "review",
       "title": "The release's cluster gate",
-      "updated": "2026-12-31T12:57:10",
+      "updated": "2026-12-31T16:51:01",
       "worktree": "../Xapiand-wt/xapiand/cluster-gate"
     },
     "cluster-gate-rows": {
@@ -34471,7 +34694,9 @@
     },
     "deposed-turn-held": {
       "accepted": {},
-      "after": [],
+      "after": [
+        "adopt-answers-waiters"
+      ],
       "base": "61233f4b51a0e9c4a94b4b7504b2a2255e242d56",
       "branch": "quest/xapiand/deposed-turn-held",
       "checks": [
@@ -34497,12 +34722,19 @@
       ],
       "milestone": "first-release",
       "needs": [],
+      "parked": "2026-12-31T15:46:28",
       "provides": [],
+      "reason": "F5's holder is in strata (adopt-answers-waiters); the Xapiand follow-up needs shard.cc, shard_group.cc and CMakeLists.txt once those quests land",
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "blocked",
       "title": "A deposed leader's index turn is released: a SIGSTOP never wedges an index",
-      "updated": "2026-12-31T12:56:31",
+      "until": [
+        "adopt-answers-waiters",
+        "blob-read-at-catchup",
+        "tsan-unit-races"
+      ],
+      "updated": "2026-12-31T15:46:28",
       "worktree": "../Xapiand-wt/xapiand/deposed-turn-held"
     },
     "dir-shared-lock": {
@@ -59304,13 +59536,14 @@
     "put-fresh-409": {
       "accepted": {
         "correctness": {
-          "at": "2026-12-31T13:33:42",
-          "base": "5b22c313312e7427e0d99a233cf53e2b9ab97c2b",
+          "at": "2026-12-31T16:03:26",
+          "base": "2f784510196b68e473efdca5c543a05e517a9079",
           "blobs": {
             "docs/design/shard-group-host/schema-record.md": "100644:c0c648c365d2c61829e207dbfd6b69a82a9a0978",
             "docs/mechanisms/request-deadline.md": "100644:078c6140a1a91900a14ff6f63fb5f81607e8e72f",
             "docs/mechanisms/shard-groups.md": "100644:888b4dde2ebccb012d0f052f231951610f4d5de2",
             "docs/perf/x7-loop-stalls.md": "100644:fac4000104967f1ddd0d017e7518a0a15a25850d",
+            "harness/async_allowlist.tsv": "100644:8e9a9fdde522fc3f52ab7ef7375a412b7f3bd8dd",
             "src/cluster/write_route.cc": "100644:5681e5751315c56e768c9dda0cbdd5db863ba23d",
             "src/cluster/write_route.h": "100644:d9164e208e4e14ed1501fe4233d6966dd08ba05a",
             "src/database/handler.cc": "100644:247f08de7d5841ae7c64376fab07f70cfaa0271b",
@@ -59326,13 +59559,14 @@
             "tests/test_relay_deadline_http.py": "100644:377b4ed8116fe47c816474b0d44afde76e5437d7"
           },
           "by": "review",
-          "commit": "ba1c1992b017c33af3b2ec6537c51a0671e19819",
+          "commit": "2e6ea652ec51604eba06bd3caf217e9e29cf2267",
           "criteria": "1dbbc01a327cf325",
           "diffs": {
             "docs/design/shard-group-host/schema-record.md": "501b68c00581f2b5",
             "docs/mechanisms/request-deadline.md": "47b7d784345d53dd",
             "docs/mechanisms/shard-groups.md": "b6ed997f7f365806",
             "docs/perf/x7-loop-stalls.md": "7181fcf64cd80d64",
+            "harness/async_allowlist.tsv": "e1e7fde46b778120",
             "src/cluster/write_route.cc": "0be6eef3c58c8520",
             "src/cluster/write_route.h": "afa7ec7e50acc6e3",
             "src/database/handler.cc": "ceb17c9acb782918",
@@ -59349,8 +59583,8 @@
           },
           "findings": {},
           "note": "",
-          "review": "3cc7e3bc3f3f5cf789d2c8e78b0874e4c8bc8370",
-          "reviewed": "ba1c1992b017c33af3b2ec6537c51a0671e19819",
+          "review": "817d8644ba5791ee52dd64a34b5c2e48a3bdd480",
+          "reviewed": "2e6ea652ec51604eba06bd3caf217e9e29cf2267",
           "verdict": "APPROVE"
         }
       },
@@ -59388,7 +59622,8 @@
         "docs/perf/x7-loop-stalls.md",
         "docs/mechanisms/request-deadline.md",
         "docs/mechanisms/shard-groups.md",
-        "tests/cluster/test_cluster_parity_parts.cc"
+        "tests/cluster/test_cluster_parity_parts.cc",
+        "harness/async_allowlist.tsv"
       ],
       "landed": [],
       "lenses": [
@@ -59401,7 +59636,7 @@
       "risk": "high",
       "status": "active",
       "title": "A PUT of a new document id is stored, never answered 409 version mismatch",
-      "updated": "2026-12-31T13:33:42",
+      "updated": "2026-12-31T16:03:26",
       "worktree": "../Xapiand-wt/xapiand/put-fresh-409"
     },
     "query-dsl-fixes": {
@@ -74988,6 +75223,8 @@
     "torn-founding": {
       "accepted": {},
       "after": [],
+      "base": "c54a333cc929a854fd45f8c12e4240302480ce6b",
+      "branch": "quest/xapiand/torn-founding",
       "checks": [
         {
           "cmd": "ci:Build + unit + smoke",
@@ -75013,9 +75250,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "A node whose founding a power cut tore restarts and founds again",
-      "updated": "2026-12-31T15:11:28"
+      "updated": "2026-12-31T15:12:20",
+      "worktree": "../Xapiand-wt/xapiand/torn-founding"
     },
     "traceback-arm64-unwind": {
       "accepted": {},
@@ -75970,7 +76208,36 @@
       "updated": "2026-11-20T05:28:59"
     },
     "tsan-unit-races": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-31T16:23:30",
+          "base": "b770ffce752132a8b6ce02b8cc112fe9ab7f79ca",
+          "blobs": {
+            "docs/mechanisms/index-delete.md": "100644:59cd373948b3300a46859f9dd30f60abdeecd1f2",
+            "src/database/index_delete.cc": "100644:3171a3c08b7ec4f03a9fe23d6430854e84223632",
+            "src/database/index_delete.h": "100644:f35b6a7bbcae65735173cf0fa10178beee250ad9",
+            "src/database/shard_group.cc": "100644:670bc39362472cd131081a515d0ff99b403e6a30",
+            "tests/test_index_delete_node.cc": "100644:26db34b510bdbed6c5726ea0964e8b4db34f6339",
+            "tests/test_linearizable_rejected.cc": "100644:ef3d56288143c2cae48eef334cf075c70877bf77"
+          },
+          "by": "review",
+          "commit": "c8547ffb3a905602d09094d7eb3d1266d74bce68",
+          "criteria": "4dc5b7b59b8b1882",
+          "diffs": {
+            "docs/mechanisms/index-delete.md": "0649ac4582580f08",
+            "src/database/index_delete.cc": "5ec1825a919332a4",
+            "src/database/index_delete.h": "d032f227dd666802",
+            "src/database/shard_group.cc": "1a2b41e35dd9994e",
+            "tests/test_index_delete_node.cc": "a281d582b304d01a",
+            "tests/test_linearizable_rejected.cc": "0e3b4697d84e600e"
+          },
+          "findings": {},
+          "note": "",
+          "review": "a1bdcdf25b6ccc6a20d187f28910c5d0c75edb3e",
+          "reviewed": "c8547ffb3a905602d09094d7eb3d1266d74bce68",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [
         "blob-read-at-catchup"
       ],
@@ -75993,7 +76260,8 @@
         "src/database/index_delete.cc",
         "src/database/index_delete.h",
         "docs/mechanisms/index-delete.md",
-        ".campaign/xapiand/journal/tsan-unit-races.md"
+        ".campaign/xapiand/journal/tsan-unit-races.md",
+        "src/database/shard_group.cc"
       ],
       "landed": [],
       "lenses": [
@@ -76001,17 +76269,12 @@
       ],
       "milestone": "first-release",
       "needs": [],
-      "parked": "2026-12-31T09:59:04",
       "provides": [],
-      "reason": "fix 2's round passed (50x TSan 8d3255/b39990, suite df4319, mutant 559044 14 FAIL, ASan 613738); fix 1 needs shard_group.cc once blob-read lands; one review covers both",
       "repo": ".",
       "risk": "high",
-      "status": "blocked",
+      "status": "review",
       "title": "master's TSan unit job green: the three recurring races named and fixed",
-      "until": [
-        "blob-read-at-catchup"
-      ],
-      "updated": "2026-12-31T09:59:04",
+      "updated": "2026-12-31T16:23:30",
       "worktree": "../Xapiand-wt/xapiand/tsan-unit-races"
     },
     "tuple-buffer-restructure": {
