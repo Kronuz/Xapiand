@@ -1568,7 +1568,7 @@ XapiandManager::join()
 		// writes admitted are let finish within that; what is still running at the deadline is reported and abandoned.
 		// A SIGINT or SIGTERM that arrives from here on is an insistence: it ends the wait and the registry's.
 		const auto now = std::chrono::steady_clock::now();
-		const auto left = std::max(std::chrono::milliseconds(1), std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now));
+		const auto left = std::max(std::chrono::milliseconds(1), std::chrono::duration_cast<std::chrono::milliseconds>(goes_on - now));
 		const auto graces = std::max(std::chrono::milliseconds(1), std::chrono::duration_cast<std::chrono::milliseconds>(goes_on - now));
 		http_service->set_shutdown_grace(http_shutdown_grace(graces));   // before stop() starts, which reads it
 		// The poll every 50 ms runs the control loop: the catalog's timers (a wake a busy index retries) fire there.
@@ -1636,11 +1636,11 @@ XapiandManager::join()
 		L_MANAGER_TIMED(1s, "Is taking too long to finish the database pool...", "Database pool finished!");
 		for (;;) {
 			run_control(0ms);   // the catalog's timers, which its shutdown may arm, fire on the control loop
-			const auto remaining = deadline - std::chrono::steady_clock::now();
+			const auto remaining = goes_on - std::chrono::steady_clock::now();
 			if (database_pool->join(std::clamp(std::chrono::duration_cast<std::chrono::milliseconds>(remaining), std::chrono::milliseconds(1), std::chrono::milliseconds(10)))) {
 				break;
 			}
-			if (insisted() || std::chrono::steady_clock::now() >= deadline) {
+			if (insisted() || std::chrono::steady_clock::now() >= goes_on) {
 				L_WARNING("Shutdown abandoned the indexes that are still in use{}:", insisted() ? " (stopped by a second signal)" : "");
 				for (const auto& line : database_pool->busy()) {
 					L_WARNING("    {}", line);
