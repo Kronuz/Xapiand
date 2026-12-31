@@ -26987,6 +26987,20 @@
         "test/group/sim_test.cc",
         "docs/perf/group-sim-gate.md"
       ],
+      "history": [
+        {
+          "at": "2026-12-30T20:53:27",
+          "reason": "the quest changes a test's seed range and step budget in strata's simulator and runs it; no product code, no format",
+          "risk": [
+            "critical",
+            "normal"
+          ],
+          "voided": [],
+          "weakened": [
+            "risk critical -> normal"
+          ]
+        }
+      ],
       "landed": [],
       "lenses": [
         "correctness",
@@ -26996,10 +27010,10 @@
       "needs": [],
       "provides": [],
       "repo": "/Users/kronuz/code/Kronuz/strata",
-      "risk": "critical",
+      "risk": "normal",
       "status": "planned",
       "title": "The release's cluster gate (split from cluster-gate)",
-      "updated": "2026-12-30T20:53:18"
+      "updated": "2026-12-30T20:53:27"
     },
     "cluster-harness": {
       "accepted": {
