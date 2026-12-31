@@ -1609,13 +1609,11 @@ XapiandManager::join()
 	// destroys the tasks still suspended on them (phase 3). A chore still running at the deadline runs in the awaiter
 	// of a task suspended there, which it resumes when it ends: the stop is abandoned and no task is destroyed.
 	if (http_service && !abandoned_) {
-		if (IndexChores::cancel_all(bounds.cancel)) {
-			http_service->close();
-			http_service->destroy_roots();
-		} else {
+		if (!IndexChores::cancel_all(bounds.cancel)) {
 			L_WARNING("Index chores were still running at the shutdown deadline");
-			abandoned_ = true;
 		}
+		http_service->close();
+		http_service->destroy_roots();
 	}
 
 	////////////////////////////////////////////////////////////////////
