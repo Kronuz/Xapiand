@@ -1,6 +1,6 @@
 # install-activation-reads: journal
 
-State: waiting on jobs (evidence round at bc08e088) 261230-234350-0f17e1 261230-234357-bddf85 261230-234406-c0f7f3 261230-234417-034f40 261230-234450-4c5e6c
+State: waiting on jobs (evidence round at bc08e088) 261231-001855-738879 261231-001905-1286ec 261231-001911-b36e75 261231-001919-9825dd 261231-001926-0e076c
 Quest: .campaign/xapiand/quests/install-activation-reads.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -44,15 +44,16 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | docs/mechanisms/install-activation.md (strata:cdf040c1, updated at strata:d670303c) |
-| A2 | 261230-224800-c7c251 (reads: passed, 24 steps, 14 old, 10 new); fails without: 261230-234417-034f40 (index-first mutant) |
-| A3 | 261230-234350-0f17e1 (crash, whole build), 261230-234357-bddf85 (plain), 261230-234406-c0f7f3 (group_install*/group_repair* ctest at the new order); fails without: 261230-234450-4c5e6c (index-first-crash) |
+| A2 | 261230-224800-c7c251 (reads: passed, 24 steps, 14 old, 10 new); fails without: 261231-001919-9825dd (index-first mutant) |
+| A3 | 261231-001855-738879 (crash), 261231-001905-1286ec (plain), 261231-001911-b36e75 (group_install*/group_repair* ctest at the new order); fails without: 261231-001926-0e076c (index-first-crash) |
 | A4 | 261230-224848-445a05 (TSan, fresh checkout: 37 of 37 ^group_ tests passed, footprint skipped as designed) |
 | A5 | CI at bc08e088 (pushed) |
 
 Examined, not evidence: 261230-224810-cc42ac, 261230-224817-d16d63, 261230-224824-6451db (exit 125: refused to run, the
 slot's build dir built 4 targets only, not whole); 261230-224832-13ad98, 261230-224837-a65b99 (skipped behind them);
 261230-234426-39b1d9 (cancelled: its build dir would be stale after the first mutant's edit; replaced by
-261230-234450-4c5e6c, which rebuilds whole first).
+261230-234450-4c5e6c, which rebuilds whole first). 261230-234350-0f17e1 timed out: a whole strata build passes the
+30-minute --build cap (98/323 steps); its four dependents skipped. Each job now carries its own targeted --build, chained.
 
 ## Result
 
