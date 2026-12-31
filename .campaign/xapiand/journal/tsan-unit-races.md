@@ -1,6 +1,6 @@
 # tsan-unit-races: journal
 
-State: evidence round at 6ef1bac80
+State: waiting on jobs (evidence round at 6ef1bac80; ids follow) 261231-091516-8d3255, 261231-091521-b39990, 261231-091525-df4319, 261231-091529-559044, 261231-091532-613738
 Quest: .campaign/xapiand/quests/tsan-unit-races.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -15,7 +15,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 - Fix 2 (ack under the gate) breaks R6, test_a_stale_leave_keeps_a_recreated_index (:981, its second leave can
   no longer reach "acking" while the first holds it): whole binary at the fix, 2 of 108 checks failed
   (083445-8883e2, the other failure is that void sleep variant). R6 is a design case, so fix 2 is the lead's.
-- Cause 3 (open): not reproduced here (0 of 20 at master, 075504-7e2acd). Ruled out: a commit flight taking the
+- Cause 3 (moved to hunt.md by the lead, D247): not reproduced here (0 of 20 at master, 075504-7e2acd). Ruled out: a commit flight taking the
   turn during the hold (probe 082337-266fae, the PUT 600 ms after the hold, 4 of 4 placed 202). Remaining
   hypothesis: the ready point owed at the PUT (shard.cc:421-446 ensure_ready, read_caught_up's read_applied on
   the held apply chore) when the shard's open ran catch_up before the lone voter led (shard.cc:660-667), so the
@@ -25,30 +25,24 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   082035-80f0d9; 0 of 20 at the fix, 082037-9c78e8): the race needs CI's Linux gcc-13 libstdc++.
 - Probe refs (local, never land): probe/tsan-unit-races-fix (485de8b10, fix 1), -why (fcc0ccabd),
   -ackgate (c93f9e102), -ackgate2 (5b3133172, fix 2 at head), -ackgate-time.
+- Fix 2 option a (lead, 2026-12-31) at 6ef1bac80: the leave acks under its remove gate (index_delete.cc leave);
+  R6's test rewritten: the second leave counts at the gate the first holds (`index_delete::counted`), ends with
+  false and no second ack, the re-created index stays; docs/mechanisms/index-delete.md step 3, the gate paragraph
+  (R6), the foreign-save row and the node-local note state the order; the seam comment in index_delete.h too.
+  Mutant mutant/tsan-unit-races-2 (cc3dc54bd): index_delete.cc at master, the rest at 6ef1bac80.
 
 ## Next
 
-1. After the lead rules: commit fix 1 (and fix 2 or its alternative), push, and let CI's TSan job run the stress
-   test (A3 for cause 1 can only fail on Linux gcc); mutant branches mutant/tsan-unit-races-1 (master's
-   run_blocking) and -2 (master's leave) with --fails-without jobs; then A2's 50x runs, with bare --inputs globs.
-2. Cause 3: the probe named above, at a probe ref of tests/test_node.cc.
+1. Read the round's jobs (State); a failure is fixed at its cause, its test first.
+2. Fix 1 when the lead resumes this quest with src/database/shard_group.cc in the set (after blob-read-at-catchup):
+   commit the diff below, mutant/tsan-unit-races-1 (master's run_blocking) with a --fails-without job (CI's Linux
+   gcc TSan only: it does not reproduce on macOS), the stress test 50x.
 
 ## Blocked on
 
 1. Lead (A4): fix 1 needs src/database/shard_group.cc (blob-read-at-catchup's). Diff below; also at
    ~/.scratch/xapiand/tsan-unit-races/run_blocking.patch and in probe/tsan-unit-races-fix.
-2. Lead (decision): fix 2 needs src/database/index_delete.cc (no active quest holds it) and changes the delete
-   mechanism's R6 contract (docs/mechanisms/index-delete.md: the ack runs with no gate held). Options:
-   a. The leave acks under its remove gate (diff below): a writer the gate holds back never meets a tombstone
-      naming this node. R6's second leave then waits at the gate, reads the erased or re-created record and
-      acks nothing; test_a_stale_leave_keeps_a_recreated_index is rewritten to that (it keeps its point: the
-      re-created index stays). Recommended: one invariant, the gate frees once the tombstone no longer names
-      this holder.
-   b. Keep R6; the placement's "deleted" for a create that waited on the gate runs index_delete::gone (as the
-      view's write path does, search_views.cc:3100) and places once more. Touches manager.cc
-      (root-close-answers-pending's) and may change test_a_foreign_save_into_a_tombstoned_index_is_refused.
-   Until then the sharpened test in tests/test_index_delete_node.cc fails at this branch by design: not
-   pushed, so CI runners stay free.
+2. Fix 2: ruled (option a, quest Decisions 2026-12-31), done at 6ef1bac80.
 
 Fix 1 diff:
 
@@ -74,58 +68,15 @@ Fix 1 diff:
 +	}(std::move(work), mtx, cv, done, error));
 ```
 
-Fix 2 option a diff:
-
-```diff
---- a/src/database/index_delete.cc
-+++ b/src/database/index_delete.cc
-@@ -727,7 +727,7 @@
- // This node's leave of `path`'s tombstone: its replicas of the record's groups, then its ack, which erases the record
- // when it is the last. Its drop runs under its own remove gate, at the record read under it: while that tombstone names
- // this node nothing erases it, so the path is not created again, and a second leave here reads it without this node.
--// The ack and the erase are replaces at the stamp read, with no gate held; an ack answered unknown is read back: a
-+// The ack and the erase are replaces at the stamp read, under that gate; an ack answered unknown is read back: a
- // tombstone no longer naming this node (or no record) is the ack made, else it is sent once more. False when the
- // tombstone does not name this node (left already, or no delete).
- task::task<bool>
-@@ -741,6 +741,7 @@
- 		cluster::membership::RootRead read;
- 		std::vector<NodeId> holders;
- 		bool mine = false;
-+		cluster::membership::AttributesAnswer acked;
- 		{
- 			auto gate = co_await pool.gates().remove(path, bound, {});
- 			read = co_await server.read(path, bound);
-@@ -770,12 +771,13 @@
- 				co_await drop_holding(pool, path, shard_keys(path, *read.record), std::move(groups), {}, bound);
- 				holders.erase(std::find(holders.begin(), holders.end(), self));
- 			}
-+			co_await at("acking");
-+			// The holders less this node; none left: the replace is the erase (the root stores no empty tombstone).
-+			// Under the gate: a writer it holds back meets no tombstone that still names this node.
-+			const auto deadline = bound.deadline();
-+			acked = co_await index_delete::send_root_write<cluster::membership::AttributesAnswer>("ack", path, sends++, deadline,
-+				[&] { return server.replace_attributes(path, read.stamp(), cluster::tombstone(std::move(holders)), deadline); });
- 		}
--		co_await at("acking");
--		// The holders less this node; none left: the replace is the erase (the root stores no empty tombstone).
--		const auto deadline = bound.deadline();
--		auto acked = co_await index_delete::send_root_write<cluster::membership::AttributesAnswer>("ack", path, sends++, deadline,
--			[&] { return server.replace_attributes(path, read.stamp(), cluster::tombstone(std::move(holders)), deadline); });
- 		if (acked.outcome == cluster::membership::AttributesAnswer::Outcome::unknown) {
- 			++unknowns;
- 			left = mine;
-```
-
 ## Evidence
 
 | Criterion | Evidence |
 |---|---|
-| A1 | [artifact] `.campaign/xapiand/journal/tsan-unit-races.md` Doing and `.campaign/xapiand/journal/tsan-unit-races-history.md` (cause 1): 1 at shard_group.cc:804-822 (CI 52944193108 stack; not reproducible on macOS libc++: 075454-a4aa24, 082035-80f0d9); 2 at index_delete.cc:770 vs :774-779 (083521-1b1bf5 fails 4/4 at master's leave, 083522-ef98ea passes 8/8 acking under the gate); 3 open (075504-7e2acd 0/20, 082337-266fae rules out a commit flight) |
-| A2 | none yet: blocked (Blocked on 1, 2) |
-| A3 | none yet: the tests are on the branch (fd54ba659, 1e4226344); mutant jobs follow the fixes |
+| A1 | [artifact] `.campaign/xapiand/journal/tsan-unit-races.md` Doing and `.campaign/xapiand/journal/tsan-unit-races-history.md` (cause 1): 1 at shard_group.cc:804-822 (CI 52944193108 stack; not reproducible on macOS libc++: 075454-a4aa24, 082035-80f0d9); 2 at index_delete.cc:770 vs :774-779 (083521-1b1bf5 fails 4/4 at master's leave, 083522-ef98ea passes 8/8 acking under the gate); 3 moved to hunt.md by the lead (075504-7e2acd 0/20, 082337-266fae rules out a commit flight) |
+| A2 | cause 2 at 6ef1bac80 (pending): foreign-save test 50x, 4 copies stalled, TSan 261231-091516-8d3255; R6 test 50x likewise 261231-091521-b39990; whole test_index_delete_node 4x stalled, TSan 261231-091525-df4319; test_index_delete_node + test_index_delete + test_index_delete_http under ASan 261231-091532-613738. Cause 1: Blocked on 1 |
+| A3 | cause 2 (pending): the foreign-save test at mutant/tsan-unit-races-2 (cc3dc54bd, master's leave) must FAIL, --fails-without, TSan 261231-091529-559044; the same pair at master's order before: 083521-1b1bf5 fails 4/4, 083522-ef98ea passes 8/8. Cause 1: Blocked on 1 |
 | A4 | [artifact] `.campaign/xapiand/journal/tsan-unit-races.md` Blocked on 1: the shard_group.cc diff |
-| A5 | CI not run: branch not pushed (Blocked on 2) |
+| A5 | CI at the pushed head (pending) |
 
 Other jobs examined: 075502-b1d264 (index_delete 0/20 at master by load alone), 082336-40e9d3 and 083444-7e20b1
 (void: sleep_for ends the leave), 083445-8883e2 (R6 fails under fix 2a), 085150-8723ae (probe compile error),
@@ -147,4 +98,7 @@ and what it leaves open. Results and how it works go in the docs of the reposito
   deterministic probes.
 - Cause 1 is fixed by ownership (the quest's preferred A2 shape), not a suppression: the loop's late reference
   is real, only its memory effect is hidden from TSan.
+- R6's test sees the second leave wait through the existing `index_delete::counted` seam (fired once a remove
+  counts itself at the gate), set only after the first leave paused at its ack: no new seam.
+- A3's mutant keeps the rewritten tests and reverts only index_delete.cc, so it shows the ack's order alone.
 - at_a_leaderless_replica: the leaderless setup is shared by the 503 test and the new stress test.
