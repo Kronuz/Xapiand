@@ -21907,7 +21907,7 @@
         "docs/mechanisms/install-activation.md",
         "docs/mechanisms/group-install.md"
       ],
-      "journal": "../Xapiand-wt/xapiand/adopt-answers-waiters",
+      "journal": "",
       "landed": [
         {
           "at": "2026-12-31T17:51:42",
@@ -21949,8 +21949,8 @@
       "risk": "high",
       "status": "landed",
       "title": "An install's activation answers every proposal waiter its image covers",
-      "updated": "2026-12-31T17:51:44",
-      "worktree": "../strata-wt/xapiand/adopt-answers-waiters"
+      "updated": "2026-12-31T17:52:47",
+      "worktree": ""
     },
     "agents-md": {
       "accepted": {},
