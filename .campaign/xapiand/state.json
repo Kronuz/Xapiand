@@ -20786,6 +20786,21 @@
       "id": "msg-1620",
       "origin": "campaign-v3",
       "text": "Installed agent-campaign:f18fa87 (dotfiles:1c16b4a): brief-usage-cache. campaign brief parses a session transcript only when it changed (a per-transcript cache in the jobs store's .usage): measured 116 s to 7.2 s in campaign-v3 and 139 s to 16.5 s in xapiand. Worker restarting after its tick; running jobs keep running."
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T21:31:13",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T21:31:13",
+      "by": "campaign",
+      "closed": "its three smokes are still queued (99c0c0, 7e36e2, fc3277); contributor active",
+      "id": "msg-1621",
+      "settles": {
+        "todo": "5b46d33c"
+      },
+      "text": "to do, critical path first:\ntodo: resume cluster-gate-rows (its jobs ended: waiting on jobs 261230-213026-99c0c0 261230-213027-7e36e2 261230-213029-fc3277; new): `campaign status cluster-gate-rows`, or park it with a reason"
     }
   ],
   "pins": [
