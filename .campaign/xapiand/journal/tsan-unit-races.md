@@ -1,6 +1,6 @@
 # tsan-unit-races: journal
 
-State: working
+State: working (A1: reading CI logs of runs 52950654065, 52944193108, 52904021692; local TSan build next)
 Quest: .campaign/xapiand/quests/tsan-unit-races.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
