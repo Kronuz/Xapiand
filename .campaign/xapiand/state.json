@@ -20638,6 +20638,21 @@
       "closed": "noted: campaign job rerun BUILD DEP... in one call",
       "id": "msg-1610",
       "text": "Correction to msg-1609: its interim line lost its command to shell quoting. It reads: rerun the build together with its dependents in one call, campaign job rerun BUILD-ID DEP-ID DEP-ID ...; a batch rerun orders each dependent after the build's rerun in the same batch (jobcmds.py maps --after to the batch's new ids), so the build at the new key comes first."
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T20:31:15",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T20:31:15",
+      "by": "campaign",
+      "closed": "converge ruling recorded; architecture review launched for the reopened item",
+      "id": "msg-1611",
+      "settles": {
+        "todo": "9bb3c744"
+      },
+      "text": "to do, critical path first:\ntodo: converge cluster-gate (6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge cluster-gate --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`; new): `campaign converge cluster-gate --ruling TEXT`"
     }
   ],
   "pins": [
