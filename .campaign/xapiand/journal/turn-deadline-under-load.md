@@ -1,6 +1,6 @@
 # turn-deadline-under-load: journal
 
-State: waiting on jobs 261230-184621-860da5 261230-184622-395ca7 (evidence round at b8d8c2ead): correctness APPROVE accepted
+State: ready for review at b8d8c2ead (correctness accepted; 860da5 and 395ca7 passed there: t7 failures 0, differ_ids 0; tight probe 63a5b2: failures 0, differ_ids 0, four truthful busy 503s)
 Quest: .campaign/xapiand/quests/turn-deadline-under-load.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
