@@ -66,12 +66,32 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 - test_blob_visibility.cc trimmed to the lone voter's case (3f5d8f09b): the non-leader case could not be built in one
   process (probe 261230-181111-8c231c failed its 14 checks there: the reopen led and was readable); its child now
   takes the same switch as the live test.
+- Round at 263a2577f failed: the live test (A2 261230-185453-87b21e; CI 52874500452 under ASan) never reached its
+  forced state ("commits strata past its bundle within 60 s" FAIL), and the fails-without 261230-185501-625869 failed
+  at the same check, so it proved nothing. Cause (from the nodes' logs): the switched follower's restart left its
+  index unopened or behind while the leader wrote the 40 blobs in under a second; the leader owed at 32 entries, its
+  checkpoint compacted its log past the follower, the follower installed the leader's checkpoint, and an install
+  counts nothing in the follower's measure (shard_group.cc LogMeasure::counted runs on apply only), so it never
+  owed: CI's follower node1 closed with "0 bytes and 0 entries applied past its last checkpoint", the local one with
+  10. Fix 5d0e05ff3 (test only): the follower reads its bundle's blobs back after the switched restart, and each
+  AFTER blob before the next is written, so it applies every entry from the leader's log; the check still waits on
+  the P_H/P_b log line. Probe 261230-210128-992e8f.
+- Merged origin/master (d8e445045, turn-deadline-under-load) at 675a07085: shard.cc merged without conflict.
+- A3 261230-185513-ea9492 FAILED at the fix (88dc5e52a): kill9 seeds 1 and 2 answered 500 "ends before its locator's
+  size" (node1 at 50.5 s, node2 at 52.1 s), each 2-3 s after that node's restart, and neither logged the "serves
+  while it replays" notice: readable() held. A second path. Hypothesis (by reading strata b0d2321f): an install's
+  activation at a restarted follower behind the leader's base, install.hh activate() (:660-700, group-install.md
+  "Activation" steps 1-2): strata installs the image's index (ix.install, its documents visible) BEFORE each staged
+  set file replaces the replica's own volume; readable() stays true throughout (adopt sets readable_at_ after). A
+  read between them finds the image's locator and reads the replica's older, shorter volume. Probe (one hypothesis):
+  local branch probe/blob-read-at-catchup-install-diag (d2243ed41) logs installs()/applied()/readable() at each short
+  read and retries it 200 ms later; host build 261230-210131-e355df, kill9 seeds 1-6 261230-210139-5b60e5.
 
 ## Next
 
-1. The evidence round at 263a2577f (ids below): A2 live test + its fails-without at the mutant ref, the in-process
-   test; A3 kill9 seeds 1-6 on a host build; A4 TSan 25x (the in-process test, test_pool's blob cases, the live test).
-   Then "ready for review" if all pass.
+1. Read probes 261230-210128-992e8f (live test reaches its state) and 261230-210139-5b60e5 (A3's 500s after an
+   install). If the install is the cause: its fix site (strata's activate order, outside this quest's file set, or a
+   Xapiand-side ordering) goes to the lead under Blocked on; then the evidence round at the merged head.
 
 ## Blocked on
 
