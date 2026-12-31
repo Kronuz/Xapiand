@@ -1,6 +1,6 @@
 # put-fresh-409: journal
 
-State: blocked on lead: file set (src/index_resolver_lru.h, three docs) and the schema-offers ruling
+State: evidence round at 897230f1d
 Quest: .campaign/xapiand/quests/put-fresh-409.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -37,11 +37,16 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 - Fix in the worktree: src/index_resolver_lru.{cc,h} (settings saves by index, uncommitted: the header is outside
   the file set; patch ~/.scratch/xapiand/put-fresh-409/settings-saves.patch) and src/database/handler.cc (schema
   offers until the write's deadline, committed).
+- Lead's rulings (2026-12-31, below) applied: Xapiand:d46456d04 settings saves by index + the two docs;
+  Xapiand:897230f1d tests/test_put_fresh_node.cc, one case per offer site (update_schema, write_schema, PUT
+  prepare, RESTORE accept) over a refusing fake of the root's records: 25 refusals land (above the old 10),
+  refused until the deadline is busy, 503 with Retry-After over HTTP (local: 26 checks ok, 19 s).
+  request-deadline.md's replacement is under Result. Mutant ref mutant/put-fresh-409 (Xapiand:41db58c2a):
+  head with handler.cc and index_resolver_lru.{cc,h} at master, the tests kept.
 
 ## Next
 
-1. On the lead's answer: commit src/index_resolver_lru.{cc,h} and the docs, then the evidence round (A2
-   fails-without at master, A2 at head, A4 TSan 25x, push for A5).
+1. Wait on the round's jobs (listed in Evidence); on all passing, State "ready for review".
 
 ## Cause (A1)
 
@@ -68,22 +73,7 @@ in prepare (handler.cc:551-561) loses to concurrent offers of other fields and g
 
 ## Blocked on
 
-The lead, two items:
-
-1. File set. The 409's fix needs one member in src/index_resolver_lru.h, outside the set:
-   `SingleFlight<std::string, IndexSettings> settings_saves;` (saves of one index's settings take turns: a
-   request joins the save in flight, then saves its own settings over the saved ones only where they differ;
-   index_resolver_lru.cc resolve_index_settings). Docs that describe the replaced mechanisms are outside it too:
-   docs/mechanisms/request-deadline.md:111-145 (`settings_own` no longer saves), docs/design/shard-group-host/
-   schema-record.md:51 and docs/perf/x7-loop-stalls.md:178 (`SCHEMA_RETRIES` rounds, "Too many retries").
-   Options: (a) add the header and the three docs to the set (recommended: the member belongs to its owner);
-   (b) a file-static map in the .cc keyed by resolver and path (works; state outside its owner).
-2. Ruling on the schema offers (handler.cc, in the set): a refused offer is made again until the write's own
-   deadline (`bound_.deadline()`), then 503 busy, instead of SCHEMA_RETRIES rounds then 500. Each refusal means
-   another change was saved, so the writes progress; the deadline is the request's, not widened. Without it A2
-   fails at the settings fix alone (run7, 3 x 500). The same change covers update_schema, write_schema and the
-   RESTORE accept (one helper, `offer_refused`). Recommendation: accept; or rule the schema part a quest of its own
-   and narrow A2's shape.
+Nothing. Both items answered by the lead (2026-12-31, under Rulings): option (a), and the schema offers accepted.
 
 ## Evidence
 
@@ -114,9 +104,52 @@ Findings for the lead:
 
 ## Result
 
-<When the round's jobs pass: what changed, its measured effect with numbers and the jobs behind them,
-and what it leaves open. Results and how it works go in the docs of the repository it changed
-(docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
+Pending the round's jobs. Docs changed: docs/design/shard-group-host/schema-record.md (the refused
+row), docs/perf/x7-loop-stalls.md (the RESTORE accept). For the lead to apply: docs/mechanisms/request-deadline.md
+lines 111-145 (held by root-close-answers-pending), replaced by the text between the markers (the rest of the
+section, from "What is watched", stays as it is):
+
+<!-- request-deadline.md:111-145 replacement begins -->
+## Shared settings loads and saves (A8 W2, D208's shape)
+
+D208: shared work is `unrequested`; each requester waits under its own token. An index's settings
+are read and saved by work detached from every request (`SingleFlight::join`, src/single_flight.h):
+the first requester posts the work to the pool's control loop and every requester, that one
+included, waits for it by its own bound (`bounded` in index_resolver_lru.cc: a token at the bound's
+deadline on the requester's host). Past its bound a requester answers 503 with Retry-After (`busy`);
+the work goes on to its end and publishes into the cache. Three flights take this shape:
+
+- `settings_loads`, keyed by the index: a first use's read, shared by every use that misses the cache
+  meanwhile (D11's one read).
+- `settings_saves`, keyed by the index: a save (`save_and_publish`: `save_settings` with its
+  `save_shards`, then the cache). Saves of one index take turns: a requester joins the save in flight,
+  then puts its own settings over the ones that save stored and saves again only if they change them.
+  Concurrent first writes of a new index so make one save, not one each: their saves never race in
+  the settings document's read-merge-write (put-fresh-409: that race's conflict escaped as a 409).
+- `settings_own`, keyed by a number per flight: a request's own reload (after a version conflict). A
+  reload is per request, so no other request joins it.
+
+A requester answered 503 may still see its save land: the save runs to its end, stores the settings
+in the cache (unless an invalidation ran after the request's read), and a retry finds them saved.
+A token ends only its own requester's wait, never the shared work.
+
+A save holds the index's gate for its own life (`save_gate`: an `enter`, taken by the requester before
+it joins or posts the save and passed into the save's frame), as the request's own write held it before
+the save was detached. So a delete waits for a save already in flight, by its own bound (G1, busy past
+it), and runs after it: a request answered 503 never leaves a save that lands after a delete of its
+index. The requester holds the path's write gate already, so its `enter` is taken at once; a caller
+holding none waits only while a delete holds the path.
+
+SingleFlight has two shapes. `join` (above) detaches the work because a settings read or save is no one
+request's: a requester that leaves by its bound must not end it. `run` keeps the work inline under its
+first caller's bound because its loads (schemas_lru's schema reads, `leaves`) take that caller's gates
+and handler, which a detached frame would outlive; a joiner there still leaves by its own token.
+
+| State \ event | a requester arrives | the work ends (value or error) | a requester's bound or token ends | the pool stops |
+|---|---|---|---|---|
+| none | `settings_loads`: the probe's cached value as the work's, else flying(1), the work posted detached (`unrequested`); `settings_saves`, `settings_own`: flying(1) | (none) | (none) | (none) |
+| flying(k) | `settings_loads`, `settings_saves`: joins, flying(k+1) (a joined save's requester then saves its own settings over it if they differ) | the value published to the cache first, then every waiter wakes with it or its error; the flight is erased: none | that requester leaves with 503 (past its deadline) or cancelled: flying(k-1); the work goes on, and at 0 it still ends and publishes | the work's frame ends (run, or destroyed unrun): its `Lead`, the work's parameter, ends the flight as abandoned and every waiter runs it again, inline once no loop takes it |
+<!-- request-deadline.md:111-145 replacement ends -->
 
 ## Rulings I made
 
