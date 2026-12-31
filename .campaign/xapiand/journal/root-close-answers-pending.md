@@ -200,3 +200,7 @@ and what it leaves open. Results and how it works go in the docs of the reposito
    test's task is spawned on HTTP loop 0 by the test (an IndexChores of its own), not an HTTP request: the cancel
    waits for every IndexChores alive, and a request path has no hook to hold its chore.
 
+Lead, 2026-12-31: Rulings 20 accepted: src/manager.h and tests/test_node.cc are in the file set. The design re-review
+(fresh reviewer, the same lens) runs once this round's jobs end: the suite 77f9a6, 7115e3, the 7 per-row mutants and
+the ASan held-chore pair (603042 at the head must pass, 3bb24c at the cancel mutant must fail).
+
