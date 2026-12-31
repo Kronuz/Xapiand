@@ -121,7 +121,7 @@ Fix 2 option a diff:
 
 | Criterion | Evidence |
 |---|---|
-| A1 | [artifact] `.campaign/xapiand/journal/tsan-unit-races.md` Doing and `tsan-unit-races-history.md` (cause 1): 1 at shard_group.cc:804-822 (CI 52944193108 stack; not reproducible on macOS libc++: 075454-a4aa24, 082035-80f0d9); 2 at index_delete.cc:770 vs :774-779 (083521-1b1bf5 fails 4/4 at master's leave, 083522-ef98ea passes 8/8 acking under the gate); 3 open (075504-7e2acd 0/20, 082337-266fae rules out a commit flight) |
+| A1 | [artifact] `.campaign/xapiand/journal/tsan-unit-races.md` Doing and `.campaign/xapiand/journal/tsan-unit-races-history.md` (cause 1): 1 at shard_group.cc:804-822 (CI 52944193108 stack; not reproducible on macOS libc++: 075454-a4aa24, 082035-80f0d9); 2 at index_delete.cc:770 vs :774-779 (083521-1b1bf5 fails 4/4 at master's leave, 083522-ef98ea passes 8/8 acking under the gate); 3 open (075504-7e2acd 0/20, 082337-266fae rules out a commit flight) |
 | A2 | none yet: blocked (Blocked on 1, 2) |
 | A3 | none yet: the tests are on the branch (fd54ba659, 1e4226344); mutant jobs follow the fixes |
 | A4 | [artifact] `.campaign/xapiand/journal/tsan-unit-races.md` Blocked on 1: the shard_group.cc diff |
