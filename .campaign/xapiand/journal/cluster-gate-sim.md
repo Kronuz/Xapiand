@@ -17,7 +17,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. When the jobs end (all queued behind a busy host): confirm the doc's Result matches the two A2 jobs' logs (expected FAIL at the seeds below), amend docs/perf/group-sim-gate.md if not, push the strata branch once (d062ff20 holds the doc, unpushed), check CI (A4), then the lead rules on the defect quest; A2 cannot pass until the defects are fixed.
+1. When the jobs end (all queued behind a busy host): confirm the doc's Result matches the two A2 jobs' logs (expected FAIL at the seeds below), amend docs/perf/group-sim-gate.md if not, the strata branch is pushed at d062ff20, check CI (A4), then the lead rules on the defect quest; A2 cannot pass until the defects are fixed.
 
 ## Blocked on
 
