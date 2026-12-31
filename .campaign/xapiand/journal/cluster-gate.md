@@ -1,6 +1,6 @@
 # cluster-gate: journal
 
-State: waiting on jobs (evidence round at c5dcd6317, master merged at f044bed3e): host build 261230-200328-086f34; 63 kill9/SIGSTOP reruns 261230-200027-cae68c .. 261230-200109-e3c7bc; Linux build 261230-200539-2fa606, VM checklist 261230-200539-269f04, 20 power-loss and 40 partition jobs 261230-200540-cfc9ba .. (mapping: docs/gates/cluster-release.md "Round 3"); 4 that failed on the missing host binary (kill9 61-66, 73-78, 91-96, 97-102) rerun after 086f34 passed: 261230-201740-a707db, 261230-201741-379fec, 261230-201741-f2dd98, 261230-201742-8daddd
+State: evidence round at 8f091a7a3
 Quest: .campaign/xapiand/quests/cluster-gate.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -52,19 +52,59 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   new key 2da1c7bcadb9): those claimed before the new host build 086f34 ended failed (`FileNotFoundError ...
   host/2da1c7bcadb9/xapiand`, harness, not product): 4 (200031-8b0c09, 200033-44936e, 200035-17a0e0, 200035-b7b6c4),
   rerun after 086f34 passed as 261230-201740-a707db, -201741-379fec, -201741-f2dd98, -201742-8daddd.
+- Round 3 triage (2026-12-31, lead's assignment). Every non-passing job of the round, classified:
+  1. VM checklist 261230-200539-269f04 and partition canary 261230-200554-c92c4e (seeds 1-5 "never answered:
+     ['node2', 'node3']"): harness. Reproduced under quiet light: node2 and node3 log "cluster: joining
+     d5efab37...: no seed to ask" and stop; a token join asks only its seeds (`src/cluster/identity.cc:503-504`),
+     multicast is never asked. Not the host-process death of root-close's 261231-101622-0ca9d5 (there the node
+     got past "Servers listening"). Fix Xapiand:8f091a7a3: nodes 2-N run the command `token create` prints
+     (token and `--seed`); local 3-guest checklist GREEN, every item pass. The design gap is F6 (hunt).
+  2. Power loss, 12 of 13 (seeds 1, 2, 5, 8, 9, 11, 12, 14, 16-19): harness. "mount -o loop .../replay.img:
+     wrong fs type, bad superblock" at the first random-entry replay: `rng.sample(range(entries))` draws entries
+     before the log's `mkfs` mark (#111 in the seed-13 probe), a device mkfs had not finished. Replaying the
+     harness RNG offline reproduces the passing seeds' entry lists exactly (3, 4, 15); every passing seed's
+     smallest entry is 127 or more, every failing seed's under 100 (9 and 17 depend on the log's length).
+     The fix (sample after the `mkfs` mark) is in `harness/power_loss_check.sh`, outside my file set: Blocked on 1.
+  3. Power loss seed 13 (261230-200549-f28ceb): "the node exited 78 at start on /home/cluster/replayed" at mark
+     a4. Unexplained: the harness keeps no node log (stderr goes to the guest's ~/node.log, never collected);
+     the guest journal shows only clean ext4 recoveries. A probe copy that keeps the log ran seed 13 three
+     times (12-31): PASS each, 60 replays. Not a product finding until reproduced; Blocked on 1 asks for the log.
+  4. Kill9 61-66, 73-78, 91-96, 97-102 at c5dcd6317 (exit 1): harness, FileNotFoundError on the host binary at
+     the new key (journal round 3); reruns 201740-a707db, 201741-f2dd98, 201742-8daddd pass, 201741-379fec
+     timed out with seeds 73-77 ok (146.8-164.5 s each): host load. All past the gate sample (seeds 1-20).
+  5. SIGSTOP 109-114 (200058-4ab0fb), 115-120 (200059-82daf6): host-load timeouts, 5 seeds ok each at 82-220 s.
+     SIGSTOP 145-150 (200103-e5223c) and 151-156 (200104-f58831): product finding F5, "seed 146 sigstop: FAIL
+     digests differ: ['node2 gate/k0: None != s146-w2-4790', ...]" (633.2 s) and seed 151 the same (625.6 s);
+     node2's `gate` turn never released after its SIGSTOP as the group's leader (report F5). Repro on a quieter
+     host: seeds 146 and 151 pass (102.9 s, 77.6 s). Past the gate sample, but it fails R3 in the full tier
+     `release` requires: release-breaking by D247 (a replica that stops serving an index is a crash in effect,
+     and the --later tier cannot pass). For the lead: a product quest; not fixed here.
+  6. A9 fuzz and A13 probe: passed in round 2 (261230-043700 .. -043740) at other code; requeued at the head.
 
 ## Next
 
-1. Read the 68 kill9/SIGSTOP reruns' `unanswered` counts into the report (status 0 now names its kind).
-2. Read the round's jobs into docs/gates/cluster-release.md's rows (a .md edit voids no job).
-3. If the partition canary 261230-043307-25a4f0 fails on the harness, fix `gate_faults.py --vm` (its 39 followers
-   skip behind it) and resubmit the tier.
-4. After master's `fuzz_index_pattern` line (Blocked on 2): `gate.sh fuzz-build fuzz_index_pattern` and 5 parts.
-5. A4, R5, R8, R10: harness or strata work the lead scopes (report sections "R4" and "R5, R8, R10").
+1. Read the gate sample's jobs at 8f091a7a3 (State) into the report's rows; the report's verdict is written once.
+2. Once Blocked on 1 is answered: fix the power-loss sampling and keep the node log, rerun the two runs once.
+3. A4, R5, R8, R10: harness or strata work the lead scopes (report sections "R4" and "R5, R8, R10").
 
 ## Blocked on
 
-- F4: resolved by quest umask-state-dirs (Xapiand:992c3a586), merged at f044bed3e; the VM tiers rerun in this round.
+1. `harness/power_loss_check.sh` is outside my file set. Its random-entry replays sample entries before the log's
+   `mkfs` mark (12 of 13 failures), and it never keeps the guest's ~/node.log (seed 13's exit 78 is unexplained).
+   Options: (a) add it to cluster-gate's file set: sample `range(mkfs + 1, entries)` from the `#N mark mkfs`
+   point, copy ~/node.log to the out dir and name the replay in the error; (b) the lead or a harness quest makes
+   that fix. Recommendation: (a), a 5-line harness change. Meanwhile the gate sample's two runs are seeds 3 and 4,
+   whose 20 entries the RNG puts after the mark (Rulings 12).
+2. F5 (report Findings): a deposed leader's index turn never released after SIGSTOP. Release-breaking by D247 in
+   my reading (R3 digests fail in the full SIGSTOP tier `release` requires; the replica never serves the index
+   again and its shutdown hangs). For the lead: a product quest (src/database/pool.cc turn holder; consensus's
+   step-down of a pending proposal or read); the SIGSTOP rows rerun at its landing.
+3. Waivers the lead's: kill9 61-66, 73-78, 91-96, 97-102 at c5dcd6317 (261230-200031-8b0c09, -200033-44936e,
+   -200035-17a0e0, -200035-b7b6c4; harness, the host binary missing; reruns a707db, f2dd98, 8daddd pass, 379fec a
+   host-load timeout with 73-77 ok), SIGSTOP timeouts 4ab0fb and 82daf6 (host load). All past the gate sample.
+   The power-loss and partition failures are cleared by 8f091a7a3 (gate_vm.py is their input).
+
+- F4: resolved by quest umask-state-dirs (Xapiand:992c3a586), merged at f044bed3e.
 
 Answered by the lead (2026-12-30): F1 is quest linearizable-get-rejected (evidence passed, landing on CI); the fuzz_index_pattern link is on master (Xapiand:ebc829107, job 261230-044301-cd98d7 passed); F3 is quest stale-journal-refusal (after root-close-answers-pending); round 1's jobs are cancelled or done; R4 stays with the lead; harness/cluster/cluster.py is in the file set; the Linux build and its 22 dependents were rerun (06ca35 passed).
 
@@ -124,3 +164,9 @@ docs/gates/cluster-release.md (rows, procedures, jobs, findings); harness/cluste
 10. The readiness diagnostic (ready() logs why a node never answered) is not in cluster.py this round: cluster.py is an
    input of the 68 queued kill9/SIGSTOP jobs at 9455e9abb, and changing it voids them; the node log already names the
    exit. It goes in with the next round that changes cluster.py.
+11. The VM nodes join with the command `token create` prints (token and `--seed`), not multicast: the product
+   joins only through seeds (F6), and the printed command is the operator's. GATE_VM_FORMATION is gone; one path.
+12. The gate sample's two power-loss runs are seeds 3 and 4: the harness's pre-mkfs replays (Blocked on 1) test no
+   product state, and the offline RNG replay shows these seeds' entries all land after the mark; their 40 marks
+   and 20 entries are the full check. New power-loss jobs declare the inputs the check reads (no gate_vm.py,
+   gate_faults.py, checklist.py or cluster.py), so VM harness edits stop voiding them.
