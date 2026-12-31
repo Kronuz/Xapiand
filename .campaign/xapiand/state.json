@@ -43671,6 +43671,8 @@
     "install-activation-reads": {
       "accepted": {},
       "after": [],
+      "base": "8ff488150cb4ac850d70b956472fbe4ec0b5feb6",
+      "branch": "quest/xapiand/install-activation-reads",
       "checks": [
         {
           "cmd": "ci:CI",
@@ -43686,6 +43688,7 @@
         "test/group/install_activation*",
         "docs/mechanisms/install-activation.md"
       ],
+      "journal": "../Xapiand-wt/xapiand/install-activation-reads",
       "landed": [],
       "lenses": [
         "correctness"
@@ -43695,9 +43698,10 @@
       "provides": [],
       "repo": "/Users/kronuz/code/Kronuz/strata",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "A read during an install's activation never sees an index entry whose bytes the replica's volumes lack",
-      "updated": "2026-12-30T22:25:26"
+      "updated": "2026-12-30T22:25:56",
+      "worktree": "../strata-wt/xapiand/install-activation-reads"
     },
     "install-own-files": {
       "accepted": {},
