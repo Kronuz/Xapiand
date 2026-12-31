@@ -1,6 +1,6 @@
 # footprint-residue: journal
 
-State: waiting on jobs 261230-144326-c4dcb2 261230-144352-d20293 261230-144358-b0947a (evidence round at 40e412e6c)
+State: waiting on jobs (evidence round at 4555da3f5; ids follow)
 Quest: .campaign/xapiand/quests/footprint-residue.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
