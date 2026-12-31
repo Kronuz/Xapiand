@@ -1,6 +1,6 @@
 # cluster-gate-rows: journal
 
-State: evidence round at 8ad02106a
+State: waiting on jobs 261230-213026-99c0c0 261230-213027-7e36e2 261230-213029-fc3277
 Quest: .campaign/xapiand/quests/cluster-gate-rows.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -13,14 +13,34 @@ One entry (a `-` bullet) per step, newest last; the live part of this journal (S
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
 - Round 1: harness/cluster/rows* + docs/gates/cluster-rows.md; smokes as light jobs, not tagged --for.
+- Harness at 8ad02106a: rows.sh (build, failover, compare, groups, reference host|linux), rows_lib.py (keep-alive
+  HTTP with 503 retry, percentiles, OS process samples, run lifetime), rows_failover.py (R5), rows_compare.py (R8),
+  rows_groups.py (R10). ruff format/check clean; pyrefly clean on rows_* (vm/ errors are pre-existing, vm/ has its
+  own pyrefly.toml). Iterated under quiet light with cluster-gate's host build (cluster-gate:2da1c7bcadb9 key).
+- Smokes queued at 0593e6458 (light, --cpus 4, --build rows.sh build), not tagged --for.
 
 ## Next
 
-1. Write rows_failover.py, rows_compare.py, rows_groups.py; smoke each as a job.
+1. When the three smokes pass: fill the smokes table in docs/gates/cluster-rows.md with ids, push, State
+   "harness ready for an early landing at <head> (smokes <ids> passed)".
+2. Release-candidate round (later): VM targets for failover/groups (needs cluster-gate's gate_vm.GuestCluster on
+   master) and the Xapian-era cluster on the guests' multicast L2; then the measured rows.
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+Nothing for this round. For the release-candidate round (lead):
+- R8's reference on the VMs: `rows.sh reference linux` fetches v1.0.0-alpha.11's amd64 `.deb` and extracts
+  `usr/bin/xapiand` (no build needed). The guests (document-gate's Ubuntu base image) must carry its Depends:
+  libicu74, libuuid1, zlib1g, libzstd1, libcap2, libssl3t64 | libssl3; unchecked (no VM this round). If the base
+  image lacks libicu74, install it in the base or ship the libs beside the binary.
+- Running rows on VMs needs a VM cluster class with cluster.Cluster's interface (cluster-gate's gate_vm.py
+  GuestCluster, not on master yet) and, for alpha.11, a formation by multicast with `--cluster` (no token).
+- Product signals seen while iterating (light holds, host load ~14 on 16 CPUs, so not measurements; for the lead
+  to route): (1) single-PUT ingest on one node, this build (cluster-gate:2da1c7bcadb9 binary) 325 docs/s at
+  ack=none and 649 at quorum vs alpha.11's 2,113 docs/s, 2 trials ABBA: R8's ingest row may be red, and ack=none
+  ran slower than quorum in every trial; (2) group creation at 6 per second with 8 clients (100 groups in 16 s):
+  10^4 groups would take ~27 min, past R10's 10-minute job; (3) one 3-node formation where node2 logged
+  "listening" but never answered GET / within 60 s (once in 7 starts).
 
 ## Evidence
 
@@ -33,7 +53,11 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | Measured at the release candidate. Harness smoke: 261230-213026-99c0c0 (not --for) |
+| A2 | Measured at the release candidate. Harness smoke: 261230-213027-7e36e2 (not --for) |
+| A3 | Measured at the release candidate. Harness smoke: 261230-213029-fc3277 (not --for) |
+| A4 | `docs/gates/cluster-rows.md` (commands and procedures; results at the release candidate) |
+| A5 | CI at the pushed head |
 
 ## Result
 
@@ -43,4 +67,20 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- Reference = v1.0.0-alpha.11, not alpha.9: alpha.11 is cut from alpha.9 on its own branch with backports (211
+  commits, xapiand-final-release), the final Xapian release; the gate report and the architecture review name it.
+  `REFERENCE_TAG` overrides. Its published release assets are the binaries (bottle for macOS, .deb for Linux), so
+  nothing is rebuilt: the row compares against what users got.
+- rows.sh carries its own faultlab fetch and process-group wrapper (run.sh is outside the file set); the pin is
+  read from run.sh, so there is one pin. Folding run.sh, gate.sh and rows.sh's prologue into one is for whoever
+  owns run.sh.
+- R8 writes retry 503 (`not_leader`, "an election in progress", routed-write.md) after Retry-After (<= 1 s) for
+  30 s, and each index gets one acknowledged warm-up write before the clock: without them a fresh 3-shard index
+  refused 53-100% of writes in the first seconds. Retries are counted per row.
+- R8 indexes carry a `_schema` (keywords for `_terms`, numbers for `_stats`/`_histogram`): `_terms` on text is
+  removed in this build. Both releases accept it (probe against the alpha.11 bottle, totals equal).
+- R5 attempts are never aborted: one starts every 50 ms (<= 48 in flight), so the resolution is 50 ms and a slow
+  first acknowledgement counts at full length.
+- R10 counts first-write latency from one client on --probes indexes, apart from the creation (8 clients), so the
+  latency is not queueing; the remaining R10 items (retained turn log, keepalives, root costs) are listed in the
+  doc as not harnessed yet.
