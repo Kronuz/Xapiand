@@ -1,6 +1,6 @@
 # blob-read-at-catchup: journal
 
-State: waiting on jobs (evidence round at 179f95ce70f2; ids follow): the lead's reruns of A2-A4 after merging master; review approved (correctness accepted).
+State: waiting on jobs (evidence round at d48963ee83c7; ids follow): builds 261231-080259-ed116e, 261231-080300-cb325d; A2 261231-080300-84dbbb, 261231-080300-c6041f; A3 261231-080301-6a7e28; A4 261231-080301-af198a, sets 261231-080302-6485f1, 261231-080302-cab81a, 261231-080303-530e96, 261231-080303-061128, 261231-080304-cbbb01. Review approved (correctness accepted).
 Quest: .campaign/xapiand/quests/blob-read-at-catchup.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
