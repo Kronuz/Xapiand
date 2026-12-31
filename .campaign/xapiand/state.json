@@ -21257,6 +21257,21 @@
       "id": "msg-1651",
       "notice": "skill landed e8cef84a95264ea62c1c581b339af0a441cd5894",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:e8cef84 campaign: land drain-starvation (#88)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T06:02:46",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T06:02:46",
+      "by": "campaign",
+      "closed": "not ready: 3 of 5 live TSan sets missed the replay window again (no read reached node2 while held); test choreography fix launched",
+      "id": "msg-1652",
+      "settles": {
+        "todo": "fd1e9555"
+      },
+      "text": "to do, critical path first:\ntodo: review blob-read-at-catchup (its journal says waiting on jobs 261231-045606-b09e17 261231-045610-a09948 261231-045614-e8ac23 261231-045617-8a18ba 261231-045621-8485d1 261231-045623-28aedc 261231-045627-25519a 261231-045630-93c38e 261231-045633-43f892 261231-045636-a4c49b 261231-045639-233d47 261231-045643-c34e06 (evidence round at 924bceb29, run at 6f24bf09d, --inputs src/**,CMakeLists.txt,cmake/**,tests/**); then launch its correctness review; new): `campaign set blob-read-at-catchup status=review`"
     }
   ],
   "pins": [
