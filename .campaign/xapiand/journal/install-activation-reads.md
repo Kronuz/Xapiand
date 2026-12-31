@@ -1,6 +1,6 @@
 # install-activation-reads: journal
 
-State: waiting on jobs (evidence round at b0e267e7f99d; ids follow)
+State: waiting on jobs (evidence round at b0e267e7f99d) 261231-005657-68aa72 261231-005657-f8d435 261231-005658-0840a5 261231-005658-407cd4 261231-005658-07169d
 Quest: .campaign/xapiand/quests/install-activation-reads.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
