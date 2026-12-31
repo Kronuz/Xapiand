@@ -1,6 +1,6 @@
 # install-activation-reads: journal
 
-State: ready for review (A5 CI pending at strata:20c80aae)
+State: waiting on jobs (evidence round at b0e267e7f99d; ids follow)
 Quest: .campaign/xapiand/quests/install-activation-reads.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
