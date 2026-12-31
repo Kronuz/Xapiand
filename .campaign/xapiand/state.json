@@ -35260,9 +35260,9 @@
       "provides": [],
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "review",
       "title": "xapiand --dump of an existing index exports and exits",
-      "updated": "2026-12-30T19:56:10",
+      "updated": "2026-12-30T22:41:31",
       "worktree": "../Xapiand-wt/xapiand/dump-cli-hang"
     },
     "duplicate-boot-clock": {
