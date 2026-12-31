@@ -1,6 +1,6 @@
 # root-close-answers-pending: journal
 
-State: waiting on jobs 261231-062414-d7776a 261231-062418-8379ce 261231-062423-b2a206 261231-062428-3f55e5 261231-062433-50717f 261231-062438-9528a3 261231-062443-242451 261231-062449-f98699 261231-062453-7e1224 261231-062459-50a13e 261231-062502-c2ad95 261231-062505-2fc768 261230-234241-7c2c0d 261230-234259-603042 261230-234309-3bb24c (evidence round at fb590772c)
+State: waiting on jobs (evidence round at a9904b977; ids follow): build-test rerun after 0ca9d5 failed on the stall-control stream flake and a silent node2 death in parity delete_refused; 261231-121351-3faf47 loops delete_refused 20x
 Quest: .campaign/xapiand/quests/root-close-answers-pending.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -21,74 +21,12 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Lead: when the round's jobs pass, the design re-review of af0737909 (D1, G1); add src/manager.h and
-   tests/test_node.cc to the file set (Rulings 20) and tests/cluster/test_cluster_node.cc (Rulings 17).
-2. Lead: confirm F1 with 201b25 + 914a50; rule N1 (Rulings 9); design N3, N5 (owner's calls), N4 (hunt row).
+1. Lead: when the build-test rerun and CI at a9904b977 pass (or fail only on known flakes), land.
 
 ## Round 3: the stop's lifecycle and class sweep
 
-### The stop's lifecycle (XapiandManager::join), D = the stop's bound, S = D - unbind_reserve (1.5 s)
-
-"Ends at its bound" says what the stop does when the step is still running at its bound: *abandons* (the process
-exits 75 after it, unbind never runs) or *goes on* (the next step runs). Before = round 1 (ef1a2307d; master for
-every step but unbind); after = e15ef5331.
-
-| Phase | Reads the bound | Before e15 | After e15 | 96698255b | af0737909 (`stop_bounds`) | Ends at its bound |
-|---|---|---|---|---|---|---|
-| quiesce (seeds' drain, open root's close) | `Server::quiesce(q)` | q = min(D, max(D - http_stop, now + 250 ms)) | same with S | D (before) | quiesce: same | abandons (root_left: Stop 1-3 run, no unbind, exit 75) |
-| control pre-drain | `drain_control(.., false)` | D - http_stop | S - http_stop | S - http_stop | pre_drain: S - http_stop | goes on (Stop 2 drains the rest) |
-| Stop 1 graces | `http_shutdown_grace(left)` | left = D - now | left = S - now | S - now | graces: S | goes on (requests cut, destroyed) |
-| Stop 1 wait | `shutdown_wait::wait(left)` | D - now | S - now | D - now | wait: D | abandons ("unfinished item") |
-| chores' cancel | `IndexChores::cancel_all` | D | S | S | cancel: D | goes on (a warning) until af0737909; abandons there (D1: no task is destroyed under a running chore) |
-| Stop 2 drains | `drain_control` x2, then the running check | D | S | D | drains: D | abandons ("left running") |
-| Stop 3 pool join | `database_pool->join` loop | D | S | D | join: D | abandons ("Shutdown abandoned the indexes") |
-| unbind | `Server::unbind(D)` | D | D | D | unbind: D | abandons (exit 75, nothing unbound) |
-
-What the reserve buys, step by step: a step that *goes on* and runs to S instead of D leaves the steps after it
-the reserve: a real 75 -> 0 for a closed cluster of one (F2). A step that *abandons* and stops at S instead of D
-only abandons 1.5 s earlier: unbind does not run after an abandon, so the reserve it kept is spent on nothing, and
-a step that would have finished in (S, D) is abandoned where before it finished and unbind ran with what was left
-(an idle closed root closes in 20-590 ms). So e15 is dominated at every abandoning step: no outcome it turns from
-75 into 0, and two it makes worse (75 earlier than the bound; an abandon where the work would have finished). Both
-failing tests are exactly these: the HTTP wait cut to its two 250 ms graces (S - now = 0.5 s in a 2 s bound) leaves
-no time for the service's join ("unfinished item", so Stop 3 never names the index); Stop 3 abandons at 0.5 s, not
-the bound ("stopped_in >= bound - 100"). F2's own scenario (Stop 3's join ending at D) exits 75 under e15 too:
-only a floor past the bound (review option b, refused by Rulings 14) changes it.
-
-With S = D when no unbind follows: no cluster, or a left quiesce (af0737909, review N2).
-
-Decision (Rulings 19, the lead's converge ruling; D1 moved the cancel to the abandoning steps, Rulings 20): the tests' contract stands, "the stop ends at its bound, abandoning what it cannot finish";
-the code is fixed. The reserve shapes only the steps that go on: the pre-drain, Stop 1's graces, the chores'
-cancel end by S; every step that abandons (quiesce, Stop 1's wait, Stop 2's drains, Stop 3's join, unbind) keeps
-D, as on master. unbind then has at least the reserve whenever the abandoning steps finished by S, which is all
-e15 guaranteed too (past S, e15 abandoned).
-
-
-### Class sweep, "a step that abandons the stop at its bound abandons at D, never earlier"
-
-grep bound/stopped_in/unbind_reserve/before_unbind over src, tests, harness, docs:
-
-- src/manager.cc join: the eight rows above; src/cluster/server.h: `unbind_reserve`, `before_unbind` (unchanged).
-
-- tests/test_node.cc (outside the file set), bound 2 s unless noted: `shutdown_abandons...` (Stop 1 wait, Stop 3)
-  FAILS at e15, passes with D; `registry_that_cannot_close...` (Stop 3) FAILS at e15 (stopped ~0.5 s), D: ~2 s;
-  `autocommit_during_the_shutdown_drain` (pre-drain, Stop 2): http_in <= 1.8 s and stopped < 2.8 s hold in both,
-  it does not check Stop 2 abandons at D (gap, below); `http_grace_follows...` arithmetic only; `write_waiting...`
-  and `turn_comes_after_its_deadline` (25 s): graces 9.25 s at e15 vs 10 s, both pass (turn at 5 s / 503 at 8 s);
-  `second_signal` (60 s), `stop_runs_in_its_stated_order`: unaffected.
-
-- tests/cluster/test_cert_renewal.cc `unbind-reserve`: Node-level, quiesce(before_unbind(D)), unbind(D): still the
-  contract for a stop whose steps end by S. `unbind-bound`, `unbind-bound-closed`: their own deadlines, unaffected.
-
-- tests/cluster/test_cluster_node.cc closed_unbind: unbind() with no deadline; comments per Rulings 17.
-
-- tests/test_stop_quorum.py, tests/cluster/test_root_close.py (STOP_BUDGET 35 s), test_cluster_process.py:278,
-  harness/lua_bounds.py:148: the default 35 s bound, exit 0 well inside it; e15 moved quiesce's bound 1.5 s earlier
-  (asked + 3.5 s instead of + 5 s), the fix moves it back.
-- docs: stop.md, control-plane.md, node-teardown.md, shard-groups.md, request-deadline.md state "every step before
-  unbind ends by before_unbind": rewritten to the table's split.
-Value tests per abandoning site: Stop 1 wait and Stop 3, test_node's two failing tests; unbind, unbind-bound-closed;
-quiesce and Stop 2's drains: none checks the abandon point's time, and test_node.cc is outside the file set (Next).
+The lifecycle table and the class sweep are in docs/mechanisms/stop.md ("The bound of each step") and
+`XapiandManager::stop_bounds`; the round's working text is in git history (before this commit).
 
 ## Blocked on
 
@@ -114,30 +52,22 @@ Design re-check nits: N6, N7 fixed in the job commands above. N8 (no test of joi
 quiesce, manager.cc:1550; a mutant dropping it costs a left quiesce 1.5 s of grace): not done, optional per the
 review; it needs a quiesce held past its slice in a process test, not trivial.
 
-Round 3b (code Xapiand:fe34407a5, evidence round at fc36e8230): suite build-test 261231-060749-f74231; teardown +
-test_node 261231-060806-b3619d (A1-A3); the seven mutants rebased on fe34407a5 (`<name>-r3b`), each `--for A3
---fails-without` (must FAIL): 9a8366 pre-drain at master's bound (4909b591e), ed6a85 graces from D (090d41f42),
-e40595 cancel goes on at S (b34158942), e85e83 Stop 2 at S (694130a84, b7cc49's survivor), df5e12 wait and join at
-S (7fe316e92), aaaa27 unbind at S (36e75f273), 5a0f40 no reserve (1e04d64fa). Probes still queued from round 3,
-left as they are: TSan 25x 7c2c0d, ASan held-chore 603042 (head, must pass) and 3bb24c (cancel mutant, must fail);
-they ran at af0737909, whose src the round 3b code does not change (tests/test_node.cc and a doc only).
+Rounds 3b, 3 and 2 (code fe34407a5, af0737909, 4a9b40b93): superseded; their jobs and attribution are in git
+history of this journal (before Xapiand:bc7379383).
 
-Round 3 (code Xapiand:af0737909, evidence round at 3f8e649b6): suite build-test 261230-234110-77f9a6; teardown +
-test_node 261230-234116-7115e3 (A1-A3); mutants, each `--for A3 --fails-without` (must fail): 98844e pre-drain at
-master's bound (a6df15601), 2842ab graces from D (27dc63775), 03d4f8 cancel goes on at S (a3c5f4b48), b7cc49 Stop 2
-at S (f74fcae9d), 91eb0e wait and join at S (4730a73a6), 5340a6 unbind at S (7b4f2c9f7), 2c7146 no reserve
-(06dc83ed3: unbind-reserve and the table). Probes (--long, no criterion): TSan 25x 261230-234241-7c2c0d; ASan
-held-chore 3x at the head 261230-234259-603042 (must pass), at mutant a3c5f4b48 261230-234309-3bb24c (expected to
-fail: ASan's use-after-free, or the test's FAIL). Superseded by af0737909: 261230-224748-9dd97c passed at 96698255b
-(teardown + test_node); the 96698255b mutants b7c427e00 and b117fd48b were never queued.
+Round 3d (master merge, code Xapiand:a9904b977): reruns 8bbb23, bbd826, 4b6e6f, 4bfc02 (A1-A3) and 5fca16 (A4,
+seed-rejoin x100) passed. build-test 0ca9d5 failed 2 of 351: cluster_ca_replace_process_stall-control (stream 2
+503 not_leader, the same mode as 1d95d1, d6b746, e7fcf8, 418756 since 12-25) and cluster_parity_delete_refused
+(node2 died after "Servers listening", no signal or trace; looped 20x in 3faf47). 7c2c0d, 603042, 3bb24c
+cancelled by the lead (old commit, superseded by c2ad95/2fc768).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | <8379ce (close-join)>; fails without: 261230-073845-979c10 |
-| A2 | <8379ce (close-run, close-record)>; fails without: 261230-073849-3f951b, 261230-073852-6d878a |
-| A3 | <8379ce (unbind-bound, unbind-bound-closed, unbind-reserve, closed_unbind, test_node)>; fails without: 261230-073842-ab2100, 261230-073855-4c7971, <b2a206, 3f55e5, 50717f, 9528a3, 242451, f98699, 7e1224, 50a13e> |
-| A4 | <none passed: 288abb failed (seed-rejoin x100, lead's, not examined)>; 261230-010311-07a688 (500 ms mutant) |
-| A5 | [ci] CI on the pushed branch; suite <d7776a>; TSan 25x <7c2c0d> |
+| A1 | 261231-101620-8bbb23, 261231-101620-bbd826, 261231-101621-4b6e6f, 261231-101621-4bfc02; fails without: 261230-073845-979c10 |
+| A2 | 261231-101620-8bbb23, 261231-101620-bbd826, 261231-101621-4b6e6f, 261231-101621-4bfc02; fails without: 261230-073849-3f951b, 261230-073852-6d878a |
+| A3 | 261231-101620-8bbb23, 261231-101620-bbd826, 261231-101621-4b6e6f, 261231-101621-4bfc02; fails without: 261230-073842-ab2100, 261230-073855-4c7971, 261230-141638-0cfbb2, 261230-234124-98844e, 261230-234131-2842ab, 261230-234141-03d4f8, 261230-234159-91eb0e, 261230-234211-5340a6, 261230-234220-2c7146, 261231-062423-b2a206, 261231-062428-3f55e5, 261231-062433-50717f, 261231-062438-9528a3, 261231-062443-242451, 261231-062449-f98699, 261231-062453-7e1224, 261231-062459-50a13e |
+| A4 | 261231-101621-5fca16; fails without: 261230-010311-07a688 |
+| A5 | [ci] CI at a9904b977 |
 | A6 | `docs/mechanisms/node-teardown.md`, `docs/mechanisms/stop.md` ("The bound of each step") |
 
 Round 2's failures (code Xapiand:4a9b40b93): suite 261230-141650-fd7747 failed test_node's
@@ -176,17 +106,7 @@ Review findings, by id (closed ones and round 1-2 sizing in the history):
     the bounds with no unbind to follow). N3 (two tail reserves, graces from S): owner's call, unchanged; the graces
     end by D - 5 s or at their floor either way. N4 (unbounded tail after unbind, main): a hunt row for the lead.
     N5 (F2's literal case exits 75; D245 does not record it): owner's call, for the lead's PLAN row.
-- F2 (round 3): Xapiand:96698255b narrows round 2's class (Rulings 19): "a step whose end abandons the stop abandons
-  at the bound; only the steps that go on end by `before_unbind`". Sites and tests: Stop 1's wait and Stop 3, test_node
-  `shutdown_abandons...` and `registry_that_cannot_close...` (mutant b7c427e00); unbind, unbind-bound-closed; the
-  reserve itself, unbind-reserve (mutant b117fd48b); quiesce and Stop 2's drains: read, no time-checking test
-  (test_node.cc outside the file set). Round 2's text follows.
-- F2 (round 2): fixed in Xapiand:e15ef5331 (Rulings 14-15). Class: every step before unbind ends by
-  `Server::before_unbind(deadline)`, so unbind(deadline) has the reserve. Sites: Stop 3's pool join, the quiesce's
-  bound, the control drain ahead of the HTTP stop, the HTTP stop's `left`, `IndexChores::cancel_all`, Stop 2's
-  autocommit and control drains (all through `stops` in `XapiandManager::join`). Test: unbind-reserve (the
-  process-level stop is not testable in the file set, Rulings 6); its fails-without at the mutant above. Each site
-  shares the one `stops` value, so one test covers the computation; the per-site ordering is read, not tested.
+- F2 (rounds 2-3): superseded by D1/G1/G2 above; text in git history (before Xapiand:bc7379383).
 
 ## Result
 
@@ -227,7 +147,5 @@ and what it leaves open. Results and how it works go in the docs of the reposito
    test's task is spawned on HTTP loop 0 by the test (an IndexChores of its own), not an HTTP request: the cancel
    waits for every IndexChores alive, and a request path has no hook to hold its chore.
 
-Lead, 2026-12-31: Rulings 20 accepted: src/manager.h and tests/test_node.cc are in the file set. The design re-review
-(fresh reviewer, the same lens) runs once this round's jobs end: the suite 77f9a6, 7115e3, the 7 per-row mutants and
-the ASan held-chore pair (603042 at the head must pass, 3bb24c at the cancel mutant must fail).
+Lead, 2026-12-31: Rulings 20 accepted: src/manager.h and tests/test_node.cc are in the file set.
 
