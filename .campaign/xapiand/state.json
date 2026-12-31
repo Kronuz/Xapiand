@@ -74110,7 +74110,8 @@
         "tests/test_turn_deadline*",
         "src/database/handler.h",
         "src/database/handler.cc",
-        "src/database/shard.h"
+        "src/database/shard.h",
+        "src/database/shard.cc"
       ],
       "landed": [],
       "lenses": [
@@ -74123,7 +74124,7 @@
       "risk": "high",
       "status": "review",
       "title": "A write whose turn waits past the request budget answers what happened to it",
-      "updated": "2026-12-30T18:45:25",
+      "updated": "2026-12-30T20:45:10",
       "worktree": "../Xapiand-wt/xapiand/turn-deadline-under-load"
     },
     "turn-log-parity": {
