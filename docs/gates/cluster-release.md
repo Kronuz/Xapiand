@@ -4,7 +4,9 @@ The gate of `docs/design/cluster-release.md` section 7 (D117, D196), run once ov
 features: `group-heal` (strata:04e523125802), `placement` (strata:e9f0fafde62e), `journal-replaces-wal`
 (Xapiand:9c3ee442a) and `cluster` (Xapiand:04ccb164d). It builds nothing in the product: the gate's own runs
 are `harness/cluster/gate*`. The gated commit is the quest branch's head, master plus the gate's harness and
-this report; Xapiand pins strata b0d2321f and consensus 1f288fc1 there.
+this report. The gate sample ran with Xapiand's pins strata b0d2321f and consensus 1f288fc1; the merge of master
+at Xapiand:45ff1ddf5 moves strata to b0e267e7 (16 commits on, a16bd14f still in it) and changes `src/cluster/`,
+`src/database/` and `CMakeLists.txt`, so the sample reruns there ("Verdict").
 
 Scope (A11, D113 Q4): 3 to 5 local QEMU VMs through `tools/vm/cluster.sh`, never AWS; R8 against the
 Xapian-era cluster; the 30- and 300-node rows after the release (D35).
@@ -13,18 +15,18 @@ Xapian-era cluster; the 30- and 300-node rows after the release (D35).
 
 | Row | Target | Procedure | State |
 |---|---|---|---|
-| R1 Parity | Section 1's checklist, items 1 to 6 and the history check | `run.sh check` on 3 and 5 processes (the `cluster` check); `gate.sh vm-check 3` and `5` on VMs | Queued: see "R1" |
-| R2 No acknowledged loss | Zero `quorum` writes lost; `quorum` writes and `linearizable` get-by-id linearizable, `prefix` get-by-id a consistent prefix (D4) | 200 seeded runs of 60 s per tier: `kill -9` and `SIGSTOP` on processes, partitions on 3 VMs (`gate_faults.py`); VM power loss, 20 runs (`harness/power_loss_check.sh`) | Queued, priority -1: see "Jobs"; round 1's kill9 seeds 1-6 passed |
-| R3 No split brain | At most one leader per group per term; every node's digest per group, stored blobs included, equal after healing | The same runs' checker output: node logs' "leads its group in term" lines, and each node's `prefix` reads of every key after healing | With R2 |
-| R4 Simulation | 10^7 steps over 1,000 seeds, 3 and 5 voters, every fault class | `group-heal`'s simulator rows | Needs a budget option the simulator lacks: see "R4" |
-| R5 Failover | Write unavailability after a leader kill, p99 over 100 kills, against the old 300 s stall plus a 10 to 30 s election | 100 kills on 3 VMs | Not run: harness missing, see "R5, R8, R10" |
+| R1 Parity | Section 1's checklist, items 1 to 6 and the history check | `run.sh check` on 3 and 5 processes (the `cluster` check); `gate.sh vm-check 3` and `5` on VMs | Pass at Xapiand:52772cf8f: every item on 3 and 5 processes (261231-124115-1a18ef) and 3 and 5 VMs (261231-123958-6e61af); see "Gate sample" |
+| R2 No acknowledged loss | Zero `quorum` writes lost; `quorum` writes and `linearizable` get-by-id linearizable, `prefix` get-by-id a consistent prefix (D4) | The gate sample (D247): seeds 1-20 of 60 s for `kill -9` and `SIGSTOP` on processes, seeds 1-5 of partitions on 3 VMs (`gate_faults.py`), two VM power-loss runs (`harness/power_loss_check.sh`). The full tiers (200 seeds each, 20 power-loss runs) are `--later` checks `release` requires | Sample pass: kill9 seeds 1-24, SIGSTOP 1-24, partition 1-5, 0 violations; power loss seeds 3 and 4, 60 of 60 replays each. Full tiers: F5 (SIGSTOP) and torn-founding (power loss) fail them until their quests land |
+| R3 No split brain | At most one leader per group per term; every node's digest per group, stored blobs included, equal after healing | The same runs' checker output: node logs' "leads its group in term" lines, and each node's `prefix` reads of every key after healing | Sample pass: no split term, digests equal, in all 53 seeds; F5 fails the digests in SIGSTOP seeds 146 and 151 |
+| R4 Simulation | 10^7 steps over 1,000 seeds, 3 and 5 voters, every fault class | `group-heal`'s simulator rows | Moved to quest `cluster-gate-sim` (the simulator's seed range, "R4") |
+| R5 Failover | Write unavailability after a leader kill, p99 over 100 kills, against the old 300 s stall plus a 10 to 30 s election | 100 kills on 3 VMs | Moved to quest `cluster-gate-rows` |
 | R6 Migration | `cluster`'s migration run (its A6) under the load that broke `detent:consensus-fetch-macos`, on macOS | `cluster`'s A6 jobs | Needs a rerun: see "R6" |
 | R7 The journal's cost | T11, T12 and Q14 (`journal-replaces-wal`'s measurements) | `exclusive` jobs on the macOS host | Never run: see "R7" |
-| R8 Against the Xapian-era cluster | Ingest (`ack=none`, `quorum` beside it), search and aggregation on the same 3 VMs, faster than v1.0.0-alpha.11 on every row | Five interleaved trials, `exclusive` jobs; the old cluster on the VM tier's multicast L2 | Not run: see "R5, R8, R10" |
-| R9 Every gate | CI's sanitizers green at the gated commit; one CPU-hour of fuzzing per new decoder (the RPC lane, the shard RPC, index patterns); fixtures; coverage | CI, and light jobs | Fuzz queued, priority -1, but index patterns: its target does not link on master, see "R9" |
-| R10 Scale statement | Per-group memory, descriptors, idle CPU at 10^4 groups per node; first-write latency; retained turn log; keepalives per second; the root's and a node's costs and index creations per second against index and shard counts | One `exclusive` job of at most 10 minutes per row, and the statement | Not run: see "R5, R8, R10" |
+| R8 Against the Xapian-era cluster | Ingest (`ack=none`, `quorum` beside it), search and aggregation on the same 3 VMs, faster than v1.0.0-alpha.11 on every row | Five interleaved trials, `exclusive` jobs; the old cluster on the VM tier's multicast L2 | Moved to quest `cluster-gate-rows` |
+| R9 Every gate | CI's sanitizers green at the gated commit; one CPU-hour of fuzzing per new decoder (the RPC lane, the shard RPC, index patterns); fixtures; coverage | CI, and light jobs | Smokes pass, 0 crashes: 600 s of each decoder ("Gate sample"); sanitizers are CI's at the gated commit; the CPU-hour per decoder is a `--later` check (D247) |
+| R10 Scale statement | Per-group memory, descriptors, idle CPU at 10^4 groups per node; first-write latency; retained turn log; keepalives per second; the root's and a node's costs and index creations per second against index and shard counts | One `exclusive` job of at most 10 minutes per row, and the statement | Moved to quest `cluster-gate-rows` |
 | A11 Scope | Q4 | D113 | Decided: 3 to 5 local VMs, R8 against the Xapian-era cluster, scale rows after the release (D35) |
-| A13 Stale journal | `strata-journal-behind` in the release; the stale-journal probe refuses with every file byte-equal | Pins checked; the probe at the gated commit (`gate.sh stalejournal`) | Pins: yes. Probe at Xapiand:2efe4c7df's binary: refused (exit 65), the 27 files outside the journal byte-equal; queued at the head. Refusal text wrong: F3 |
+| A13 Stale journal | `strata-journal-behind` in the release; the stale-journal probe refuses with every file byte-equal | Pins checked; the probe at the gated commit (`gate.sh stalejournal`) | Pass: strata b0d2321f and b0e267e7 contain a16bd14f; probe 261231-124104-8c1e04 at Xapiand:52772cf8f refused twice (exit 65), the 27 files outside the journal (6 the index's) byte-equal. Refusal text wrong: F3 (quest stale-journal-refusal, after the release by D247) |
 
 ## R1
 
@@ -118,8 +120,8 @@ build, 261230-004422-5d40eb, fails to link `fuzz_index_pattern` (undefined `inde
 `Glob::Glob`, `Glob::step`, `Glob::start`), because its target at `CMakeLists.txt:1993-1995` lists only
 `tests/fuzz_index_pattern.cc`; `fuzz_index_expand` beside it (`:2000-2002`) also lists
 `src/index_pattern.cc`, the fix. Its replacement 261230-005624-c651c4 builds the same target, so it fails the
-same way. The index-pattern hour waits for that line on master; the other two run (`gate.sh fuzz-build`,
-`gate.sh fuzz`, `gate.sh consensus-fuzz-build`, `gate.sh consensus-fuzz`).
+same way. Master links it since Xapiand:ebc829107 (job 261230-044301-cd98d7), so all three decoders run (`gate.sh
+fuzz-build`, `gate.sh fuzz`, `gate.sh consensus-fuzz-build`, `gate.sh consensus-fuzz`).
 
 ## R5, R8, R10
 
@@ -128,6 +130,26 @@ same way. The index-pattern hour waits for that line on master; the other two ru
 | R5 | 3 VMs; 100 leader kills, each a kill, an election and a first `quorum` write through a survivor (about 15 to 25 s), so 4 `exclusive` jobs of 10 minutes, 25 kills each | Missing: a timing loop on `gate_vm.py`'s `GuestCluster` (kill the group's leader, then PUT through a survivor every 50 ms until one is acknowledged) |
 | R8 | 3 VMs (the same guests); the final Xapian release v1.0.0-alpha.11 (D195, tag `v1.0.0-alpha.11`) built for Linux in document-gate's VM with its Xapian dependency; five interleaved trials per row, one `exclusive` job of at most 10 minutes per trial pair | Partial: the VM tier's multicast L2 exists and section 1 cites the old cluster's discovery; missing are an ingest/search/aggregation driver that runs against both clusters on the guests, and the alpha.11 Linux build |
 | R10 | One process node with 10^4 groups (no VMs), plus 3 to 5 VMs for keepalives against the node count; one `exclusive` job of at most 10 minutes per row, about 10 rows | Partial: `harness/cluster/start_store_bench.cc` (the start store per index) and `found_bench.cc` (founds per second) exist; the per-group memory, descriptor and idle-CPU sampler, the turn-log census and the keepalive counter are missing; `placement`'s root-cost rows live in strata's placement tests |
+
+## Gate sample
+
+The rows D247 makes the gate's, at Xapiand:52772cf8f (code of Xapiand:8f091a7a3: master 42af96e31 plus the
+harness) unless noted; every job exit 0 but power-loss seed 1. "0 violations" is the history checker on every
+operation; a seed passes on 0 violations, equal digests, no split term and at least one leadership line.
+
+| Row | Job | Result |
+|---|---|---|
+| R1, 3 and 5 processes | 261231-124115-1a18ef (`cluster` check, 14.7 min) | 7 of 7 items pass at each size; new leader 3.0 s (3 nodes) and 1.0 s (5) after the leader's kill, a write through a survivor 3.0 s and 1.1 s after; replay 40 of 40 on every node; history 89 and 93 operations on 82 keys, 0 violations |
+| R1, 3 and 5 VMs | 261231-123958-6e61af (after Linux build 261230-200539-2fa606) | 7 of 7 items pass at each size; new leader 1.5 s and 1.4 s, write 1.6 s and 1.6 s after the kill; replay 40 of 40; history 89 and 93 operations, 0 violations |
+| R2/R3 `kill -9`, seeds 1-24 | 261231-124201-58ca7c (1-6), -124207-a88098 (7-12), -124214-87640a (13-18); 261230-200027-cae68c (19-24, at Xapiand:c5dcd6317) | 24 of 24 ok: 196,064 `quorum` writes, 661,441 operations, 0 violations, digests equal, no split term; 75.6 to 173.7 s a seed |
+| R2/R3 `SIGSTOP`, seeds 1-24 | 261230-200045-7b62f7 (1-6), -200046-889d9a (7-12), -200047-84c40a (13-18), -200047-0a53ed (19-24), at Xapiand:c5dcd6317 | 24 of 24 ok: 171,825 writes, 763,911 operations, 0 violations, digests equal, no split term; 73.8 to 252.3 s a seed |
+| R2/R3 partitions on 3 VMs, seeds 1-5 | 261231-124002-6b4fcd | 5 of 5 ok: 13,323 writes, 57,293 operations, 0 violations, digests equal, no split term; 118.9 to 164.6 s a seed |
+| R2 VM power loss, two runs | 261231-130050-90be14 (seed 3), -130050-9bd687 (seed 4), at Xapiand:37a93c21a (harness fix b5bb3ef95) | 60 of 60 replays each (20 acknowledged writes, the marks and random entries past `mkfs`): every acknowledged write present, 0 failed |
+| R2 VM power loss, outside the sample | 261231-130145-321290 (seed 13), 261231-130051-b39126 (seed 1) | Seed 13: 60 of 60. Seed 1: FAIL, "the node exited 78 at start on /home/cluster/replayed" after 42 replays passed: F7 |
+| R9 shard RPC | 261231-124038-e571d5 (build 261231-124032-4ee566) | `fuzz_rpc_methods` 600 s: 1,988,152 runs, 3,308 exec/s, 247 new units, 0 crashes |
+| R9 index patterns | 261231-124046-e5206f (build 4ee566) | `fuzz_index_pattern` 600 s: 711,565 runs, 1,183 exec/s, 2,395 new units, 0 crashes |
+| R9 RPC lane | 261231-124056-4858d7 (build 261231-124050-615df8, consensus 1f288fc1) | `consensus_fuzz_rpc` 612 s at `-fork=2`: 3,520,546 runs, cov 1464, 0 oom/timeout/crash |
+| A13 stale journal | 261231-124104-8c1e04 | Refused at start twice (exit 65), the 27 files outside the journal byte-equal (changed, removed, added: none) |
 
 ## Jobs
 
@@ -229,7 +251,9 @@ request in flight (seed 151: a prefix GET /gate/k7 at 09:10:57 that never answer
 reads answer 503 64 times in the converge check (seed 146), 177 busy refusals in seed 151. The holder waits on
 something no bound covers: `take_turn`'s waits are bounded (`turn_deadline`, `caught_up`'s
 `WaitBound::deadline`), so the holder is a turn taken before the pause whose await a step-down never wakes. Not
-reproduced on a quieter host (both seeds pass, 102.9 s and 77.6 s). Both jobs hit their 15-minute bound because
+reproduced on a quieter host (both seeds pass, 102.9 s and 77.6 s). Across the jobs' three attempts each (quiet
+voided two), seed 146 failed twice and passed once (126.9 s), and seed 151 failed twice, the third time as "gate/k0:
+no linearizable read in 60 s" (634.4 s), and passed once (92.4 s). Both jobs hit their 15-minute bound because
 the stuck seed took 633 s and 626 s.
 
 **F6.** A node started with a join token and no `--seed` exits at once, "cluster: joining <id>: no seed to ask"
@@ -240,6 +264,43 @@ cluster by multicast or `--seed`"; `xapiand token create` prints the run command
 multicast path and every VM row failed on it (round 3's checklist 261230-200539-269f04, partition seeds 1-5
 261230-200554-c92c4e); the VM rows now run the printed command.
 
+
+**F7 (torn founding).** A power loss during a lone node's first start, before any write, leaves a directory that
+never starts: VM power-loss seed 1 (261231-130051-b39126, harness fixed at Xapiand:b5bb3ef95) replays the log
+to such an entry and the restart exits 78, "cluster: refused: token (.xapiand/cluster holds a join key and no
+certificate: run with the token ...)" (`src/cluster/identity.cc:581`). A node that cannot restart after a
+crash is a crash in effect (D247): quest `torn-founding`, release work; seed 1 reruns at its landing, and the
+20-run power-loss tier cannot pass before it.
+
+**Findings' quests.** F1: `linearizable-get-rejected`, landed (Xapiand:26725890b). F3: `stale-journal-refusal`,
+after the release (D247: the refusal is right, its text is not). F4: `umask-state-dirs`, landed
+(Xapiand:992c3a586). F5: strata `adopt-answers-waiters` (the cause: an install's `adopt` answers no quorum waiter
+at or below its index), then `deposed-turn-held`; the SIGSTOP tier reruns at their landing. F6: a hunt row
+pending the owner (default: after the release; the printed join command works). F7: `torn-founding`.
+
 ## Verdict
 
-Pending: the rows above.
+**The gate sample passes** (A2 and A9 as D247 defines them), at the code before the merge of master at
+Xapiand:45ff1ddf5:
+
+| Row | Status |
+|---|---|
+| R1 Parity | Pass: 3 and 5 processes, 3 and 5 VMs, every item |
+| R2 No acknowledged loss | Sample pass: `kill -9` seeds 1-24 and `SIGSTOP` 1-24 (the sample is 1-20), partitions 1-5, power loss seeds 3 and 4; 0 of 381,212 `quorum` writes lost, 0 violations |
+| R3 No split brain | Sample pass: no split term, digests equal in all 53 seeds |
+| R4 Simulation | Quest `cluster-gate-sim` |
+| R5, R8, R10 | Quest `cluster-gate-rows` |
+| R6 Migration | Open: needs `cluster`'s A6 rerun under the `consensus-fetch-macos` load ("R6") |
+| R7 The journal's cost | Open: T11, T12 and Q14 were never run ("R7") |
+| R9 Every gate | Smokes pass (three decoders, 600 s each, 0 crashes); sanitizers are CI's at the gated commit |
+| A11 Scope | Decided (D113) |
+| A13 Stale journal | Pass |
+
+The merge at Xapiand:45ff1ddf5 changes the inputs of every row but the RPC lane's (strata pin b0e267e7,
+`src/cluster/`, `src/database/`, `CMakeLists.txt`), so the sample's jobs rerun there before the gate lands; the
+numbers above are the sample's at the code it ran.
+
+The full tiers stay `--later` checks that `release` requires green at its own commit: `r2-kill9`,
+`r2-sigstop`, `r2-partition`, `r2-powerloss`, `r9-fuzz`, `r9-consensus-fuzz`. `r2-sigstop` cannot pass until
+`adopt-answers-waiters` and `deposed-turn-held` land (F5, seeds 146 and 151), nor `r2-powerloss` until
+`torn-founding` does (F7, seed 1).
