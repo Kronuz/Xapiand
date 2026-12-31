@@ -21313,6 +21313,26 @@
       "id": "msg-1655",
       "origin": "campaign-v3",
       "text": "agent-campaign:e8cef84 is installed (dotfiles:cd3e166); the worker restarts on it after its tick. Three changes:\n1. submit-repo: a job submitted from inside another job's checkout records the main worktree as its repo, so its evidence lands on the right quest.\n2. converge-follow-up (Xapiand msg-803): a split or extend in an item that only waits on its ruling's design review cites that ruling's architecture review and keeps the design wait; no new architect.\n3. drain-starvation (Detent msg-809/820): a deferred drain falls due on its own 2 h after it became ready (CAMPAIGN_DEFER_MAX), so no more hand starts. The chained backfill rule was measured and withdrawn: it cost 16.5% of light throughput.\nNext: status-latency (fewer git processes per status), worker-heartbeat (no stale-home takeovers of a live worker) and check-build (a check with a build and a behavioral level) are in CI or review."
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T07:46:26",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T07:46:26",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1657",
+      "items": {
+        "tsan-unit-races": "frees tests/test_linearizable_rejected*, tests/test_index_delete_node*, src/server/http_utils.h, src/engine/error.h, .campaign/xapiand/journal/tsan-unit-races.md for tsan-unit-races"
+      },
+      "settles": {
+        "start": [
+          "tsan-unit-races"
+        ]
+      },
+      "text": "set tsan-unit-races: unlocks frees tests/test_linearizable_rejected*, tests/test_index_delete_node*, src/server/http_utils.h, src/engine/error.h, .campaign/xapiand/journal/tsan-unit-races.md for tsan-unit-races"
     }
   ],
   "pins": [
@@ -75363,6 +75383,8 @@
     "tsan-unit-races": {
       "accepted": {},
       "after": [],
+      "base": "926b83d31e9f1d5d981a43d2d8458ed8a6bb0c0e",
+      "branch": "quest/xapiand/tsan-unit-races",
       "checks": [
         {
           "cmd": "ci:Build + unit + smoke",
@@ -75388,9 +75410,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "master's TSan unit job green: the three recurring races named and fixed",
-      "updated": "2026-12-31T07:46:26"
+      "updated": "2026-12-31T07:46:31",
+      "worktree": "../Xapiand-wt/xapiand/tsan-unit-races"
     },
     "tuple-buffer-restructure": {
       "accepted": {},
