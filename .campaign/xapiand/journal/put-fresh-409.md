@@ -1,6 +1,6 @@
 # put-fresh-409: journal
 
-State: waiting on jobs 261231-052218-1b9478 261231-052224-2e6bb2 261231-052229-6ff041 261231-052235-2e47fa 261231-052241-06358c 261231-052246-9bcd87 261231-052300-8b00bc (evidence round at f010e5830)
+State: blocked on root-close-answers-pending (after): the evidence round at f010e5830 passed (A2 1b9478, A3 6ff041, relay 06358c, fails-without 2e6bb2/2e47fa/9bcd87, A4 TSan 8b00bc) and the correctness review is accepted at e00ee8de8. When root-close lands, the lead adds docs/mechanisms/request-deadline.md and shard-groups.md, applies their rows, merges master and reruns the round.
 Quest: .campaign/xapiand/quests/put-fresh-409.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
