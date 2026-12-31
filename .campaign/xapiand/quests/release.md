@@ -19,6 +19,8 @@ and the docs site are published (road-to-release 8c; strata `docs/PLAN.md` Phase
 - A5 [artifact] The changelog's `[Unreleased]` becomes the release section, `PACKAGE_VERSION` matches the tag (`AGENTS.md`, "Cutting vX.Y.Z"): `docs/src/content/docs/changelog.md`
 - A6 A27: the license audit re-run at the release commit finds no blocker (license audit A27): a job and the `license-closure` audit
 - A7 The Phase 8 gate on the release commit: a clean build without Xapian, every suite green (strata `docs/PLAN.md` Phase 8): the milestone's validation on master
+- A9 cluster-gate's deferred checks (R2's full tiers and power loss, R9's fuzz hours; D247) green at the release
+  commit: `campaign verify cluster-gate --deferred` jobs at that commit
 - A8 CI, the bottles and the docs site's workflows are green on the tag: CI
 
 ## Contracts
