@@ -58831,7 +58831,52 @@
       "updated": "2026-11-08T15:41:01"
     },
     "put-fresh-409": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-31T07:16:52",
+          "base": "a842fe6b1f513d22e881a05e11c809ece61c3edf",
+          "blobs": {
+            "docs/design/shard-group-host/schema-record.md": "100644:c0c648c365d2c61829e207dbfd6b69a82a9a0978",
+            "docs/perf/x7-loop-stalls.md": "100644:fac4000104967f1ddd0d017e7518a0a15a25850d",
+            "src/cluster/write_route.cc": "100644:5681e5751315c56e768c9dda0cbdd5db863ba23d",
+            "src/cluster/write_route.h": "100644:d9164e208e4e14ed1501fe4233d6966dd08ba05a",
+            "src/database/handler.cc": "100644:247f08de7d5841ae7c64376fab07f70cfaa0271b",
+            "src/index_resolver_lru.cc": "100644:8a479825cd302364e744d0e1732eb6ad629b6f2a",
+            "src/index_resolver_lru.h": "100644:7a4e8705562eb35e562c347263272f78839bb1c2",
+            "src/server/http_relay.cc": "100644:73af3b707f69721ed8133c36ede3e6433056f537",
+            "src/server/http_relay.h": "100644:450d00b84fa43846279a86f8e21d612443de8640",
+            "src/server/search_views.cc": "100644:e4186a3c1511345eeedf29b10dda4e0d3fc84167",
+            "tests/cluster/test_route.cc": "100644:b2c37729efa6b6009ca41be6b99cce3b40e7143d",
+            "tests/test_put_fresh_http.py": "100755:b2a62488cda40135ee214609c902e6db62feda20",
+            "tests/test_put_fresh_node.cc": "100644:0db2656ddc3be9b7644fdf2cd281ad832f961792",
+            "tests/test_relay_deadline_http.py": "100644:377b4ed8116fe47c816474b0d44afde76e5437d7"
+          },
+          "by": "review",
+          "commit": "e00ee8de81a4927701de34b289eed2da3306dfab",
+          "criteria": "1dbbc01a327cf325",
+          "diffs": {
+            "docs/design/shard-group-host/schema-record.md": "501b68c00581f2b5",
+            "docs/perf/x7-loop-stalls.md": "7181fcf64cd80d64",
+            "src/cluster/write_route.cc": "0be6eef3c58c8520",
+            "src/cluster/write_route.h": "afa7ec7e50acc6e3",
+            "src/database/handler.cc": "ceb17c9acb782918",
+            "src/index_resolver_lru.cc": "2f58881a749add97",
+            "src/index_resolver_lru.h": "74b9c45329181ba6",
+            "src/server/http_relay.cc": "d1d8f8e0f93bbe12",
+            "src/server/http_relay.h": "689fbcbd2b18ee3c",
+            "src/server/search_views.cc": "ed1b81a785ba3787",
+            "tests/cluster/test_route.cc": "67092ac528a3bfe3",
+            "tests/test_put_fresh_http.py": "f38abe0a1db706c5",
+            "tests/test_put_fresh_node.cc": "25c207bd323649fd",
+            "tests/test_relay_deadline_http.py": "ba2d82ef8d9967b5"
+          },
+          "findings": {},
+          "note": "",
+          "review": "a31479a1c8a338997610a247007c3d32b0926a48",
+          "reviewed": "f010e58304390efb47be17ca0d7816c1db2b46a0",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [
         "root-close-answers-pending"
       ],
@@ -58876,7 +58921,7 @@
       "risk": "high",
       "status": "review",
       "title": "A PUT of a new document id is stored, never answered 409 version mismatch",
-      "updated": "2026-12-31T07:07:10",
+      "updated": "2026-12-31T07:16:52",
       "worktree": "../Xapiand-wt/xapiand/put-fresh-409"
     },
     "query-dsl-fixes": {
