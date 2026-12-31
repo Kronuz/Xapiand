@@ -75360,6 +75360,39 @@
       "title": "Track P research items not yet started (split per item at start)",
       "updated": "2026-11-20T05:28:59"
     },
+    "tsan-unit-races": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:Build + unit + smoke",
+          "level": "light",
+          "minutes": 150,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "tests/test_linearizable_rejected*",
+        "tests/test_index_delete_node*",
+        "tests/test_node.cc",
+        "src/server/http_utils.h",
+        "src/engine/error.h",
+        ".campaign/xapiand/journal/tsan-unit-races.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "master's TSan unit job green: the three recurring races named and fixed",
+      "updated": "2026-12-31T07:45:58"
+    },
     "tuple-buffer-restructure": {
       "accepted": {},
       "after": [
