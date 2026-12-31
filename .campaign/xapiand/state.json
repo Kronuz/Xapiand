@@ -21573,6 +21573,26 @@
         "todo": "59fc0309"
       },
       "text": "to do, critical path first:\ntodo: unpark put-fresh-409 (until root-close-answers-pending met; new): `campaign set put-fresh-409 status=active`, or park it again with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T12:56:16",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T12:56:16",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1674",
+      "items": {
+        "deposed-turn-held": "frees src/database/pool.cc, src/database/pool.h, tests/test_pool*, tests/test_deposed_turn*, docs/mechanisms/pool-shutdown.md, docs/mechanisms/index-registry-and-lease.md for deposed-turn-held"
+      },
+      "settles": {
+        "start": [
+          "deposed-turn-held"
+        ]
+      },
+      "text": "set deposed-turn-held: unlocks frees src/database/pool.cc, src/database/pool.h, tests/test_pool*, tests/test_deposed_turn*, docs/mechanisms/pool-shutdown.md, docs/mechanisms/index-registry-and-lease.md for deposed-turn-held"
     }
   ],
   "pins": [
@@ -34376,6 +34396,8 @@
     "deposed-turn-held": {
       "accepted": {},
       "after": [],
+      "base": "61233f4b51a0e9c4a94b4b7504b2a2255e242d56",
+      "branch": "quest/xapiand/deposed-turn-held",
       "checks": [
         {
           "cmd": "ci:Build + unit + smoke",
@@ -34402,9 +34424,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "A deposed leader's index turn is released: a SIGSTOP never wedges an index",
-      "updated": "2026-12-31T12:56:16"
+      "updated": "2026-12-31T12:56:31",
+      "worktree": "../Xapiand-wt/xapiand/deposed-turn-held"
     },
     "dir-shared-lock": {
       "accepted": {
