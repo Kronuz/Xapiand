@@ -21021,6 +21021,21 @@
         "todo": "1a28b59f"
       },
       "text": "to do, critical path first:\ntodo: answer put-fresh-409 (its journal waits on the lead: blocked on lead: file set (src/index_resolver_lru.h, three docs) and the schema-offers ruling; it asks: The lead, two items:; new): `campaign status put-fresh-409`, answer it (`campaign message put-fresh-409 TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T01:03:39",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T01:03:39",
+      "by": "campaign",
+      "closed": "already answered (journal 'Lead, 2026-12-31', msg-1634); the contributor is resumed and will update State",
+      "id": "msg-1635",
+      "settles": {
+        "todo": "53630d6d"
+      },
+      "text": "to do, critical path first:\ntodo: answer put-fresh-409 (its journal waits on the lead: blocked on lead: file set (src/index_resolver_lru.h, three docs) and the schema-offers ruling; it asks: The lead, two items:; new): `campaign status put-fresh-409`, answer it (`campaign message put-fresh-409 TEXT`), or park it with a reason"
     }
   ],
   "pins": [
