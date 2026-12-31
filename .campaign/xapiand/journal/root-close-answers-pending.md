@@ -127,8 +127,10 @@ Round 2's failures (code Xapiand:4a9b40b93): suite 261230-141650-fd7747 failed t
 table; both pass locally at 96698255b). TSan 25x 261230-141700-4267bd failed cluster_process_schema_deadline and
 restore_deadline ("node2's cache keeps d1's record with no root leader ..., in one of 3 stops", 503 with 0 asks).
 Attribution, plain RelWithDebInfo, both tests 10x at -j2: at 4a9b40b93 261230-223237-9d45bf passed 20 of 20; at
-master 1867e8246 261230-223242-4e4378 (see Result of the attribution below). hunt.md:855 has the same message on
-master arm64 (26725890b, a rerun passed): a load flake there. Passed round 2: 6144d0 (teardown), 0cfbb2 (mutant
+master 1867e8246 261230-223242-4e4378 passed 20 of 20. Not reproduced on either side outside TSan, so not
+attributed; hunt.md:855 has the same message on master arm64 (26725890b, a rerun passed), a load flake there, and
+the fix moves quiesce's bound back to master's. Round 3's TSan 25x is the check; a TSan attribution at master
+(a full TSan build there) is the lead's call if it fails again. Passed round 2: 6144d0 (teardown), 0cfbb2 (mutant
 failed as it must). Probes 87c492, c23963 (ASan).
 
 Mutant branches (pushed): mutant/root-close-answers-pending/fix-reverted-r1 (Xapiand:5d7719049),
