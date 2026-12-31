@@ -27750,7 +27750,25 @@
         "harness/cluster/rows*",
         "docs/gates/cluster-rows.md"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-31T07:45:22",
+          "ci_skipped": "only TSan's test_linearizable_rejected data race failed at c723afb15 (CI 52944193108) on a harness-only change; the same TSan job is red on master at e16007cfb (CI 52950654065); tracked as quest tsan-unit-races",
+          "commit": "03a42b9d627e9445731942b1c36d24294617d0bb",
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:Build + unit + smoke",
+              "commit": "c723afb15febe628756243e9949b5a06b7303274",
+              "state": "done"
+            }
+          ],
+          "final": false,
+          "from": "43293440920894e300e445765bddc4d6cbb02c89",
+          "reason": "the harness and its docs (harness-only, the quest file's May land early); R5/R8/R10 rows follow",
+          "tested": "03a42b9d627e9445731942b1c36d24294617d0bb"
+        }
+      ],
       "lenses": [],
       "milestone": "first-release",
       "needs": [],
@@ -27759,7 +27777,7 @@
       "risk": "normal",
       "status": "active",
       "title": "The cluster gate's failover, Xapian-era comparison and scale rows have a harness and run at the release candidate",
-      "updated": "2026-12-30T20:55:20",
+      "updated": "2026-12-31T07:45:22",
       "worktree": "../Xapiand-wt/xapiand/cluster-gate-rows"
     },
     "cluster-gate-sim": {
