@@ -57975,6 +57975,39 @@
       "title": "Xapian-compatible operators (P3)",
       "updated": "2026-11-08T15:41:01"
     },
+    "put-fresh-409": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:Build + unit + smoke",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/database/handler.cc",
+        "src/database/handler.h",
+        "src/database/schemas_lru.cc",
+        "src/database/schemas_lru.h",
+        "src/index_resolver_lru.cc",
+        "tests/test_put_fresh*"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "A PUT of a new document id is stored, never answered 409 version mismatch",
+      "updated": "2026-12-30T22:49:54"
+    },
     "query-dsl-fixes": {
       "accepted": {
         "correctness": {
