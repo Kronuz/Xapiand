@@ -1,6 +1,6 @@
 # cluster-gate-sim: journal
 
-State: ready for review (all five jobs passed at 15db11ba2c81; A4 CI pending on the pushed branch)
+State: evidence round at 4edce98613ae (F1: A1, A2, A5 resubmitted without --inputs; ids follow)
 Quest: .campaign/xapiand/quests/cluster-gate-sim.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
