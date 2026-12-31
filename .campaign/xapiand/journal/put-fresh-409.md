@@ -1,6 +1,6 @@
 # put-fresh-409: journal
 
-State: waiting on jobs (evidence round at HEADSHA; ids follow): the lead reruns the round after the master merge. Local merge check passed (test_put_fresh_node, test_put_fresh_http, test_relay_deadline_http, 16 cluster_route_*: 19/19), except one master test target that does not compile, under Blocked on.
+State: waiting on jobs (evidence round at 67448d1f4; ids follow): the lead reruns the round after the master merge. Local merge check passed (test_put_fresh_node, test_put_fresh_http, test_relay_deadline_http, 16 cluster_route_*: 19/19), except one master test target that does not compile, under Blocked on.
 Quest: .campaign/xapiand/quests/put-fresh-409.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
