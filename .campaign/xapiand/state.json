@@ -75495,7 +75495,9 @@
     },
     "tsan-unit-races": {
       "accepted": {},
-      "after": [],
+      "after": [
+        "blob-read-at-catchup"
+      ],
       "base": "926b83d31e9f1d5d981a43d2d8458ed8a6bb0c0e",
       "branch": "quest/xapiand/tsan-unit-races",
       "checks": [
@@ -75512,6 +75514,9 @@
         "tests/test_index_delete_node*",
         "src/server/http_utils.h",
         "src/engine/error.h",
+        "src/database/index_delete.cc",
+        "src/database/index_delete.h",
+        "docs/mechanisms/index-delete.md",
         ".campaign/xapiand/journal/tsan-unit-races.md"
       ],
       "landed": [],
@@ -75525,7 +75530,7 @@
       "risk": "high",
       "status": "active",
       "title": "master's TSan unit job green: the three recurring races named and fixed",
-      "updated": "2026-12-31T07:46:31",
+      "updated": "2026-12-31T09:09:21",
       "worktree": "../Xapiand-wt/xapiand/tsan-unit-races"
     },
     "tuple-buffer-restructure": {
