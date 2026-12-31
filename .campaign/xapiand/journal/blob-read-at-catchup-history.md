@@ -32,3 +32,23 @@ Doing entries trimmed from the journal, oldest first.
   Job scripts in ~/.scratch/xapiand/blob-read-at-catchup/ (test_job.sh, mutant_job.sh, build_host.sh, a3_repro.sh).
   Probe 261230-152823-cce61d (compile + run at 2f0bd9120).
 
+- Probes of the test (all at the fix, so the case that needs a non-leader cannot be built yet):
+  1. 261230-152823-cce61d (2f0bd9120): compiles; marker rewritten to member 2 refused by write_marker (a founder's
+     voters must name it).
+  2. 261230-173508-6934d1 (3e5a9a18d): marker as a joiner (member 2, no voters): consensus refuses the reopen,
+     "checkpoint fixed configuration mismatch" (consensus checkpoint.h:92: the bundle binds local and voters).
+  3. 261230-181111-8c231c (bf0f93ae5): a membership change adding an absent voter before the kill: rejected (a new
+     member joins as a learner, consensus membership.h:131; its promotion needs its progress at the commit index,
+     core_membership.h:170). The lone-voter case passed: P_b 4, P_H 7 after the kill, the reopen's ready point
+     replays to 7 before it serves, all six blobs byte-equal. So phase 1 makes P_H > P_b as intended, and a lone
+     voter is safe by its catch_up.
+  A replica that does not lead needs a second, real member of its group: consensus offers no one-process way.
+
+- A2 live test (lead's ruling, option 1) at Xapiand:431988d6d: tests/test_blob_visibility_http.py, three nodes, one
+  shard at three copies. The follower's close publishes a bundle (4 blobs); restarted with XAPIAND_COMMIT_PAST_BUNDLE
+  (shard.cc commit_group: strata committed at the applied head on the group's chore, no bundle, the measure cut), 40
+  blobs of 256 KiB make it owe a checkpoint, which commits strata past the bundle; SIGKILL; restarted with
+  XAPIAND_GROUP_APPLY_DELAY_US=400000, four readers GET every blob from it. The reopen notes P_H/P_b when it serves
+  below P_H (shard.cc open, NotLeader return). Mutant ref: branch mutant/blob-read-at-catchup-no-gate (2745ffb6f),
+  the 3 gate lines removed. Probes: 261230-184319-c0e5f2 (head), 261230-184326-bf68b6 (mutant, A1 shown).
+

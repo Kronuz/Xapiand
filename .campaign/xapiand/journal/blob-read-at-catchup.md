@@ -1,6 +1,6 @@
 # blob-read-at-catchup: journal
 
-State: waiting on jobs 261231-013744-bda99d 261231-013745-ad9b4e 261231-013833-ab4a60 261231-013755-c5cfe9 261231-013756-cfaff6 261231-013820-884d30 261231-013821-39974a 261231-013822-eb2b3b 261231-013823-17b65f 261231-013824-6152ba 261231-013825-c6fc62 261231-013825-6d7345 (evidence round at db97aa3ba, run at 4f28efd5d)
+State: working: A4 set 3's window made deterministic (the replay hold, 924bceb29); probes 261231-042803-d1ecc1 261231-042805-489484 261231-042806-5089ce
 Quest: .campaign/xapiand/quests/blob-read-at-catchup.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,24 +12,6 @@ ready for review, fixing <findings>, blocked on <who>: <what>.
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- Probes of the test (all at the fix, so the case that needs a non-leader cannot be built yet):
-  1. 261230-152823-cce61d (2f0bd9120): compiles; marker rewritten to member 2 refused by write_marker (a founder's
-     voters must name it).
-  2. 261230-173508-6934d1 (3e5a9a18d): marker as a joiner (member 2, no voters): consensus refuses the reopen,
-     "checkpoint fixed configuration mismatch" (consensus checkpoint.h:92: the bundle binds local and voters).
-  3. 261230-181111-8c231c (bf0f93ae5): a membership change adding an absent voter before the kill: rejected (a new
-     member joins as a learner, consensus membership.h:131; its promotion needs its progress at the commit index,
-     core_membership.h:170). The lone-voter case passed: P_b 4, P_H 7 after the kill, the reopen's ready point
-     replays to 7 before it serves, all six blobs byte-equal. So phase 1 makes P_H > P_b as intended, and a lone
-     voter is safe by its catch_up.
-  A replica that does not lead needs a second, real member of its group: consensus offers no one-process way.
-- A2 live test (lead's ruling, option 1) at Xapiand:431988d6d: tests/test_blob_visibility_http.py, three nodes, one
-  shard at three copies. The follower's close publishes a bundle (4 blobs); restarted with XAPIAND_COMMIT_PAST_BUNDLE
-  (shard.cc commit_group: strata committed at the applied head on the group's chore, no bundle, the measure cut), 40
-  blobs of 256 KiB make it owe a checkpoint, which commits strata past the bundle; SIGKILL; restarted with
-  XAPIAND_GROUP_APPLY_DELAY_US=400000, four readers GET every blob from it. The reopen notes P_H/P_b when it serves
-  below P_H (shard.cc open, NotLeader return). Mutant ref: branch mutant/blob-read-at-catchup-no-gate (2745ffb6f),
-  the 3 gate lines removed. Probes: 261230-184319-c0e5f2 (head), 261230-184326-bf68b6 (mutant, A1 shown).
 - A1 shown live (probe 261230-184326-bf68b6, the no-gate mutant at 431988d6d): node2 committed strata at P_H 39 past
   its bundle's P_b 7, SIGKILL; reopened "at P_b 7 with strata's head P_H 39"; 8543 reads at it: 5071 200 byte-equal,
   1328 404 (past P_H, not yet replayed), 2144 500; its log: "unhandled exception in GET /blobs/a28: A stored blob's
@@ -74,11 +56,21 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   tests/cluster/test_ca_replace.py); pinned strata at b0e267e7 in db97aa3ba (header-compatible: applied_at gained
   a defaulted token, no Xapiand caller). Mutant 05e3dddd1 (local branch mutant/blob-read-at-catchup-no-gate): the
   gate's 3 lines removed atop db97aa3ba.
+- Round at db97aa3ba (run at 4f28efd5d) passed but A4's TSan set 3, 261231-013824-6152ba: node2's reopen logged no
+  "serves while it replays" and no read answered 503 (123862 reads: 123615 200 equal, 247 404): the replay outran
+  the open's return, so no read met it. The lead asked for a deterministic window. 924bceb29: XAPIAND_GROUP_APPLY_HOLD
+  =SECONDS (shard_group.cc hold_apply) holds the first write with blobs a group applies, on its chore, until a stored
+  blob's read meets the replica not readable (blob_read_arrives, called in Shard::storage_get_stored before the gate,
+  so the no-gate mutant keeps it), at most SECONDS; then the 400 ms delay keeps the replay past a read's 8 s bound.
+  The live test arms it (60 s) on the last restart and checks the hold ended by a read ("resumes: a stored blob's read
+  met"). Mutant e1e931166 (the gate's 3 lines atop 924bceb29). Probes: 261231-042803-d1ecc1 (head), 261231-042805-489484
+  (mutant), 261231-042806-5089ce (TSan, 2 rounds).
 
 ## Next
 
-1. The evidence round at db97aa3ba (ids in Evidence): A2 live test, lone voter, fails-without at the no-gate mutant
-   05e3dddd1 (also A1: the 500 at P_H > P_b); A3 kill9 1-6; A4 TSan; A5 CI. Then the correctness review.
+1. The probes above. Then the evidence round at the new head: Debug live, lone voter, fails-without at a mutant of the
+   head; host build with A3; TSan build with its six runs; each build with its dependents in one call, test jobs with
+   --inputs; then the correctness review.
 
 ## Blocked on
 
@@ -133,6 +125,9 @@ and what it leaves open. Results and how it works go in the docs of the reposito
   return): read right after open_blocking, before the open lists the index, so no checkpoint moves them.
 - R7 The mutant ref is a local branch, mutant/blob-read-at-catchup-no-gate (the gate's 3 lines removed atop the
   head); never pushed.
+- R9 The window is a handshake, not a longer sleep: the replay's hold ends when a blob read arrives at the
+  unreadable replica (in-process: the hold and the read share the process), bounded by the test's 60 s. Holding the
+  chore is safe for the reads: the volume read runs on the index's own chores, not the group's.
 - R8 No local build this round: since the passing probe 261230-210128-992e8f the code changed only by the strata
   pin (header-compatible) and a master test file; the round's jobs build incrementally in the quest's slot.
 
