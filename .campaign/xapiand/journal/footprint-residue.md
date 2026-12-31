@@ -1,6 +1,6 @@
 # footprint-residue: journal
 
-State: waiting on jobs 261230-231711-fbd148 261230-231725-f51c80 261230-231731-0cfba7 (evidence round at 4555da3f5)
+State: waiting on jobs 261231-022318-263fa2 261231-022319-cbada4 (evidence round at 4555da3f5); macOS fbd148 passed
 Quest: .campaign/xapiand/quests/footprint-residue.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -73,7 +73,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 ## Next
 
 1. When the evidence round's jobs end: paste ranges into Evidence; State "ready for review" only if all pass.
-2. Linux A2: umask-state-dirs is merged (master 70b46bc1c); if 261230-231725-f51c80 still exits 78, report it.
+2. Linux A2: umask-state-dirs is merged (master 70b46bc1c); if 261231-022318-263fa2 still exits 78, report it.
 
 ## Blocked on
 
@@ -93,7 +93,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | [decision] PLAN D246: the Region keeps its blocks (its fix measured 1.012 of master, reverted at Xapiand:fdbf7ee12); the gap's sites in docs/perf/footprint-regression.md "Where the gap's bytes are" and "Pending documents on the heap" |
-| A2 | pending: macOS 261230-231711-fbd148 (exclusive, master 70b46bc1c vs head 4555da3f5, 7 rounds; after builds 261230-231532-a81819, 261230-231544-56feec); Linux cgroup memory.peak 261230-231725-f51c80 (rounds 1-4), 261230-231731-0cfba7 (5-7), after VM builds 261230-231549-e607bd, 261230-231554-a370ff |
+| A2 | pending: macOS 261230-231711-fbd148 (exclusive, master 70b46bc1c vs head 4555da3f5, 7 rounds; after builds 261230-231532-a81819, 261230-231544-56feec); Linux cgroup memory.peak 261231-022318-263fa2 (rounds 1-4), 261231-022319-cbada4 (5-7), after VM builds 261230-231549-e607bd, 261231-022318-d6d515 |
 | A3 | pending: 261230-231711-fbd148 (speed-floor's driver, 3 latency runs: docs/s, mix p50/p99, paired by round) |
 | A4 | CI on the pushed head; the last failure (52789678073 at 31092e274: ASan cluster_ca_replace_process_cold-resigning) is pre-existing: master CI 52748894896 and 52688482681 failed the same test |
 
@@ -122,3 +122,10 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 - Round 4: the two rulings above describe the reverted fix (Xapiand:fdbf7ee12) and no longer apply. The mutant ref
   and the exp refs (relief, heapdocs) stay as records; nothing on the branch uses them.
 - The heapdocs A/B leaves master out (exclusive jobs cap at 10 minutes); head fdbf7ee12 is master's src plus the pin.
+
+Lead, 2026-12-31: macOS A/B 261230-231711-fbd148 (master 70b46bc1c vs head 4555da3f5, 7 paired rounds): peak
+footprint ratio median 0.960 (0.888-1.006), RSS 1.017 (0.981-1.083), docs/s 1.001 (0.978-1.085), mix p50 1.063
+(0.901-1.208, noisy). Linux 261230-231725-f51c80 failed on a missing ~/fr/stamp-head although build a370ff passed:
+the stamp was written right before the VM's power-off stop and never flushed. job.sh now syncs after the stamp;
+head build rerun 261231-022318-d6d515 with the measures 261231-022318-263fa2 and 261231-022319-cbada4.
+
