@@ -20814,6 +20814,18 @@
       "id": "msg-1622",
       "notice": "skill landed 309d2136c6e31272f96870c11b41bf124abf43e4",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:309d213 campaign: land merge-keeps-evidence-2 (#81)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T20:43:35",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T20:43:35",
+      "by": "lead",
+      "closed": "cleaned five landed quests (arm64-flakes, leader-none-bound, umask-state-dirs, ca-replace-root-perm, linearizable-get-rejected); root-close and ca-replace-test-races slots are active quests'; the old worktrees are held by job reads or hold .scratch artifacts to review before removal; 63 GiB free",
+      "id": "msg-1613",
+      "text": "Host disk is at 63 GiB free (down 24 GiB in 4 h). Your build slots are the largest in ~/.scratch/campaign/jobs/slots: xapiand-root-close-answers-pending 22 GiB, xapiand-ca-replace-test-races 15 GiB, xapiand-root-close-mutants 5.5 GiB. Please clean what your landed or idle quests no longer need."
     }
   ],
   "pins": [
