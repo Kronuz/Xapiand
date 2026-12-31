@@ -1,6 +1,6 @@
 # cluster-gate-sim: journal
 
-State: waiting on jobs 261230-225616-44b2a3 (A1), 261230-225618-ae589a (A5), 261230-225621-073b4b (A2, 3 voters), 261230-225624-8eb005 (A2, 5 voters); evidence round at 4edce98613ae (F1 fix: no --inputs; pushed)
+State: ready for review (F1 jobs 225616-44b2a3, 225618-ae589a, 225621-073b4b, 225624-8eb005 passed at 4edce98613ae; A4 CI pending)
 Quest: .campaign/xapiand/quests/cluster-gate-sim.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -45,7 +45,7 @@ Superseded (not evidence): 261230-213651-159bab, 261230-213656-3ea145, 261230-21
 
 ## Result
 
-Gate run passes: 3 voters 10,562,104 steps and 5 voters 10,808,672 steps over seeds 1-1000, each in about 57 s, zero invariant failures (jobs 261230-222223-afc374, 261230-222226-31d7ba). The host's truncation policy (strata docs/mechanisms/group-sim-seeds.md) fixes the five seeds; their rows fail at the mutant (261230-222232-7f2beb: 5 of 5). Details in strata docs/perf/group-sim-gate.md.
+Gate run passes: 3 voters 10,562,104 steps and 5 voters 10,808,672 steps over seeds 1-1000, each in about 57 s, zero invariant failures (jobs 261230-225621-073b4b, 261230-225624-8eb005 after F1; the 5-voter totals differ slightly from the first run, noted in the doc). The host's truncation policy (strata docs/mechanisms/group-sim-seeds.md) fixes the five seeds; their rows fail at the mutant (261230-222232-7f2beb: 5 of 5). Details in strata docs/perf/group-sim-gate.md.
 
 ## Notes
 
