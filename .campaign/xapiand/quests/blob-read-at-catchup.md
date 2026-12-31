@@ -15,7 +15,7 @@ answered 200 76 ms later. The 500 for a really short record stays: it is corrupt
 
 ## Acceptance criteria
 
-- A1 The ordering named at file:line: which write (volume bytes) and which publication (the index entry the
+- A1 [artifact] The ordering named at file:line in the journal: which write (volume bytes) and which publication (the index entry the
   read saw) raced, on which path (apply at a catching-up replica, or another), shown by a probe or a test.
 - A2 The fix: the index entry is visible only after its blob's bytes are, with a test that drives that path
   (a replica catching up with blob writes in flight) and fails without the fix (a FAIL line).
