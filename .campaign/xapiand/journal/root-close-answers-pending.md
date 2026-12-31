@@ -34,6 +34,63 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   unbind-reserve; N6, N7 fixed; docs. Code at Xapiand:e15ef5331, master merged at Xapiand:4a9b40b93. Mutant
   branch mutant/root-close-answers-pending/unbind-reserve-reverted (Xapiand:de041755c: `before_unbind` returns
   `deadline`). Sizing: local runs below; ASan probes 261230-133437-c23963 (closed_unbind at 4bbb1b7d8, fast path).
+- Fix round 3 (round 2's suite fd7747: test_node's two stop-bound tests; TSan 4267bd: schema/restore_deadline).
+  Lifecycle table and class sweep below, written before any fix (the owner's third-round rule).
+
+### Round 3: the stop's lifecycle (XapiandManager::join), D = the stop's bound, S = D - unbind_reserve (1.5 s)
+
+"Ends at its bound" says what the stop does when the step is still running at its bound: *abandons* (the process
+exits 75 after it, unbind never runs) or *goes on* (the next step runs). Before = round 1 (ef1a2307d; master for
+every step but unbind); after = e15ef5331.
+
+| Phase | Reads the bound | Before e15 | After e15 | Ends at its bound |
+|---|---|---|---|---|
+| quiesce (seeds' drain, open root's close) | `Server::quiesce(q)` | q = min(D, max(D - http_stop, now + 250 ms)) | same with S | abandons (root_left: Stop 1-3 run, no unbind, exit 75) |
+| control pre-drain | `drain_control(.., false)` | D - http_stop | S - http_stop | goes on (Stop 2 drains the rest) |
+| Stop 1 graces | `http_shutdown_grace(left)` | left = D - now | left = S - now | goes on (requests cut, destroyed) |
+| Stop 1 wait | `shutdown_wait::wait(left)` | D - now | S - now | abandons ("unfinished item") |
+| chores' cancel | `IndexChores::cancel_all` | D | S | goes on (a warning) |
+| Stop 2 drains | `drain_control` x2, then the running check | D | S | abandons ("left running") |
+| Stop 3 pool join | `database_pool->join` loop | D | S | abandons ("Shutdown abandoned the indexes") |
+| unbind | `Server::unbind(D)` | D | D | abandons (exit 75, nothing unbound) |
+
+What the reserve buys, step by step: a step that *goes on* and runs to S instead of D leaves the steps after it
+the reserve: a real 75 -> 0 for a closed cluster of one (F2). A step that *abandons* and stops at S instead of D
+only abandons 1.5 s earlier: unbind does not run after an abandon, so the reserve it kept is spent on nothing, and
+a step that would have finished in (S, D) is abandoned where before it finished and unbind ran with what was left
+(an idle closed root closes in 20-590 ms). So e15 is dominated at every abandoning step: no outcome it turns from
+75 into 0, and two it makes worse (75 earlier than the bound; an abandon where the work would have finished). Both
+failing tests are exactly these: the HTTP wait cut to its two 250 ms graces (S - now = 0.5 s in a 2 s bound) leaves
+no time for the service's join ("unfinished item", so Stop 3 never names the index); Stop 3 abandons at 0.5 s, not
+the bound ("stopped_in >= bound - 100"). F2's own scenario (Stop 3's join ending at D) exits 75 under e15 too:
+only a floor past the bound (review option b, refused by Rulings 14) changes it.
+
+Decision (Rulings 19): the tests' contract stands, "the stop ends at its bound, abandoning what it cannot finish";
+the code is fixed. The reserve shapes only the steps that go on: the pre-drain, Stop 1's graces, the chores'
+cancel end by S; every step that abandons (quiesce, Stop 1's wait, Stop 2's drains, Stop 3's join, unbind) keeps
+D, as on master. unbind then has at least the reserve whenever the abandoning steps finished by S, which is all
+e15 guaranteed too (past S, e15 abandoned).
+
+### Round 3: class sweep, "a step that abandons the stop at its bound abandons at D, never earlier"
+
+grep bound/stopped_in/unbind_reserve/before_unbind over src, tests, harness, docs:
+- src/manager.cc join: the eight rows above; src/cluster/server.h: `unbind_reserve`, `before_unbind` (unchanged).
+- tests/test_node.cc (outside the file set), bound 2 s unless noted: `shutdown_abandons...` (Stop 1 wait, Stop 3)
+  FAILS at e15, passes with D; `registry_that_cannot_close...` (Stop 3) FAILS at e15 (stopped ~0.5 s), D: ~2 s;
+  `autocommit_during_the_shutdown_drain` (pre-drain, Stop 2): http_in <= 1.8 s and stopped < 2.8 s hold in both,
+  it does not check Stop 2 abandons at D (gap, below); `http_grace_follows...` arithmetic only; `write_waiting...`
+  and `turn_comes_after_its_deadline` (25 s): graces 9.25 s at e15 vs 10 s, both pass (turn at 5 s / 503 at 8 s);
+  `second_signal` (60 s), `stop_runs_in_its_stated_order`: unaffected.
+- tests/cluster/test_cert_renewal.cc `unbind-reserve`: Node-level, quiesce(before_unbind(D)), unbind(D): still the
+  contract for a stop whose steps end by S. `unbind-bound`, `unbind-bound-closed`: their own deadlines, unaffected.
+- tests/cluster/test_cluster_node.cc closed_unbind: unbind() with no deadline; comments per Rulings 17.
+- tests/test_stop_quorum.py, tests/cluster/test_root_close.py (STOP_BUDGET 35 s), test_cluster_process.py:278,
+  harness/lua_bounds.py:148: the default 35 s bound, exit 0 well inside it; e15 moved quiesce's bound 1.5 s earlier
+  (asked + 3.5 s instead of + 5 s), the fix moves it back.
+- docs: stop.md, control-plane.md, node-teardown.md, shard-groups.md, request-deadline.md state "every step before
+  unbind ends by before_unbind": rewritten to the table's split.
+Value tests per abandoning site: Stop 1 wait and Stop 3, test_node's two failing tests; unbind, unbind-bound-closed;
+quiesce and Stop 2's drains: none checks the abandon point's time, and test_node.cc is outside the file set (Next).
 
 ## Next
 
