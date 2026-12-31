@@ -2057,16 +2057,16 @@ void resolve_torn() {
 	CHECK_EQ(resolve(whole, "", first), std::string("ran"));
 	CHECK(first.founded && first.identity.node == 1u);
 	// Lays out `files` copied from the whole founding, each `name` or a staged `name.new` (renamed or not yet).
-	const auto lay = [&](const std::filesystem::path& d, std::initializer_list<const char*> files) {
+	const auto lay = [&](const std::filesystem::path& d, const std::vector<const char*>& files) {
 		std::filesystem::create_directories(d);
-		for (std::string name : files) {
+		for (const std::string name : files) {
 			const auto from = name.ends_with(".new") ? name.substr(0, name.size() - 4) : name;
 			std::filesystem::copy_file(whole / from, d / name);
 		}
 	};
 	// Founding: ca.key published (renamed, the directory synced), then Joined::save's node.key and ca.pem renamed
 	// in either order, the directory synced, node.pem renamed. Each prefix with ca.key and no node.pem founds again.
-	const std::initializer_list<const char*> torn[] = {
+	const std::vector<std::vector<const char*>> torn = {
 		{"ca.key"},
 		{"ca.key", "node.key.new", "ca.pem.new", "node.pem.new"},
 		{"ca.key", "node.key", "ca.pem.new", "node.pem.new"},
@@ -2133,7 +2133,7 @@ void resolve_torn() {
 		CHECK(!r.founded && r.identity.node == 1u && r.identity.cluster == first.identity.cluster);
 		CHECK(read_text(d / "ca.key") == read_text(whole / "ca.key"));
 	}
-	std::printf("resolve: %zu torn foundings found again, one discarded before a join; 2 torn joins refused; a whole one loads\n", std::size(torn));
+	std::printf("resolve: %zu torn foundings found again, one discarded before a join; 2 torn joins refused; a whole one loads\n", torn.size());
 	std::filesystem::remove_all(dir);
 }
 
