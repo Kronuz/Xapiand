@@ -44021,7 +44021,10 @@
         "include/strata/group/install.hh",
         "include/strata/group/group.hh",
         "test/group/install_activation*",
-        "docs/mechanisms/install-activation.md"
+        "docs/mechanisms/install-activation.md",
+        "CMakeLists.txt",
+        "docs/mechanisms/group-install.md",
+        "docs/mechanisms/group-close.md"
       ],
       "journal": "../Xapiand-wt/xapiand/install-activation-reads",
       "landed": [],
@@ -44035,7 +44038,7 @@
       "risk": "high",
       "status": "active",
       "title": "A read during an install's activation never sees an index entry whose bytes the replica's volumes lack",
-      "updated": "2026-12-30T22:25:56",
+      "updated": "2026-12-31T00:43:44",
       "worktree": "../strata-wt/xapiand/install-activation-reads"
     },
     "install-own-files": {
