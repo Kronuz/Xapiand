@@ -104,3 +104,12 @@ and what it leaves open. Results and how it works go in the docs of the reposito
   An event (a waiter woken by the apply) would be a new state machine for a window of milliseconds after a restart.
   A damaged replica raises its damage (corrupt, 500) at once.
 - R3 The short-record 500 stays (the lead's decision): read_stored is unchanged.
+
+## Rulings (lead)
+
+- 2026-12-30, A2's test vehicle: option 1, a live 3-process test (tests/test_blob_visibility_http.py) that kills a
+  follower with P_H > P_b, restarts it with a slow replay and sends prefix GETs to it. The switch that forces
+  P_H > P_b follows the existing env hooks in src/database/shard.cc (XAPIAND_OWED_CHECKPOINT_FAILS_ONCE,
+  XAPIAND_OWED_PIN_EMPTY_ONCE, src/engine/strata/shard.cc's XAPIAND_STRATA_CRASH): one getenv, read once, inert
+  when unset, named for what it does. Keep the lone-voter in-process case.
+
