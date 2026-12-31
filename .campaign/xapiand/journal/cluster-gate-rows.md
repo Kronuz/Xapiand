@@ -17,7 +17,12 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   HTTP with 503 retry, percentiles, OS process samples, run lifetime), rows_failover.py (R5), rows_compare.py (R8),
   rows_groups.py (R10). ruff format/check clean; pyrefly clean on rows_* (vm/ errors are pre-existing, vm/ has its
   own pyrefly.toml). Iterated under quiet light with cluster-gate's host build (cluster-gate:2da1c7bcadb9 key).
-- Smokes queued at 0593e6458 (light, --cpus 4, --build rows.sh build), not tagged --for.
+- Smokes queued at 0593e6458 (light, --cpus 4, --build rows.sh build), not tagged --for. R5 261230-213026-99c0c0
+  passed (5 kills, p50 1.642 s, p99 1.956 s); R10 261230-213029-fc3277 passed. R8 261230-213027-7e36e2 never ran
+  (exit 125: the tool refuses a build dir that `--target xapiand` leaves incomplete); 261230-222200-ecaf0e (whole
+  build) ran and went RED: 2 PUTs answered 409 per trial. Cause 1 (harness): corpus docs carry `_id`, so the warm
+  doc and d0 both said _id 1; fixed at the next commit (bodies drop `_id`). Cause 2 (product, below): 409s remain.
+- R8 smoke resubmitted at the fix: 261230-224126-f5f91f.
 
 ## Next
 
@@ -41,6 +46,12 @@ Nothing for this round. For the release-candidate round (lead):
   ran slower than quorum in every trial; (2) group creation at 6 per second with 8 clients (100 groups in 16 s):
   10^4 groups would take ~27 min, past R10's 10-minute job; (3) one 3-node formation where node2 logged
   "listening" but never answered GET / within 60 s (once in 7 starts).
+- Candidate defect for its own quest: a PUT of a fresh id with no version (`PUT /rows_ingest_quorum_t2/dK`, body
+  without `_id`, 3 nodes, index of 3 shards x 2 replicas, 8 clients) answers 409 "Conflict: Version mismatch: the
+  current version is 11" on its first attempt (0 resends), 1 to 4 documents per 1,000, at ack=none and quorum, in
+  about half the trials; the document is then missing (every node counts 1,000 of 1,001). Seen at master's product
+  code (this branch changes no src/) with the slot's build. The R8 smoke goes RED while it stands: the harness
+  reports it, it is not a harness error (exit 1, not 2).
 
 ## Evidence
 
