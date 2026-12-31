@@ -18,7 +18,7 @@ apply (a joined commit that ended after its waiter gave up)? If so, that answer 
 
 ## Acceptance criteria
 
-- A1 The mismatch explained: which writes differ between the model and the dump in a failing t7_asan run (the
+- A1 [artifact] The mismatch explained: which writes differ between the model and the dump in a failing t7_asan run (the
   rows-logs artifact or a local ASan repro), and for each, the answer it got and whether it applied.
 - A2 No answer claims less than what happened: a write that joined a commit that later ends is never answered as a
   retry-safe 503 (it is a 504 unknown outcome, or it waits for its commit), with a test that fails without the fix

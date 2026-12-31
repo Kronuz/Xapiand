@@ -35,7 +35,7 @@
 #include <limits.h>                               // for PATH_MAX
 #include <memory>                                 // for std::make_unique
 #include <pwd.h>                                  // for passwd, getpwnam, getpwuid
-#include <sys/stat.h>                             // for stat
+#include <sys/stat.h>                             // for stat, umask
 #include <signal.h>                               // for NSIG, sigaction, signal, SIG_IGN, SIGHUP
 #include <sys/resource.h>                         // for rlimit
 #include <sysexits.h>                             // for EX_NOUSER, EX_OK, EX_USAGE, EX_OSFILE
@@ -1022,6 +1022,10 @@ int main(int argc, char **argv) {
 	int exit_code = EX_OK;
 
 	auto process_start = std::chrono::steady_clock::now();
+
+	// Nothing the process creates is group or other writable, whatever the umask it inherits: the journal refuses
+	// a shared-writable directory (docs/mechanisms/state-directories.md). The inherited bits stay.
+	::umask(::umask(0) | 022);
 
 #if defined(__linux__) && !defined(__GLIBC__)
 	pthread_attr_t a;

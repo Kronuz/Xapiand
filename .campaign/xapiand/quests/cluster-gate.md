@@ -64,6 +64,8 @@ read.
   holding its interleaved pairs, rerun only when its interval straddles the target (D59, D61, D114).
   Findings are fixed forward, each fix with a test that fails without it.
 
+Lead, 2026-12-30 (converge): ruling: The six rounds are not one mechanism failing six times. Rounds 1-2 found product defects, each moved to its own quest (F1 linearizable-get-rejected, landed Xapiand:26725890b; F3 stale-journal-refusal, after root-close-answers-pending; F4 umask-state-dirs, landed Xapiand:992c3a586). Rounds 3-6 reran unchanged evidence that master's landings voided (head moves, merges) or that F4 blocked on the VMs. Class: a gate quest whose evidence takes hours runs at a head master keeps moving. What ends it: cluster-gate's evidence runs once, at the merge c5dcd6317 (master 42af96e31); it merges master again only for a code change it needs, never to stay current; a defect a run finds becomes its own quest and its rows rerun only at that quest's landing; cluster-gate itself changes no product code.; the count resets after a design-lens APPROVE reviewed after it.
+
 ## When done
 
 The gate is the milestone's review and measurement, so it is itself "when done": one reviewer, lens
