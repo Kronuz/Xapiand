@@ -1,6 +1,6 @@
 # root-close-answers-pending: journal
 
-State: waiting on jobs 261230-141634-6144d0 261230-141638-0cfbb2 261230-141650-fd7747 261230-141700-4267bd (evidence round at 4a9b40b93)
+State: working: fix round 3 (round 2's suite fd7747 and TSan 4267bd failed): lifecycle table, class sweep, attribution of the TSan failures
 Quest: .campaign/xapiand/quests/root-close-answers-pending.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
