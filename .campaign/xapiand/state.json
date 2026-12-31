@@ -32421,14 +32421,15 @@
       "lenses": [
         "correctness"
       ],
-      "milestone": "first-release",
+      "milestone": "",
       "needs": [],
       "provides": [],
+      "reason": "D247: not a release criterion breach; after the release",
       "repo": ".",
       "risk": "high",
       "status": "planned",
       "title": "Xapiand on consensus's SPKI peer identity",
-      "updated": "2026-12-14T13:16:41"
+      "updated": "2026-12-31T06:56:18"
     },
     "control-plane-wallclock": {
       "accepted": {},
