@@ -27439,7 +27439,7 @@
           ]
         }
       ],
-      "journal": "../Xapiand-wt/xapiand/cluster-gate-sim",
+      "journal": "",
       "landed": [
         {
           "at": "2026-12-31T00:28:29",
@@ -27482,8 +27482,8 @@
       "risk": "normal",
       "status": "landed",
       "title": "The release's cluster gate (split from cluster-gate)",
-      "updated": "2026-12-31T00:29:03",
-      "worktree": "../strata-wt/xapiand/cluster-gate-sim"
+      "updated": "2026-12-31T00:30:53",
+      "worktree": ""
     },
     "cluster-harness": {
       "accepted": {
