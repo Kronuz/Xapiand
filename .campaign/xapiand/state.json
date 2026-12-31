@@ -75558,12 +75558,17 @@
       ],
       "milestone": "first-release",
       "needs": [],
+      "parked": "2026-12-31T09:59:04",
       "provides": [],
+      "reason": "fix 2's round passed (50x TSan 8d3255/b39990, suite df4319, mutant 559044 14 FAIL, ASan 613738); fix 1 needs shard_group.cc once blob-read lands; one review covers both",
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "blocked",
       "title": "master's TSan unit job green: the three recurring races named and fixed",
-      "updated": "2026-12-31T09:09:21",
+      "until": [
+        "blob-read-at-catchup"
+      ],
+      "updated": "2026-12-31T09:59:04",
       "worktree": "../Xapiand-wt/xapiand/tsan-unit-races"
     },
     "tuple-buffer-restructure": {
