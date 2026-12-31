@@ -44051,9 +44051,9 @@
       "provides": [],
       "repo": "/Users/kronuz/code/Kronuz/strata",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "A read during an install's activation never sees an index entry whose bytes the replica's volumes lack",
-      "updated": "2026-12-31T00:43:44",
+      "updated": "2026-12-31T00:46:14",
       "worktree": "../strata-wt/xapiand/install-activation-reads"
     },
     "install-own-files": {
