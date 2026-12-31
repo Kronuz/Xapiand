@@ -21692,6 +21692,21 @@
         "todo": "eed341f2"
       },
       "text": "to do, critical path first:\ntodo: review put-fresh-409 (its journal says waiting on jobs 261231-133006-bb1cd0 261231-133007-f94d6a 261231-133008-bc4c20 261231-133010-6db2b3 (evidence round at b0e7a2744): A2 bb1cd0, A3 f94d6a, relay bc4c20, A4 TSan 6db2b3, reruns after the master merge, the doc passages and the parity parts deadline fix (Blocked on answered: the lead added tests/cluster/test_cluster_parity_parts.cc and fixed it).; then launch its correctness review; required probes, the last round's Not run: correctness: No build, test or probe job was run; the jobs queued at ba1c1992b are the lead's. The test_cluster_parity_parts change is checked by reading only: it compiles and passes only if its queued job does. The claim that tests/cluster/test_request_deadline.py's relayed case still answers 2xx under the relay's deadline (an 8 MiB stream over 11 s, a call deadline of arrival + 16 s less 250 ms) is reasoned, not run. I am a subagent, not a titled session.; new): `campaign set put-fresh-409 status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T15:44:48",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T15:44:48",
+      "by": "campaign",
+      "closed": "answered in deposed-turn-held's journal: strata quest adopt-answers-waiters started",
+      "id": "msg-1681",
+      "settles": {
+        "todo": "39b7d675"
+      },
+      "text": "to do, critical path first:\ntodo: answer deposed-turn-held (its journal waits on the lead: blocked on lead: the holder and its fix are in strata (group.hh adopt); see Blocked on; it asks: The holder and its fix are in strata (another repository; the quest's file set has no strata path). Lead: open a strata quest (or fold into install-activation-reads, which changes the same activation path on strata main), then bump Xapiand's strata pin; this quest's A2/A3/A4 run at that pin.; new): `campaign status deposed-turn-held`, answer it (`campaign message deposed-turn-held TEXT`), or park it with a reason"
     }
   ],
   "pins": [
