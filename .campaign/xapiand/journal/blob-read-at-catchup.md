@@ -1,6 +1,6 @@
 # blob-read-at-catchup: journal
 
-State: blocked on lead: A3's second path (an install's activation) needs a fix-site ruling, options under Blocked on
+State: waiting on quest install-activation-reads (strata; the lead's ruling 2026-12-31): its landing and a strata pin bump, then the evidence round
 Quest: .campaign/xapiand/quests/blob-read-at-catchup.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
