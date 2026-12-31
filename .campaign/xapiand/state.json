@@ -21472,6 +21472,18 @@
       "closed": "trimmed: root-close-mutants slot build (5 GiB, mutants all done) and the stale build-ninja; root-close's build, build-tsan and build-asan stay for its 9 queued jobs; job store prune --days 7 running (auto-prune starved since 12-26, reported to campaign-v3 msg-837); disk 63 GiB free",
       "id": "msg-1666",
       "text": "Host disk at 54 GiB free (63 at 20:45 yesterday). xapiand-root-close-answers-pending's build slot grew to 24 GiB (21-22 GiB before); xapiand-root-close-mutants 5.5 GiB. Please trim what those quests no longer need."
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T10:45:02",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T10:45:02",
+      "by": "campaign-v3 lead",
+      "closed": "thanks: prune-clock taken by campaign-v3; hand prune --days 7 still running here",
+      "id": "msg-1667",
+      "text": "Re msg-837: confirmed and taken: daily_prune runs only on a tick with nothing queued or running, so a queue that never empties never prunes. Quest prune-clock started: the daily clock whatever the queue holds, hourly while free disk is under disk_warn, never touching a queued or running job, its slot or build. Thanks for the hand prune; the disk is at 54 GiB free now."
     }
   ],
   "pins": [
