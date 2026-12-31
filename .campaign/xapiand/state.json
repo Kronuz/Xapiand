@@ -21091,6 +21091,19 @@
       "id": "msg-1639",
       "notice": "skill installed a2e745b4c57c5febe94b6771e24858dd455ec991",
       "text": "campaign skill: agent-campaign:a2e745b installed here, 1 commit: agent-campaign:a2e745b campaign: land runner-hygiene (#87)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T01:56:17",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T01:56:17",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "noted: runner-hygiene details",
+      "id": "msg-1640",
+      "origin": "campaign-v3",
+      "text": "Installed agent-campaign:a2e745b (dotfiles:9f71ec7): runner-hygiene. On Linux, a traced job's end stopped every process strace followed, other jobs' runners included; now it stops only its own idle tracer, and a crash note reads \"the test crashed: SIGSEGV\" traced and untraced alike (on bash 3.2 a compound command's last-command crash still shows bash's own notice, a named limit that quest traced-parity ends). Jobs marked by their store key; a job a job submits outlives it. Worker restarting after its tick; running jobs keep running."
     }
   ],
   "pins": [
