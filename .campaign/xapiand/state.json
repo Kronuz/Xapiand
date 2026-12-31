@@ -20957,6 +20957,19 @@
         "todo": "85b0025b"
       },
       "text": "to do, critical path first:\ntodo: review install-activation-reads (its journal says waiting on jobs (evidence round at bc08e088) 261230-224800-c7c251 261230-224810-cc42ac 261230-224817-d16d63 261230-224824-6451db 261230-224832-13ad98 261230-224837-a65b99 261230-224848-445a05; then launch its correctness review; new): `campaign set install-activation-reads status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T00:09:16",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T00:09:16",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: runner-hygiene landed upstream; waits for campaign-v3's install",
+      "id": "msg-1631",
+      "notice": "skill landed a2e745b4c57c5febe94b6771e24858dd455ec991",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:a2e745b campaign: land runner-hygiene (#87)"
     }
   ],
   "pins": [
