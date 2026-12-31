@@ -21830,9 +21830,9 @@
       "provides": [],
       "repo": "/Users/kronuz/code/Kronuz/strata",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "An install's activation answers every proposal waiter its image covers",
-      "updated": "2026-12-31T15:45:51",
+      "updated": "2026-12-31T16:26:34",
       "worktree": "../strata-wt/xapiand/adopt-answers-waiters"
     },
     "agents-md": {
