@@ -1,6 +1,6 @@
 # put-fresh-409: journal
 
-State: waiting on jobs (evidence round at f010e5830; ids follow)
+State: waiting on jobs 261231-052218-1b9478 261231-052224-2e6bb2 261231-052229-6ff041 261231-052235-2e47fa 261231-052241-06358c 261231-052246-9bcd87 261231-052300-8b00bc (evidence round at f010e5830)
 Quest: .campaign/xapiand/quests/put-fresh-409.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -20,7 +20,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Once tests/cluster/test_route.cc is in the set: commit the FakeGroup parameter (the diff under Blocked on), then
+1. The round's jobs (State); then, after root-close-answers-pending lands, the doc passages under Result. Done this round:
    the evidence round at that head: A2 (test_put_fresh_http), A3 (test_put_fresh_node), the relay test, each with
    fails-without at a new mutant (handler.cc, index_resolver_lru.{cc,h}, write_route.{h,cc}, http_relay.{h,cc},
    tests/cluster/test_route.cc at master; search_views.cc at Xapiand:682e46166, the switches without the fix);
@@ -76,17 +76,10 @@ offers stopped at 10 refusals with a 500, so the mismatch was hidden here, not a
 
 ## Blocked on
 
-- msg-1648: tests/cluster/test_route.cc (outside the set): its FakeGroup overrides LocalWrites::serve and
-  serve_stream, which now take the deadline they run by; the edit is the parameter only (two lines, compile only).
-  Options: (a) recommended, add tests/cluster/test_route.cc to the set; (b) carry the deadline in rpc::Relayed as a
-  member never encoded, leaving the interface as it is (a wire struct holding a local value: not recommended).
-  The diff, in FakeGroup (tests/cluster/test_route.cc:98 and :139):
-  `serve(rpc::Relayed request, std::string body, rpc::Clock::time_point) override` and
-  `serve_stream(rpc::Relayed request, std::shared_ptr<cluster::StreamedBody> body, rpc::Clock::time_point) override`.
-- For the lead, not blocking: request_deadline_waits fails at this head (and at the last round's) until
-  request-deadline.md takes the table rows under Result: if CI runs it, A5 waits on root-close's hold too.
+- lead: request-deadline.md and shard-groups.md after root-close-answers-pending lands (their passages and the wait
+  gate's rows are under Result; request_deadline_waits fails on those 4 rows until then, and A5 waits for it).
 
-Earlier, answered by the lead's rulings below: A4's 504s (option (a) ruled), the file set and the schema offers.
+msg-1648 answered: the lead added tests/cluster/test_route.cc; FakeGroup's parameter is Xapiand:f010e5830.
 
 ## Evidence
 
@@ -100,10 +93,10 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | [artifact] `.campaign/xapiand/journal/put-fresh-409.md` "Cause (A1)", from the R8 driver's local repro with markers (r8/out-mark) |
-| A2 | 261231-011437-31600f test_put_fresh_http at head; 261231-011450-4343ef fails-without at mutant/put-fresh-409 (Xapiand:41db58c2a); local: master run6 76 x 409, fix run5 ok |
-| A3 | 261231-011443-745852 test_put_fresh_node at head (25 refusals land, above the old count of 10; refused until the deadline: busy, 503 + Retry-After); 261231-011456-2849ac fails-without at the mutant; no count raised, no bound widened (the diff: SCHEMA_RETRIES removed, the write's own deadline) |
-| A4 | <pending the lead's ruling (Blocked on); 261231-011520-35fba4 failed: 504s, cause above> |
-| A5 | CI on the pushed branch at 80060515c+ |
+| A2 | 261231-052218-1b9478 test_put_fresh_http at head; 261231-052224-2e6bb2 fails-without at mutant/put-fresh-409-r2 (Xapiand:a5dce4a5e: every fix reverted, tests and switches kept); the relay's: 261231-052241-06358c test_relay_deadline_http at head, 261231-052246-9bcd87 fails-without at the mutant (local: 34 ok at the fix, 13 FAIL at the mutant: 504, stored after) |
+| A3 | 261231-052229-6ff041 test_put_fresh_node at head; 261231-052235-2e47fa fails-without at the mutant; no count raised, no bound widened (SCHEMA_RETRIES removed, the write's own deadline; reply_allowance is the lead's ruled constant) |
+| A4 | 261231-052300-8b00bc TSan 25x of test_put_fresh_{http,node}, test_relay_deadline_http, restore_batch, indexing_restructure_{apply,counted,turn}; local repro shape 0 of 5184 PUTs 504 (before 32 of 2592) |
+| A5 | CI on the pushed branch at f010e5830+; request_deadline_waits waits on the docs (Blocked on) |
 
 Findings for the lead:
 - F1: a schema-change storm (every concurrent write a new field) makes each change a serial root-record write and
