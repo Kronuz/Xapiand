@@ -1,8 +1,8 @@
 # root-close-answers-pending review: design
 
-Commit: Xapiand:96698255bc3029ab407e1ea06687f0f77d728c8c
+Commit: Xapiand:fe34407a574ef43e6794cc59519eff87cd47aa4b
 Verdict: CHANGES
-Date: 2026-12-30
+Date: 2026-12-31
 
 APPROVE: lands as is, at this commit's code, with no blocking finding. CHANGES: lands once each
 blocking finding's fix and its test pass the suite at the fixed commit; with only nits, an APPROVE.
@@ -65,3 +65,81 @@ No probe job: each finding is settled by `file:line`. The scripts directory was 
 3. Branch CI not read.
 4. Not re-checked: the Node-level unbind/quiesce paths that the correctness lens owns (F1, A1-A3), and the
    `unbind_reserve` sizing measurement (Rulings 14).
+
+## Re-check after the converge ruling (Commit: Xapiand:fe34407a574ef43e6794cc59519eff87cd47aa4b)
+
+Commit: Xapiand:fe34407a574ef43e6794cc59519eff87cd47aa4b
+Verdict: CHANGES
+Date: 2026-12-31
+
+The round above reviewed Xapiand:96698255b. This one reviews D1 and G1's fixes (Xapiand:af0737909, Xapiand:fe34407a5;
+journal Rulings 20) against `git diff 96698255b fe34407a5 -- src tests docs`, and the whole stop in
+`XapiandManager::join` (manager.cc:1525-1693) again, every row and the abandon exit, since the fix lands in that
+lifecycle. The approved model for the abandoning steps is not re-opened.
+
+### Evidence I relied on
+
+None is terminal yet: the suite f74231, the targeted run b3619d and the seven mutants (9a8366 ed6a85 e40595 e85e83
+df5e12 aaaa27 5a0f40) are queued at fc36e8230; TSan 7c2c0d and the ASan pair 603042/3bb24c are queued at 3f8e649b6.
+CI at 3f9b27056 is running. Every finding below rests on `file:line`, not on a run. 3f8e649b6 and fe34407a5 have
+the same src; they differ only in test_node.cc's autocommit test, so 7c2c0d (whose regex runs no test_node) and the
+ASan pair (the held-chore test, unchanged) stand for this head's code once they pass.
+
+### What I checked myself
+
+No probe job: each question is settled by reading, and the one survivor below is deterministic (the test's chore
+ends 1.25 s before the cancel's bound).
+
+1. D1, the code: correct. `cancel_all(bounds.cancel)` takes D (manager.cc:424, 1612). On false the stop sets
+   `abandoned_` and skips `close()`/`destroy_roots()` (manager.cc:1612-1618), and every later step that frees a frame
+   is guarded by `!abandoned_`: Stop 2, the control loop's `destroy_roots` (manager.cc:1624-1647), and the resets
+   after `_Exit(EX_TEMPFAIL)` (manager.cc:1686-1692). Stop 3 still runs, as after Stop 1's abandon (master's), and
+   at a spent bound it makes one 1 ms join. Nothing is freed under a running chore. On true, the chores are idle:
+   the HTTP loops are joined, so no HTTP task posts a new one before `destroy_roots`. A chore's resume only posts the
+   handle (pool.cc:162-170) to a scheduler that is still alive.
+2. D1, the test: it proves the bound row, not the abandon. The child releases the chore at bound - reserve + 250 ms
+   (test_node.cc:1652, 1666), 1.25 s before D, so `cancel_all(D)` returns true and the false branch never runs
+   there. Both cancel mutants (b34158942, a3c5f4b48) change the bound and the abandon together. They fail through the
+   bound, at S: the "Index chores were still running" line, and under ASan the destroyed frame. A mutant that keeps D
+   but goes on at false (master's code at D) passes every test (G2).
+3. G1, the table: closed. `stop_bounds` (manager.cc:414-429, manager.h:157-173) holds all eight rows, and join reads
+   every bound from it: quiesce :1547, pre-drain :1573, graces and wait :1588-1589, cancel :1612, Stop 2 :1627-1628,
+   Stop 3 :1659/1663, unbind :1679. No other `deadline` or `goes_on` is left in join. `left` and the graces are
+   measured from the call, as before. `test_the_stop_bounds_follow_the_lifecycle_table` checks each field's value
+   with and without an unbind, at 35 s and 2 s, plus three literal 35 s values (quiesce at 5 s, pre-drain at 3.5 s,
+   graces at 33.5 s). Its expected `goes_on` is `deadline - reserve`, written out rather than via `before_unbind`,
+   so the F2 row (G1 (6)) is now checked at the manager's level. N2 is fixed (manager.cc:1550).
+4. G1, the mutants, each against its own row. pre-drain (4909b591e), graces (090d41f42) and unbind (36e75f273) fail
+   the unit test on their field. The cancel fails through its warning (point 2). Stop 2 (694130a84) fails through
+   `drained_in >= 1900` (test_node.cc:1607), timed at the "left running" warning that Stop 2's drains end on. That is
+   its own row, not the exit, which Stop 3's join holds to D either way. Stop 3 (7fe316e92) fails through
+   `registry_that_cannot_close`'s exit time: nothing but `_Exit` follows Stop 3's abandon, so the time is its own
+   row. `before_unbind` (1e04d64fa) fails through the unit test's pre-drain and graces values. Two job commands
+   blur this (N6, N7). The quiesce row has no mutant: it is master's formula, and the unit test checks its value.
+5. The docs (question 3): not a gap. The removed request-deadline.md row named `SHUTDOWN_GRACE_MIN`, a constant at
+   no wait site. The quiesce's waits are the node's drain polls, and request-deadline.md:205-206 still names their
+   bound ("its slice ahead of the HTTP stop's graces for quiesce, whole for unbind"). stop.md's new table gives the
+   formula, `min(D, max(D - http_stop, start + 250 ms))`, and node-teardown.md:59-61 gives its floor and ceiling.
+   control-plane.md:54-55 and 64-66, node-teardown.md:50-57 and stop.md:20-48 agree with the code. N1 is fixed.
+6. Classification and bounds (question 4): every row's class matches what the code does next. No step overshoots D
+   by more than a poll (cancel 1 ms, Stop 3 10 ms, `drain_control` 10 ms). No abandoning step ends before D except
+   the quiesce's slice, which is master's by design. N3, N4 and N5 are unchanged and remain the owner's calls or
+   the hunt row.
+
+### Findings
+
+| ID | Blocking | Kind | Introduced | Finding | Evidence | Fix | Class | Regression |
+|---|---|---|---|---|---|---|---|---|
+| G2 | yes | gap | this branch | D1's fix has two halves: the cancel keeps D, and at false it abandons with nothing destroyed. Only the first has a fails-without test. The held chore ends before D, so the abandon branch never runs in any test (no test logs "Index chores were still running"). Reverting just that branch, so the stop goes on to `close()`/`destroy_roots()` at D as master does, destroys a suspended task's frame under a running chore and passes the suite. The round above asked for only the in-bound case; that is this gap's source. | manager.cc:1612-1618; test_node.cc:1652, 1666, 1685-1695; mutants b34158942/a3c5f4b48 change both halves at once | Add a second held-chore case whose chore runs past D (released at bound + 500 ms, or never). Its `Frame` destructor writes a line to unbuffered stderr, since `_Exit` ends the child before `CHORE_FRAME` prints. Expect exit 75, "Index chores were still running", and no frame-destroyed line. Mutant: `bounds.cancel = deadline` kept, the false branch going on to `close()`/`destroy_roots()`, `--for A3 --fails-without`. Run it once under ASan with the pair. | the D16 stop bound shared by sequential steps: goes on vs abandons | round 3 (Xapiand:af0737909) |
+| N6 | no | nit | this branch | df5e12's command is `registry_that_cannot && shutdown_abandons`. When the join row fails first, the wait row's integration check never runs, so the job shows only the join row. The unit test still checks `wait == D`. | job 261231-060831-df5e12 spec | Split it into two jobs, or run both and fail if either fails. | | |
+| N7 | no | nit | this branch | 5a0f40's command is `ctest unbind-reserve; test_node ...`, so its status is the unit test's alone and unbind-reserve's result is dropped. | job 261231-060839-5a0f40 spec | Join them so either failing fails the command, or drop the ctest. | | |
+| N8 | no | nit | this branch | Nothing tests that join recomputes the bounds after a left quiesce (N2's fix). A mutant that drops manager.cc:1550 survives; it costs a left quiesce 1.5 s of grace and pre-drain, nothing worse. | manager.cc:1546-1551 | Optional: a case with the quiesce held past its slice that checks the graces are sized from D. | | |
+
+### Not run
+
+1. No probe: G2's surviving mutant was not built and run. The test's timing (test_node.cc:1652, 1666) settles it.
+   Its fix test is the next round's required probe.
+2. None of this round's queued jobs (suite f74231, b3619d, the seven mutants, TSan 7c2c0d, ASan 603042/3bb24c) had
+   ended when I read them. This verdict does not stand in for them, and CI at 3f9b27056 was still running.
+3. Not re-checked: the correctness lens's Node-level paths (F1, A1-A3), the `unbind_reserve` sizing, N3, N4 and N5
+   (owner's calls or hunt).
