@@ -23195,10 +23195,44 @@
         "harness/async_allowlist.tsv",
         "tests/cluster/test_root_close.py"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-31T15:55:56",
+          "ci": {
+            "commit": "8b19723e34db0ddd8596f44e93c3fc2952566110",
+            "runs": [
+              53022029581
+            ]
+          },
+          "commit": "6e0ede5727bcf626a3b04677689077d65d9771ce",
+          "criteria": {
+            "A1": "`.campaign/xapiand/journal/blob-read-at-catchup.md`: \"node2 committed strata at P_H 39 past\"",
+            "A2": "261231-130506-277d41, 261231-130507-3ec45f; fails without: 261230-185501-625869, 261231-013833-ab4a60, 261231-045614-e8ac23, 261231-065355-720e1e",
+            "A3": "261231-153331-6a518f",
+            "A4": "261231-130508-092325, 261231-130508-62e25f, 261231-130509-3a89ea, 261231-130509-fdd9f2, 261231-130509-9137d7, 261231-130510-d1098f",
+            "A5": "CI green at 8b19723e34db"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:Build + unit + smoke",
+              "commit": "8b19723e34db0ddd8596f44e93c3fc2952566110",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "3fb07cae0c43eb72cdc9914389d7ee2075dde234",
+          "reason": "",
+          "tested": "d2e799fdb1c6214090587e5ce114bd77fcd19e86",
+          "waived": {
+            "261231-151422-36ca5c": "harness: no host build at its commit (host builds are keyed by commit); rerun with its host build as 6a518f, which passed"
+          }
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [
         "linearizable-get-rejected"
@@ -23206,10 +23240,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "A stored blob is readable whenever the index that points at it is",
-      "updated": "2026-12-31T13:17:45",
-      "worktree": "../Xapiand-wt/xapiand/blob-read-at-catchup"
+      "updated": "2026-12-31T15:56:38",
+      "worktree": ""
     },
     "branch-triage": {
       "accepted": {},
