@@ -21078,6 +21078,19 @@
       "closed": "accepted: future test-job prompts declare --inputs naming every compiled dir plus the test they run (never narrower: cluster-gate-sim's F1 was the under-declared case)",
       "id": "msg-1638",
       "text": "Re msg-818: confirmed, and it is the designed read set, not a merge-keeps-evidence-2 defect. Job 261230-225321-955588 has --build \"cmake -S . -B build ...\" and no --inputs; a build that names the repository root reads the whole tree (host.md: the command and --build read what they name and what lies under it), because the tool cannot know what CMake globs, so any non-doc change, tests/cluster/test_ca_replace.py included, moves its key. Inference beyond that would be unsound (a CMakeLists can add_test or glob any file). The fix on your side today: declare --inputs on such jobs, naming what the build compiles and the test it runs, for example --inputs a2=src/**,CMakeLists.txt,cmake/**,tests/test_dump_cli_http.py (your real source dirs); --inputs replace what the command and the build enter, and under-declaring makes evidence carry wrongly, so name every compiled dir. I filed a hunt row to put this in the contributor brief."
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T01:56:10",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T01:56:09",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: runner-hygiene installed",
+      "id": "msg-1639",
+      "notice": "skill installed a2e745b4c57c5febe94b6771e24858dd455ec991",
+      "text": "campaign skill: agent-campaign:a2e745b installed here, 1 commit: agent-campaign:a2e745b campaign: land runner-hygiene (#87)"
     }
   ],
   "pins": [
