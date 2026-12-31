@@ -1,6 +1,6 @@
 # install-activation-reads: journal
 
-State: waiting on jobs (evidence round at bc08e088; A1-A4 passed) CI run 52903992092 (A5)
+State: ready for review (A5 CI pending at strata:20c80aae)
 Quest: .campaign/xapiand/quests/install-activation-reads.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,6 +12,8 @@ round at <sha>, waiting on jobs <ids>, ready for review, fixing <findings>, bloc
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
+- Docs strata:20c80aae: group-install.md activation steps and recovery, group-close.md install-path table and rows 3, 9, 10, 14
+  swapped to the renames-first order, link to install-activation.md; main not merged.
 - A1 note strata:cdf040c1 docs/mechanisms/install-activation.md: volumes first (chosen), unreadable-for-the-activation
   and a two-step strata install rejected; crash cases per step.
 - Fix strata:d670303c: activate() renames ia.* over app.* before ix.install; no barrier of its own (strata's commit is an
@@ -28,11 +30,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Blocked on
 
-Lead (not blocking the round): the file set lacks paths this change touches or makes stale.
-1. CMakeLists.txt: two lines register group_install_activation_test (edited; a new test binary needs them).
-2. docs/mechanisms/group-install.md "Activation and recovery" steps 1-2 and group-close.md's install-path table rows
-   (install.hh:665-688 order) now describe the old order; not edited. Recommendation: extend the file set to both
-   docs and I swap the steps, or the lead does it at landing.
+Nothing.
 
 ## Evidence
 
@@ -63,8 +61,8 @@ strata activate() now renames the staged set files over the replica's own before
 view, so a reader sees the old view over volumes that extend its bytes, then the new view over the pin's: never an
 entry past its volume (A2 reads: 0 FAIL at the fix, 813 at the old order). Every cut of the activation leaves the index
 on the device naming held bytes and a repeat finding the whole stage or strata at G (A3). No format or wire change.
-How it works: strata docs/mechanisms/install-activation.md. Open: group-install.md and group-close.md still describe the
-old step order (outside the file set, Blocked on).
+How it works: strata docs/mechanisms/install-activation.md. group-install.md "Activation and recovery" and group-close.md's install-path table
+follow the new order (strata:20c80aae, docs only, line refs to install.hh updated).
 
 ## Rulings I made
 
