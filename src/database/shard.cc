@@ -2477,6 +2477,7 @@ Shard::storage_get_stored(const Locator& locator)
 
 	std::string value;
 	co_await ready();
+	blob_read_arrives(endpoint().group());   // a test's handshake, inert unless XAPIAND_GROUP_APPLY_HOLD is set
 	if (auto* group = endpoint().group()) {
 		co_await ::readable(*group, bound.deadline(), cancel);   // the volume holds every record the index names
 	}

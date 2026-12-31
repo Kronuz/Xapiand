@@ -398,6 +398,10 @@ task::task<void> caught_up(ShardGroup& shard_group, task::cancel_token cancel);
 // `cancel`, task::cancelled.
 task::task<void> readable(ShardGroup& shard_group, std::chrono::steady_clock::time_point deadline, task::cancel_token cancel);
 
+// A test's handshake (XAPIAND_GROUP_APPLY_HOLD, shard_group.cc): a stored blob's read arriving at `shard_group` while
+// it is not readable releases the group's held apply. Inert when the switch is unset.
+void blob_read_arrives(ShardGroup* shard_group) noexcept;
+
 // The term this replica leads its group in (0 when it does not) and the leader its driver knows, read on the loop.
 struct Leadership {
 	std::uint64_t term = 0;

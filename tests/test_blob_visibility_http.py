@@ -12,12 +12,14 @@ Three nodes, one index of one shard at three copies, its blobs written at the le
    log's bound, each read back at the follower before the next is written: the follower applies every one from the
    leader's log, never from an install of the leader's checkpoint (which would reset its measure below half), so it
    owes a checkpoint and commits strata past its bundle (P_H > P_b), then gets SIGKILL.
-3. The follower restarts with every write's apply slowed (XAPIAND_GROUP_APPLY_DELAY_US): its open truncates the
-   volume to the bundle's length, strata's documents through P_H name records past it, and the replay rewrites them
-   one entry each APPLY_DELAY_US. Readers send GETs of every blob (a prefix read, the default) to it meanwhile.
+3. The follower restarts with its replay held (XAPIAND_GROUP_APPLY_HOLD, src/database/shard_group.cc) and every
+   write's apply slowed (XAPIAND_GROUP_APPLY_DELAY_US): its open truncates the volume to the bundle's length, strata's
+   documents through P_H name records past it, and the replay waits at its first write with blobs until a stored
+   blob's read meets the replica not readable, then rewrites them one entry each APPLY_DELAY_US, past a read's bound.
+   Readers send GETs of every blob (a prefix read, the default) to it meanwhile.
 
-Checked: the follower's reopen serves while its replay is below P_H (its notice names P_H and P_b), at least one read
-came then (a 503, or the 500 below); no read answers 500 and the follower logs no "A stored blob's record ends before
+Checked: the follower's reopen serves while its replay is below P_H (its notice names P_H and P_b), its held replay
+resumes on a read's arrival (not its bound), at least one read came then (a 503, or the 500 below); no read answers 500 and the follower logs no "A stored blob's record ends before
 its locator's size" (shard_group.cc read_stored; a blob GET's 500 has no body); every 200 is byte-equal; any other
 answer is a 503 or a 404 (a blob past P_H the replay has not reached); every blob reads back once the replay ends; no
 sanitizer report.
@@ -54,6 +56,7 @@ BEFORE = 4  # blobs the follower's bundle covers
 AFTER = 40  # blobs past it: 10 MiB, past half the log's bound (8 MiB), so the follower owes a checkpoint
 BLOB_BYTES = 256 << 10  # random, so no compressor shrinks them; one log entry each
 APPLY_DELAY_US = 400_000  # per write at the restarted follower: its replay outlasts a read's bound (8 s)
+HOLD_SECONDS = 60  # the restarted follower's replay waits at most this long for a read to arrive
 READERS = 4  # threads sending GETs to the follower during its replay
 CALL_SECONDS = 20.0  # a call's client timeout, past the request's own bound
 PAST_SECONDS = 60.0  # from the AFTER writes to the follower's commit past its bundle
@@ -62,6 +65,7 @@ DEADLINE = 10 * 60  # the whole run, in seconds
 SHORT = "ends before its locator's size"  # read_stored's corrupt answer
 PAST = re.compile(r"commits strata at (\d+) past its last bundle at (\d+) \(XAPIAND_COMMIT_PAST_BUNDLE\)")
 SERVES = re.compile(r"serves while it replays to strata's durable head (\d+) from its bundle at (\d+)")
+RESUMES = "apply held at its first write with blobs resumes: a stored blob's read met the replica not readable"
 
 
 def call(port: int, method: str, path: str, body: bytes | None = None) -> tuple[int, bytes]:
@@ -218,10 +222,15 @@ def test_blob_visibility(binary: str, root: Path) -> None:
         follower.process.wait()
         print(f"  {name} killed (SIGKILL) with P_H {head} > P_b {bundle}", flush=True)
 
-        # 3. The replay, slowed, read meanwhile.
+        # 3. The replay, held until a read arrives, then slowed, read meanwhile.
         offset = len(follower.text())
-        follower = launch(name, env={"XAPIAND_GROUP_APPLY_DELAY_US": str(APPLY_DELAY_US)})
-        if not t.check(follower.ready(), f"{name} restarts with every write's apply {APPLY_DELAY_US} us slower"):
+        hold = {"XAPIAND_GROUP_APPLY_HOLD": str(HOLD_SECONDS), "XAPIAND_GROUP_APPLY_DELAY_US": str(APPLY_DELAY_US)}
+        follower = launch(name, env=hold)
+        if not t.check(
+            follower.ready(),
+            f"{name} restarts with its replay held for a read (at most {HOLD_SECONDS} s), "
+            f"then every write's apply {APPLY_DELAY_US} us slower",
+        ):
             return
         readers = Readers(follower.http, blobs)
         readers.start()
@@ -242,6 +251,7 @@ def test_blob_visibility(binary: str, root: Path) -> None:
         if t.check(serves is not None, f"{INDEX}: {name}'s reopen serves while its replay is below strata's head"):
             assert serves is not None
             print(f"  {name} reopened at P_b {serves.group(2)} with strata's head P_H {serves.group(1)}", flush=True)
+        t.check(RESUMES in text, f"{INDEX}: {name}'s held replay resumes on a stored blob's read, not its bound")
         led = re.search(rf"The index \S*{INDEX}\S* leads its group", text)
         t.check(led is None, f"{INDEX}: {name} does not lead after its restart ({led.group(0) if led else 'no lead'})")
         # A blob GET's 500 carries no body (its Accept is the blob's type): the node's log names its cause.
