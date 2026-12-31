@@ -21363,6 +21363,19 @@
         "todo": "da2f7a42"
       },
       "text": "to do, critical path first:\ntodo: review blob-read-at-catchup (its journal says waiting on jobs 261231-065348-b12e06 261231-065351-c7c5a1 261231-065355-720e1e 261231-065406-d0b3bf 261231-065409-0230dd 261231-065412-7f4235 261231-065415-0ed906 261231-065419-bf3d1a 261231-065422-c42b62 261231-065425-d62d01 261231-065428-7335fe 261231-065431-438496 (evidence round at 165a8564d, run at b67e24890, --inputs src/**,CMakeLists.txt,cmake/**,tests/**); then launch its correctness review; new): `campaign set blob-read-at-catchup status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T08:03:50",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T08:03:50",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: worker-heartbeat landed upstream (agent-campaign:ea3570f), not installed; nothing for xapiand to do",
+      "id": "msg-1659",
+      "notice": "skill landed ea3570fbb4eda26b386b5878801b021d201985f8",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:ea3570f campaign: land worker-heartbeat (#91)"
     }
   ],
   "pins": [
