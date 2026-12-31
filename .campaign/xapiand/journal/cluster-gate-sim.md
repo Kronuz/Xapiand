@@ -1,6 +1,6 @@
 # cluster-gate-sim: journal
 
-State: evidence round at 4edce98613ae (F1: A1, A2, A5 resubmitted without --inputs; ids follow)
+State: waiting on jobs 261230-225616-44b2a3 (A1), 261230-225618-ae589a (A5), 261230-225621-073b4b (A2, 3 voters), 261230-225624-8eb005 (A2, 5 voters); evidence round at 4edce98613ae (F1 fix: no --inputs; pushed)
 Quest: .campaign/xapiand/quests/cluster-gate-sim.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -34,11 +34,12 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | job 261230-222213-2957bc (ctest: args, range, range_empty, faults_3, corruption) at 15db11ba2c81 |
-| A2 | jobs 261230-222223-afc374 (3 voters) and 261230-222226-31d7ba (5 voters), seeds 1-1000 x 10000 steps, at 15db11ba2c81 |
-| A3 | strata docs/perf/group-sim-gate.md (Result filled after the jobs) |
-| A4 | CI on quest/xapiand/cluster-gate-sim, pushed at 15db11ba2c81 |
-| A5 | job 261230-222220-4025fb (ctest simulation_group_seed_*, five rows); fails-without 261230-222232-7f2beb at mutant/cluster-gate-sim/a5 (49318942, the policy patch reverted) |
+| A1 | job 261230-225616-44b2a3 at 4edce98613ae (no --inputs) |
+| A2 | jobs 261230-225621-073b4b (3 voters) and 261230-225624-8eb005 (5 voters), seeds 1-1000 x 10000 steps, at 4edce98613ae |
+| A3 | strata docs/perf/group-sim-gate.md (Result's job ids updated once the jobs pass) |
+| A4 | CI on quest/xapiand/cluster-gate-sim, pushed at 4edce98613ae |
+| A5 | job 261230-225618-ae589a (ctest simulation_group_seed_*); fails-without 261230-222232-7f2beb at mutant/cluster-gate-sim/a5 (49318942) stays |
+F1 (review): the --inputs jobs 2957bc, 4025fb, afc374, 31d7ba are superseded by the no-inputs resubmissions above; the doc's "holds at any commit" sentence is dropped.
 
 Superseded (not evidence): 261230-213651-159bab, 261230-213656-3ea145, 261230-213701-689989 (old head d062ff20; the A2 pair failed on the five seeds) and the earlier skipped 181a35, 2427c9, 6e3e6a. Local: all 17 simulation_group_* rows pass at 8dfd9e50.
 
