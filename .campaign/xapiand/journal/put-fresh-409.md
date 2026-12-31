@@ -12,23 +12,6 @@ round at <sha>, waiting on jobs <ids>, ready for review, fixing <findings>, bloc
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- Lead's rulings (2026-12-31, below) applied: Xapiand:d46456d04 settings saves by index + the two docs;
-  Xapiand:897230f1d tests/test_put_fresh_node.cc, one case per offer site (update_schema, write_schema, PUT
-  prepare, RESTORE accept) over a refusing fake of the root's records: 25 refusals land (above the old 10),
-  refused until the deadline is busy, 503 with Retry-After over HTTP (local: 26 checks ok, 19 s).
-  request-deadline.md's replacement is under Result. Mutant ref mutant/put-fresh-409 (Xapiand:41db58c2a):
-  head with handler.cc and index_resolver_lru.{cc,h} at master, the tests kept.
-- A4's 504s diagnosed on a marker TSan build (.scratch/put-fresh-409): a relayed write's serving node keeps its
-  own 8 s while the relayer's forward has its share; "Cause of A4's 504s" and Blocked on. No code changed.
-- Option (a), the lead's ruling: `cluster::reply_allowance` (250 ms, src/cluster/write_route.h); LocalWrites::serve
-  and serve_stream take the deadline they run by: route_write's in-place serve and relay_shard's pass the request's,
-  serve_forward_write the call's less the allowance, and refuses `unavailable` ("busy: the forward's deadline leaves
-  no time to serve it") at arrival or at the body's end when less is left. HttpRelay marks its http::Request with
-  that deadline (`RelayMark`, its deleter's type tells it from other user data); `deadline_of` of a relayed request
-  is it (`relayed_deadline`). Test switches XAPIAND_ROUTED_WRITE_LEFT / XAPIAND_RELAYED_WRITE_DELAY (own commit,
-  Xapiand:682e46166) and tests/test_relay_deadline_http.py (Xapiand:950651f3a): local, fix 34 checks ok; mutant (the
-  deadline files at master, switches kept) 13 FAIL: 504 in 4.01 s with the document stored after, 504 in 7.96 s
-  for the late forward. tests/cluster/test_route.cc's FakeGroup needs the new parameter: msg-1648, Blocked on.
 - Fix committed, Xapiand:5430031d9 (src only; test_route.cc's two lines left out, so xapiand_cluster_test_route does
   not build at this head; not pushed). Local, with test_route.cc's change applied: cluster_route_* 16/16 passed;
   test_relay_deadline_http 34 ok. TSan repro shape (run.sh, 3 concurrent three-node runs, 8 hogs, 2 rounds each):
