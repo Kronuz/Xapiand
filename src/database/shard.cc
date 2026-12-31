@@ -1704,7 +1704,7 @@ Shard::written_keys(const std::vector<std::string>& terms)
 }
 
 
-static void schedule_autocommit(const Shard& shard);
+static void schedule_autocommit(const Shard& shard, bool asked = false);
 
 
 task::task<void>
@@ -2138,11 +2138,12 @@ Shard::commit()
 }
 
 
-// What follows a write that did not commit: the debounced autocommit.
+// What follows a write that did not commit: the debounced autocommit, unless its flags turn it off (`asked`: its
+// writes asked for a commit, which the autocommit stands in for).
 static void
-schedule_autocommit(const Shard& shard)
+schedule_autocommit(const Shard& shard, bool asked)
 {
-	if (shard.is_autocommit_active() && shard.endpoint().is_modified()) {
+	if ((asked || shard.is_autocommit_active()) && shard.endpoint().is_modified()) {
 		if (!XapiandManager::schedule_autocommit(shard.endpoint())) {
 			committer_commit(Endpoint(shard.endpoint()));   // no control loop to wait on (the shutdown began): commit now
 		}
@@ -2150,37 +2151,63 @@ schedule_autocommit(const Shard& shard)
 }
 
 
+// A step after a write was logged whose wait did not end in time: its turn (busy), its group's apply or its group
+// (not_available). The step is left to what follows the write, logged; the write is not failed.
+static bool
+deferred(const Shard& shard, const engine::Error& error, std::string_view step, std::string_view to)
+{
+	if (error.kind != engine::errc::busy && error.kind != engine::errc::not_available) {
+		return false;
+	}
+	L_WARNING("The {} of a write on {} did not end in time and was left to {}: {}", step, repr(shard.endpoint().to_string()), to, error.description());
+	return true;
+}
+
+
 // What follows a write: its refresh level (D4), then its commit when it asked for one, else the debounced
 // autocommit. The write is logged by now, and applied unless it was answered at placement (ack=none): refresh=true
 // and refresh=wait_for wait for that apply. A read refreshes a shard its writes left dirty first (Q-F27 (a)), so
 // on the leader's replica a write is visible to every read once applied: wait_for asks no more, and refresh=true
-// refreshes now, so no read pays it. A commit whose turn times out (busy) does not fail the write, which a
-// client would retry (and an add without an id would then duplicate): the write stands, the autocommit commits it,
-// and the client is told it succeeded.
+// refreshes now, so no read pays it. A step whose wait does not end in time does not fail the write, which a client
+// would retry (and an add without an id would then duplicate): the write stands, the next read refreshes it, the
+// autocommit commits it, and the client is told it succeeded.
 task::task<void>
 Shard::finish_write(bool commit_)
 {
 	if (has_db_refresh(flags) || has_db_refresh_wait_for(flags)) {
-		if (has_db_ack_none(flags)) {
-			co_await endpoint().caught_up(bound, cancel);
-		}
-		if (has_db_refresh(flags)) {
-			co_await endpoint().fresh(flags, bound, cancel);
+		try {
+			if (has_db_ack_none(flags)) {
+				co_await endpoint().caught_up(bound, cancel);
+			}
+			if (has_db_refresh(flags)) {
+				co_await endpoint().fresh(flags, bound, cancel);
+			}
+		} catch (const engine::Error& error) {
+			if (!deferred(*this, error, "refresh", "the next read")) {
+				throw;
+			}
 		}
 	}
 	if (!commit_) {
 		schedule_autocommit(*this);
 		co_return;
 	}
+	co_await commit_writes();
+}
+
+
+task::task<bool>
+Shard::commit_writes()
+{
 	try {
-		co_await commit();
+		co_return co_await commit();
 	} catch (const engine::Error& error) {
-		if (error.kind != engine::errc::busy) {
+		if (!deferred(*this, error, "commit", "the autocommit")) {
 			throw;
 		}
-		L_WARNING("The commit of a write on {} waited too long for the index and was left to the autocommit", repr(endpoint().to_string()));
-		schedule_autocommit(*this);
 	}
+	schedule_autocommit(*this, true);
+	co_return false;
 }
 
 

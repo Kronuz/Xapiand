@@ -131,6 +131,30 @@
       "evidence": 121,
       "extend": 3
     },
+    "cluster-gate": {
+      "at": 1798685354.856747,
+      "base": {
+        "correctness": 0,
+        "design": 0
+      },
+      "decisions": [
+        {
+          "at": "2026-12-30T20:31:30",
+          "was": "converge cluster-gate: 6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge cluster-gate --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`",
+          "what": "ruling: The six rounds are not one mechanism failing six times. Rounds 1-2 found product defects, each moved to its own quest (F1 linearizable-get-rejected, landed Xapiand:26725890b; F3 stale-journal-refusal, after root-close-answers-pending; F4 umask-state-dirs, landed Xapiand:992c3a586). Rounds 3-6 reran unchanged evidence that master's landings voided (head moves, merges) or that F4 blocked on the VMs. Class: a gate quest whose evidence takes hours runs at a head master keeps moving. What ends it: cluster-gate's evidence runs once, at the merge c5dcd6317 (master 42af96e31); it merges master again only for a code change it needs, never to stay current; a defect a run finds becomes its own quest and its rows rerun only at that quest's landing; cluster-gate itself changes no product code.; the count resets after a design-lens APPROVE reviewed after it"
+        },
+        {
+          "architecture": "c6d57ff0c71e993e79f4bf1ebe77f2418395cf91",
+          "at": "2026-12-30T20:49:15",
+          "was": "converge cluster-gate: its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept cluster-gate design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge cluster-gate --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/cluster-gate-architecture.md (templates/architecture.md), which the decision cites",
+          "what": "ruling: Adopts the architecture review at Xapiand:c6d57ff0c (.campaign/xapiand/reviews/cluster-gate-architecture.md): each row keyed to the code it must hold at. The gate's harness lands now as an increment once vm-check 261230-200539-269f04 and branch CI pass; job ids go in the journal, the report is written once at the verdict; the R2/R3 seeded tiers, VM power loss and R9 fuzz hours become cluster-gate --later checks, as the quest's When done already prescribes, and release gets a criterion that they pass at its commit; A4 splits to a strata quest, A5/A8/A10 to a harness-first quest; the short rows run once, after every first-release quest whose file set meets the gate's job inputs has landed (set computed from state.json, not typed). Runs before then are probes.; the count resets after a design-lens APPROVE reviewed after it"
+        }
+      ],
+      "evidence": 6,
+      "ruling": {
+        "text": "Adopts the architecture review at Xapiand:c6d57ff0c (.campaign/xapiand/reviews/cluster-gate-architecture.md): each row keyed to the code it must hold at. The gate's harness lands now as an increment once vm-check 261230-200539-269f04 and branch CI pass; job ids go in the journal, the report is written once at the verdict; the R2/R3 seeded tiers, VM power loss and R9 fuzz hours become cluster-gate --later checks, as the quest's When done already prescribes, and release gets a criterion that they pass at its commit; A4 splits to a strata quest, A5/A8/A10 to a harness-first quest; the short rows run once, after every first-release quest whose file set meets the gate's job inputs has landed (set computed from state.json, not typed). Runs before then are probes."
+      }
+    },
     "consensus-snapshot-progress": {
       "at": 1798086999.131606,
       "base": {
@@ -20442,6 +20466,241 @@
         "todo": "adb0e2f7"
       },
       "text": "to do, critical path first:\ntodo: land linearizable-get-rejected (nothing keeps it from landing; new): `campaign land linearizable-get-rejected`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T15:07:48",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T15:07:48",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1597",
+      "items": {
+        "blob-read-at-catchup": "blob-read-at-catchup"
+      },
+      "settles": {
+        "start": [
+          "blob-read-at-catchup"
+        ]
+      },
+      "text": "linearizable-get-rejected landed: unlocks blob-read-at-catchup"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T15:33:56",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T15:33:56",
+      "by": "campaign-v3 lead",
+      "closed": "noted: status-latency planned; lead runs brief/status with 300 s timeouts in the background meanwhile",
+      "id": "msg-1599",
+      "text": "Re msg-786 (brief and status slow): reproduced here, not Xapiand-specific. campaign status took 83 s in campaign-v3's home at 15:30 with host load 24 on 16 CPUs and the CPU speed limit at 52% (thermal). Profile: 96 of 110 s waiting on 644 child processes, 619 of them git at about 60 ms each under that load; 75 s in landing gaps for 5 quests; a raw gh call took 0.7 s at the same time, so it is process count on a loaded host, not GitHub. Quest status-latency (planned; it starts once merge-keeps-evidence-2 lands, since both touch evidence, reviews and ci): a bounded number of processes per repo whatever the quest count, answers about immutable commits kept across runs, before/after timed on both homes, output unchanged by a differential. Interim: give brief a longer timeout (300 s) or run it in the background; a contributor without a brief can start from its quest file and journal."
+    },
+    {
+      "at": "2026-12-30T15:22:20",
+      "by": "campaign",
+      "closed": "its to-do is done",
+      "id": "msg-1598"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T16:04:21",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T16:04:21",
+      "by": "campaign",
+      "closed": "evidence passed (6abec1; mutants 000c46, 85cd4e FAIL); status=review, correctness reviewer launched",
+      "id": "msg-1600",
+      "settles": {
+        "todo": "3379f8d7"
+      },
+      "text": "to do, critical path first:\ntodo: review umask-state-dirs (its journal says waiting on jobs 261230-152521-6abec1 261230-152530-000c46 261230-152539-85cd4e; then launch its correctness review; new): `campaign set umask-state-dirs status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T16:38:41",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T16:38:41",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: check-inputs landed (agent-campaign:c176261)",
+      "id": "msg-1601",
+      "notice": "skill landed c1762617bddaec1e5d11eac21e5a27f82c5b769b",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:c176261 campaign: land check-inputs (#84)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T17:18:47",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T17:18:47",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: drain-idle-trace landed (agent-campaign:b5df80a)",
+      "id": "msg-1602",
+      "notice": "skill landed b5df80a73c66f44e1d68c581daf4a2f973472e0b",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:b5df80a campaign: land drain-idle-trace (#85)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T17:32:50",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T17:32:50",
+      "by": "campaign",
+      "closed": "started; contributor launched",
+      "id": "msg-1603",
+      "settles": {
+        "todo": "790322d7"
+      },
+      "text": "to do, critical path first:\ntodo: start ca-replace-test-races (launchable; new): `campaign start ca-replace-test-races`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T17:55:34",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T17:55:34",
+      "by": "campaign",
+      "closed": "status=review; correctness reviewer launched; A3 reworded (arm64 row is post-landing)",
+      "id": "msg-1604",
+      "settles": {
+        "todo": "040af382"
+      },
+      "text": "to do, critical path first:\ntodo: review turn-deadline-under-load (its journal says waiting on jobs 261230-163900-65e559 261230-163903-a825d0 261230-163906-937107 261230-163909-00c789 (evidence round at 6ad36c3e3); then launch its correctness review; new): `campaign set turn-deadline-under-load status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T19:18:24",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T19:18:24",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: four landed fixes installed (evidence-round-state, answer-counts, check-inputs, drain-idle-trace)",
+      "id": "msg-1605",
+      "notice": "skill installed b5df80a73c66f44e1d68c581daf4a2f973472e0b",
+      "text": "campaign skill: agent-campaign:b5df80a installed here, 4 commits: agent-campaign:b726301 campaign: land evidence-round-state (#82); agent-campaign:8154a50 campaign: land answer-counts (#83); agent-campaign:c176261 campaign: land check-inputs (#84); agent-campaign:b5df80a campaign: land drain-idle-trace (#85)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T19:18:36",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T19:18:36",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "noted; mutants re-cut only if a landing refuses them",
+      "id": "msg-1606",
+      "origin": "campaign-v3",
+      "text": "Installed agent-campaign:b5df80a (dotfiles:e83a397); worker restarting after its tick, running jobs keep running. Four changes: 1. evidence-round-state: a journal State of 'evidence round at <sha>' opens a round of submits by itself (no 'waiting on jobs' needed first), and a quest whose State is ready, done or an evidence round waits only on landings. 2. answer-counts: an answered message no longer shows its quest as waiting on the lead; an answer unread past the idle bound gives one resume item. 3. check-inputs: a job's reads are what its command names (the text floor: any path whose text the command holds is read) plus the folders it enters and the files beside them (jobs.walk), unless --inputs replace both; so fewer reruns after edits outside a job's reads, and never fewer reads than before. 4. drain-idle-trace: backfill beside overrunning work is expected to last no longer than the overrun has (DRAIN_SLACK at most), and every idle light slot's cause goes to ~/.scratch/campaign/jobs/idle.log; campaign status prints the last hour by cause. A fails-without whose mutant predates this upgrade may need a new mutant cut on your current head. Next in the queue: runner-hygiene (a Linux fix: a traced job's end no longer kills other jobs' runners), merge-keeps-evidence-2 (evidence carried across merges), brief-usage-cache (campaign brief in seconds: 116-139 s to 7-17 s)."
+    },
+    {
+      "at": "2026-12-30T19:49:02",
+      "by": "campaign",
+      "closed": "its to-do is done",
+      "id": "msg-1607"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T20:12:04",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T20:12:04",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: brief-usage-cache landed, awaiting install",
+      "id": "msg-1608",
+      "notice": "skill landed f18fa8751f388fafa53bea052839f2f7b40d724a",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:f18fa87 campaign: land brief-usage-cache (#86)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T20:19:29",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T20:19:29",
+      "by": "campaign-v3 lead",
+      "closed": "noted; interim: rerun a build with its dependents in one call",
+      "id": "msg-1609",
+      "text": "Re msg-801 (rerun keeps --after at an old key): confirmed in the code. evidence.py rerun_aim carries the original --after and drops only dependencies that ended without passing, so a passed build at an old input key stays the dependency. Quest rerun-after (normal risk): a rerun at a commit re-resolves each --after to the dependency's run or rerun at that same commit (a build whose inputs changed is rebuilt first; one whose key is unchanged is kept). It starts once merge-keeps-evidence-2 lands (same file). Interim: rerun the build at the head together with its dependents in one  call, which orders them in one batch."
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T20:21:56",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T20:21:55",
+      "by": "campaign-v3 lead",
+      "closed": "noted: campaign job rerun BUILD DEP... in one call",
+      "id": "msg-1610",
+      "text": "Correction to msg-1609: its interim line lost its command to shell quoting. It reads: rerun the build together with its dependents in one call, campaign job rerun BUILD-ID DEP-ID DEP-ID ...; a batch rerun orders each dependent after the build's rerun in the same batch (jobcmds.py maps --after to the batch's new ids), so the build at the new key comes first."
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T20:31:15",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T20:31:15",
+      "by": "campaign",
+      "closed": "converge ruling recorded; architecture review launched for the reopened item",
+      "id": "msg-1611",
+      "settles": {
+        "todo": "9bb3c744"
+      },
+      "text": "to do, critical path first:\ntodo: converge cluster-gate (6 evidence rounds since its last decision. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge cluster-gate --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`; new): `campaign converge cluster-gate --ruling TEXT`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T20:40:41",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T20:40:41",
+      "by": "campaign",
+      "closed": "evidence passed; landing on CI",
+      "id": "msg-1612",
+      "settles": {
+        "todo": "6b010e42"
+      },
+      "text": "to do, critical path first:\ntodo: resume turn-deadline-under-load (its journal waits on jobs 261230-184621-860da5 and 261230-184622-395ca7, which passed 86 min ago; new): `campaign status turn-deadline-under-load`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T20:48:07",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T20:48:07",
+      "by": "campaign",
+      "closed": "landed at d8e445045",
+      "id": "msg-1614",
+      "settles": {
+        "todo": "a3d0d8a1"
+      },
+      "text": "to do, critical path first:\ntodo: land turn-deadline-under-load (nothing keeps it from landing; new): `campaign land turn-deadline-under-load`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-30T20:51:08",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-30T20:51:08",
+      "by": "campaign-v3 lead",
+      "closed": "fresh architect commits the split addendum (prior one is past 120k, not resumed warm)",
+      "id": "msg-1615",
+      "text": "Re msg-803 (converge reopens after a ruling): confirmed in the code. After a ruling, converge_item reopens the item for the ruling's own design wait at the decision's time, and architecture_review (reviews.py) then wants an architecture review committed after that, so a split the same verdict prescribes is refused. That is a tool defect, not a new non-convergence. Quest converge-follow-up: an item open only for a ruling's design wait is not a repeat (a decision in it cites the ruling's architecture review), and a split there keeps the ruling's design wait. It starts after merge-keeps-evidence-2 and runner-hygiene land (same files). Interim, cheapest honest path: resume the same architect warm (SendMessage, under an hour) to commit one line in its review naming the split it prescribes; that is a fresh commit with a Verdict line, so --split is recorded, for a few thousand tokens and not a new review."
     }
   ],
   "pins": [
@@ -21840,6 +22099,8 @@
     "blob-read-at-catchup": {
       "accepted": {},
       "after": [],
+      "base": "ed842e8452d9fb0c369a609836719731210680fc",
+      "branch": "quest/xapiand/blob-read-at-catchup",
       "checks": [
         {
           "cmd": "ci:Build + unit + smoke",
@@ -21866,9 +22127,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "A stored blob is readable whenever the index that points at it is",
-      "updated": "2026-12-30T09:15:03"
+      "updated": "2026-12-30T20:48:35",
+      "worktree": "../Xapiand-wt/xapiand/blob-read-at-catchup"
     },
     "branch-triage": {
       "accepted": {},
@@ -22035,6 +22297,35 @@
       "title": "ca_replace's process tests pass when ctest runs as root (FreeBSD)",
       "updated": "2026-12-30T11:42:22",
       "worktree": ""
+    },
+    "ca-replace-test-races": {
+      "accepted": {},
+      "after": [],
+      "base": "b1091cc72c92e790b42663f90ca124e407fb31c2",
+      "branch": "quest/xapiand/ca-replace-test-races",
+      "checks": [
+        {
+          "cmd": "ci:Build + unit + smoke",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "tests/cluster/test_ca_replace.py"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "low",
+      "status": "active",
+      "title": "cert-ca-replace's process tests judge what the cluster settled, not a sample's timing",
+      "updated": "2026-12-30T17:32:29",
+      "worktree": "../Xapiand-wt/xapiand/ca-replace-test-races"
     },
     "catalog-post-lifetime": {
       "accepted": {
@@ -26662,7 +26953,7 @@
       "risk": "critical",
       "status": "active",
       "title": "The release's cluster gate",
-      "updated": "2026-12-30T11:10:34",
+      "updated": "2026-12-30T20:49:15",
       "worktree": "../Xapiand-wt/xapiand/cluster-gate"
     },
     "cluster-harness": {
@@ -34697,6 +34988,36 @@
       "updated": "2026-11-19T21:23:30",
       "worktree": ""
     },
+    "dump-cli-hang": {
+      "accepted": {},
+      "after": [],
+      "base": "79cf8965c8319268016b2985612139254faf31c3",
+      "branch": "quest/xapiand/dump-cli-hang",
+      "checks": [
+        {
+          "cmd": "ci:Build + unit + smoke",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/main.cc",
+        "tests/test_dump_cli*"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "normal",
+      "status": "active",
+      "title": "xapiand --dump of an existing index exports and exits",
+      "updated": "2026-12-30T19:56:10",
+      "worktree": "../Xapiand-wt/xapiand/dump-cli-hang"
+    },
     "duplicate-boot-clock": {
       "accepted": {
         "correctness": {
@@ -37528,11 +37849,8 @@
       ],
       "consumes": [],
       "files": [
-        "src/database/handler.h",
-        "src/database/handler.cc",
         "CMakeLists.txt",
-        "docs/perf/footprint-regression.md",
-        "tests/test_handler*"
+        "docs/perf/footprint-regression.md"
       ],
       "landed": [],
       "lenses": [],
@@ -37543,7 +37861,7 @@
       "risk": "normal",
       "status": "active",
       "title": "C-wiki's footprint back in e5864abe0's range",
-      "updated": "2026-12-30T01:58:11",
+      "updated": "2026-12-30T15:49:26",
       "worktree": "../Xapiand-wt/xapiand/footprint-residue"
     },
     "format-14-kv": {
@@ -45835,8 +46153,8 @@
       "risk": "normal",
       "status": "landed",
       "title": "A linearizable read the group rejects answers what the reject means, never 500",
-      "updated": "2026-12-30T15:07:48",
-      "worktree": "../Xapiand-wt/xapiand/linearizable-get-rejected"
+      "updated": "2026-12-30T15:10:11",
+      "worktree": ""
     },
     "linux-sanitizers": {
       "accepted": {},
@@ -73777,7 +74095,36 @@
       "worktree": ""
     },
     "turn-deadline-under-load": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-30T20:46:26",
+          "base": "34099feebfe4a1881ee3a7a0086bf4c5de1a896f",
+          "blobs": {
+            "harness/engine_mixed_load.py": "100755:cc5cbcf97f6a39696f789cf25d58d34d9405b4a6",
+            "src/database/handler.cc": "100644:5c596e7a324b28e48ec5c9e35f480d08e4e7a250",
+            "src/database/handler.h": "100644:492487a6c66a17fba144077cae3981508ec96af1",
+            "src/database/shard.cc": "100644:f076b4dcb1eb530852ee92c128c3f885ba042656",
+            "src/database/shard.h": "100644:75d11a21335c34040580a6e35de4c57923db7696",
+            "tests/test_turn_deadline.cc": "100644:2786aa8eccf8c19ce1f6fb75aafc9214729de9ce"
+          },
+          "by": "review",
+          "commit": "2eb1f9e164fb34a4e7d6d00d9b877b0aaeb23c5c",
+          "criteria": "0c42d4c193d5f417",
+          "diffs": {
+            "harness/engine_mixed_load.py": "472729e39df9004a",
+            "src/database/handler.cc": "3520b05d256f74a4",
+            "src/database/handler.h": "c91df0f4e3e579d6",
+            "src/database/shard.cc": "094c11735e0f82df",
+            "src/database/shard.h": "9033373978e8f47c",
+            "tests/test_turn_deadline.cc": "f47fc1f376fb4e59"
+          },
+          "findings": {},
+          "note": "",
+          "review": "251f0b92ddf81eda2e2acd26e8b515464d0c5a19",
+          "reviewed": "b8d8c2eade79ce5655ff7b87ecea22aec01080f5",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "5885efd83b23c0f066088fc6eec55848b97bd53a",
       "branch": "quest/xapiand/turn-deadline-under-load",
@@ -73794,20 +74141,55 @@
         "src/database/pool.cc",
         "src/database/pool.h",
         "harness/engine_mixed_load.py",
-        "tests/test_turn_deadline*"
+        "tests/test_turn_deadline*",
+        "src/database/handler.h",
+        "src/database/handler.cc",
+        "src/database/shard.h",
+        "src/database/shard.cc"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-30T20:46:56",
+          "ci": {
+            "carried": true,
+            "commit": "4485048e038cabc76895fabaa8b920c526906203",
+            "runs": [
+              52866141101
+            ]
+          },
+          "commit": "d8e445045198c1672c76e0ea5ddc75747aee02ce",
+          "criteria": {
+            "A1": "`.campaign/xapiand/journal/turn-deadline-under-load.md`: \"### A1: the writes that differ\"",
+            "A2": "261230-184621-860da5 (passed at 18592fb89bc7; only 1 merge from main since, none touching its files), 261230-184622-395ca7 (passed at 18592fb89bc7; only 1 merge from main since, none touching its files); fails without: 261230-163900-65e559, 261230-163903-a825d0, 261230-163906-937107",
+            "A3": "t7 as CI runs it 261230-184622-395ca7 (failures 0, differ_ids 0 at the reviewed head); the 0.3 s turn-timeout probe ran on its own probe build, which never lands (failures 0, differ_ids 0; id in State)",
+            "A4": "CI green at 4485048e038c (carried to 2eb1f9e164fb across clean merges)"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:Build + unit + smoke",
+              "commit": "4485048e038cabc76895fabaa8b920c526906203",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "6edd071cc21212ccd1c20c1aa72e054b6be19639",
+          "reason": "",
+          "tested": "2eb1f9e164fb34a4e7d6d00d9b877b0aaeb23c5c"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "landed",
       "title": "A write whose turn waits past the request budget answers what happened to it",
-      "updated": "2026-12-30T09:15:47",
+      "updated": "2026-12-30T20:47:08",
       "worktree": "../Xapiand-wt/xapiand/turn-deadline-under-load"
     },
     "turn-log-parity": {
@@ -74842,7 +75224,30 @@
       "worktree": "../uinteger_t-wt/xapiand/uinteger-restructure"
     },
     "umask-state-dirs": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-30T16:56:03",
+          "base": "22f14743086972053064dc9e38fcfed7f24ba754",
+          "blobs": {
+            "docs/mechanisms/state-directories.md": "100644:7053c6f0b65c779a74a75338e2e9353a7d66d6ae",
+            "src/main.cc": "100644:254e6f571a0d0f704b472b2a772cfde19b81ca6b",
+            "tests/test_umask_http.py": "100755:678276da022448f42a8f553fac0604e4770b0c46"
+          },
+          "by": "review",
+          "commit": "897082cf6ab635b74a756915f160f6c639f411ac",
+          "criteria": "56fc2068a6035ecc",
+          "diffs": {
+            "docs/mechanisms/state-directories.md": "0e400715ed3bb1fe",
+            "src/main.cc": "8eb9588ecd5ee6f4",
+            "tests/test_umask_http.py": "2d8b35c7e7b0cd51"
+          },
+          "findings": {},
+          "note": "",
+          "review": "cd5f5ebc2675400a68a186f8e07dd51ced5274d2",
+          "reviewed": "a0e5a910035273893782f32c65a41e065b81a3ae",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "22f14743086972053064dc9e38fcfed7f24ba754",
       "branch": "quest/xapiand/umask-state-dirs",
@@ -74861,20 +75266,50 @@
         "docs/mechanisms/state-directories.md",
         "CMakeLists.txt"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-30T19:49:38",
+          "ci": {
+            "carried": true,
+            "commit": "897082cf6ab635b74a756915f160f6c639f411ac",
+            "runs": [
+              52857314044
+            ]
+          },
+          "commit": "992c3a58659c20d586273616ca3048b5213a51d6",
+          "criteria": {
+            "A1": "261230-194215-c5226f; fails without: 261230-152530-000c46",
+            "A2": "261230-194215-c5226f; fails without: 261230-152530-000c46",
+            "A3": "261230-194215-c5226f; fails without: 261230-152539-85cd4e",
+            "A4": "CI green at 897082cf6ab6 (carried to fcb0f2a2f295 across clean merges)"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:Build + unit + smoke",
+              "commit": "897082cf6ab635b74a756915f160f6c639f411ac",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "545bffb3385fbe72a09dd97f93c74d21fa460615",
+          "reason": "",
+          "tested": "fcb0f2a2f295a93996b345fb18806c99f039aaf1"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
-      "reason": "started by force: CMakeLists.txt: footprint-residue changes only the msgpack FetchContent pin line; this quest adds one add_test line, far apart, merged by git",
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "landed",
       "title": "a node starts under any umask: its state directories are private",
-      "updated": "2026-12-30T13:38:45",
-      "worktree": "../Xapiand-wt/xapiand/umask-state-dirs"
+      "updated": "2026-12-30T19:51:27",
+      "worktree": ""
     },
     "unpin-after-kick": {
       "accepted": {
