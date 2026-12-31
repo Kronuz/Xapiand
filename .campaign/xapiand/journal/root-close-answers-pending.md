@@ -1,6 +1,6 @@
 # root-close-answers-pending: journal
 
-State: evidence round at 96698255b
+State: blocked on lead: converge (6 evidence rounds since the last decision); round 3's fix at 96698255b, its class and design in "Round 3"
 Quest: .campaign/xapiand/quests/root-close-answers-pending.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -21,10 +21,13 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Lead: when the round-2 jobs pass, a re-review of F2's fix (correctness); add tests/cluster/test_cluster_node.cc
-   to the file set (Rulings 17).
-2. Lead: confirm the fixes with the jobs below (`campaign accept root-close-answers-pending correctness --confirm
-   F1=261230-015457-914a50 ...`, the suite 261230-015426-b0842c); rule N1 (Rulings 9).
+1. Lead: the converge ruling (Blocked on). Then queue the rest of round 3 at the head, which converge refused:
+   `campaign verify root-close-answers-pending` (suite build-test); test_node at mutant Xapiand:b7c427e00 and
+   unbind-reserve at mutant Xapiand:b117fd48b, each `--for A3 --fails-without` (commands as 9dd97c's, `-R
+   "^test_node$"` and `-R "^cluster_cert_renewal_unbind-reserve$"`); TSan 25x as 4267bd's at the head (`--for A5`).
+2. Lead: a re-review of F2's fix (correctness, round 3's split); add tests/cluster/test_cluster_node.cc (Rulings
+   17) and, for the class's two untested sites, tests/test_node.cc to the file set.
+3. Lead: confirm F1 with 201b25 + 914a50; rule N1 (Rulings 9).
 
 ## Round 3: the stop's lifecycle and class sweep
 
@@ -91,73 +94,59 @@ quiesce and Stop 2's drains: none checks the abandon point's time, and test_node
 
 ## Blocked on
 
-Nothing. The lead opened the evidence round with a truthful waiting State (campaign-v3 msg-1577) and queued
-the jobs: suite a652b6; teardown tests c58d59 (A1-A3) and seed-rejoin x100 e6d5be (A4) after it; mutants at
-their commits in slot xapiand-root-close-mutants: ab2100 (A3, 43af7f428), 979c10 (A1), 3f951b and 6d878a (A2),
-4c7971 (A3) at 5d7719049. TSan 1208bc (A5) unchanged.
+Lead: converge (`campaign brief`: 6 evidence rounds since the last decision); it refused this round's mutants and
+TSan, and `verify --for A5` (A5 is [ci]). Queued before the refusal: teardown + test_node 261230-224748-9dd97c.
+Recommendation: `campaign converge root-close-answers-pending --ruling` with the design that ends the class (Round 3
+above): "A step whose end at its bound abandons the stop (quiesce, Stop 1's wait, Stop 2, Stop 3, unbind) abandons
+at the stop's bound; only the steps that go on past their end (the control's first drain, Stop 1's graces, the
+chores' cancel) end by `Server::before_unbind(deadline)`." It keeps Rulings 14's reserve for unbind where it buys a
+75 -> 0, and the tests' contract "the stop ends at its bound" (Rulings 19). It changes Rulings 14's "Stop 3 joins by
+`deadline - unbind_reserve`": Stop 3 joins by the deadline again. Alternative: keep e15 as ruled and change
+test_node's two expectations (outside the file set), which ends abandoned stops 1.5 s early for nothing (not
+recommended).
 
 ## Evidence
 
-Jobs prove criteria by their tags (`--for A1`); paste `campaign brief`'s generated table here.
-Write the rows of [artifact], [decision] and [manual] criteria (a `path`, a decision id, who
-checked what). A row cites only what proves its criterion: every job it names passed at the code,
-or is a fails-without result that still holds; a proof job still running stays in its row, where
-`land` waits for it. Name the other jobs you examined, failures included, below the table (`campaign brief`
-lists failed jobs no journal names), and answer each message by its id (msg-N).
+Jobs prove criteria by their tags (`--for A1`); paste `campaign brief`'s generated table here. A row cites only
+what proves its criterion. Name the other jobs examined below the table; answer each message by its id (msg-N).
 
-Round 2 (head 01f6cac67, code Xapiand:4a9b40b93): teardown tests 261230-141634-6144d0 (A1-A3, with unbind-reserve);
-unbind-reserve at the mutant Xapiand:de041755c 261230-141638-0cfbb2 (must fail, A3); suite build-test
-261230-141650-fd7747; TSan 25x 261230-141700-4267bd (f5604d rerun at the head; the lead cancelled f5604d). Probes:
-ASan unbind-reserve x20 261230-141708-87c492 (the reserve's margin), ASan closed_unbind x20 261230-133437-c23963.
-The rows below are round 1's; they move to these ids once the jobs pass.
+Round 3 (code Xapiand:96698255b, evidence round at b1080e179): teardown tests + test_node 261230-224748-9dd97c
+(A1-A3, pending); the rest held by converge (Next 1). Rows move to round 3's ids once its jobs pass.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | 261230-015449-201b25 (close-join passes at the head); 261230-015509-1cadbc (close-join at mutant Xapiand:5d7719049, fix reverted: must fail) |
-| A2 | 261230-015449-201b25 (close-run, close-record pass); 261230-015515-7587ca (close-run at the mutant), 261230-015520-6f3ff3 (close-record at the mutant); the join hook's kind is A1's close-join |
-| A3 | 261230-015449-201b25 (unbind-bound, unbind-bound-closed, cluster_server_closed_unbind pass); 261230-015526-d0b166 (unbind-bound at Xapiand:5d7719049); 261230-015457-914a50 (unbind-bound-closed at Xapiand:43af7f428, F1's fix alone reverted: must fail) |
-| A4 | 261230-015541-e145ba (seed-rejoin x100 at the head); 261230-010311-07a688 (x60, master's test with the 500 ms mutant Xapiand:b72dca61f: must fail; its commit is unchanged) |
-| A5 | [ci] CI on the pushed branch; build-test 261230-015426-b0842c; TSan 25x of the teardown suites 261230-101820-f5604d (1208bc moved to the head) (own dependency tree `.deps-tsan`, N3; a --long probe) |
+| A1 | <round 3: 9dd97c (close-join)>; fails without: 261230-073845-979c10 |
+| A2 | <round 3: 9dd97c (close-run, close-record)>; fails without: 261230-073849-3f951b, 261230-073852-6d878a |
+| A3 | <round 3: 9dd97c (unbind-bound, unbind-bound-closed, unbind-reserve, closed_unbind, test_node)>; fails without: 261230-073842-ab2100, 261230-073855-4c7971, <mutants b7c427e00, b117fd48b: not queued> |
+| A4 | <none passed: 288abb failed (seed-rejoin x100, lead's, not examined)>; 261230-010311-07a688 (500 ms mutant) |
+| A5 | [ci] CI on the pushed branch; <suite and TSan 25x at round 3: not queued> |
 | A6 | `docs/mechanisms/node-teardown.md` |
 
-Mutant branches (pushed): mutant/root-close-answers-pending/fix-reverted-r1 (Xapiand:5d7719049: 9a22aa524's master
-bodies of membership_root.* and Node::quiesce/unbind on the fixed head, the deadline kept and ignored),
-mutant/root-close-answers-pending/closed-close-no-deadline (Xapiand:43af7f428: the head with the closed root's
-`close(deadline)` back to `close()`), mutant/root-close-answers-pending/save-reload-500ms (Xapiand:b72dca61f).
-Superseded: round 0's jobs at a13cf7de7 (94014e, 435208, 4e4f81, 03b6f6, b2d2f8, 0fdd5c, 71257d, b4daf7).
+Round 2's failures (code Xapiand:4a9b40b93): suite 261230-141650-fd7747 failed test_node's
+`shutdown_abandons...` (:1435, :1436) and `registry_that_cannot_close...` (:2126): introduced by e15ef5331 (Round 3's
+table; both pass locally at 96698255b). TSan 25x 261230-141700-4267bd failed cluster_process_schema_deadline and
+restore_deadline ("node2's cache keeps d1's record with no root leader ..., in one of 3 stops", 503 with 0 asks).
+Attribution, plain RelWithDebInfo, both tests 10x at -j2: at 4a9b40b93 261230-223237-9d45bf passed 20 of 20; at
+master 1867e8246 261230-223242-4e4378 (see Result of the attribution below). hunt.md:855 has the same message on
+master arm64 (26725890b, a rerun passed): a load flake there. Passed round 2: 6144d0 (teardown), 0cfbb2 (mutant
+failed as it must). Probes 87c492, c23963 (ASan).
 
-Review findings, by id:
-- F1: fixed in Xapiand:6a1869a9f (node.cc unbind: `root_->close(deadline)`, left -> `root_left_`, false).
-  Class: every wait in `unbind(deadline)` ends by its deadline. Sites: the closed root's close (fixed, test
-  unbind-bound-closed, mutant 914a50), the transport's drain per loop (unbind-bound, mutant d0b166), the parts
-  step (writer join, two rounds per loop: waits only on steps already queued, no peer; stated in the doc, not
-  bounded). Confirming jobs: 201b25 + 914a50.
-- N2: manager.cc passes the stop's `deadline` to `unbind` (D245); stop.md, control-plane.md, shard-groups.md,
-  node-teardown.md state one bound per stop. Confirmed by reading; the suite b0842c covers the stop tests.
-- N1: not fixable as asked; see Rulings 9.
-- N3: TSan job 1208bc uses `-DFETCHCONTENT_BASE_DIR=$PWD/.deps-tsan` and `build-tsan`.
-- N4: node-teardown.md: the fallbacks' outcome is unknown (the work can still commit; a retried admission meets
-  its pin, M4); the parts step's waits stated.
-- N5 (nit, not assigned): unchanged; the stops are now posted, so none rethrows into `~Node`.
+Mutant branches (pushed): mutant/root-close-answers-pending/fix-reverted-r1 (Xapiand:5d7719049),
+closed-close-no-deadline (Xapiand:43af7f428), save-reload-500ms (Xapiand:b72dca61f), unbind-reserve-reverted
+(Xapiand:de041755c), abandon-at-reserve (Xapiand:b7c427e00), unbind-reserve-reverted-r3 (Xapiand:b117fd48b).
+
+Review findings, by id (closed ones and round 1-2 sizing in the history):
+- F2 (round 3): Xapiand:96698255b narrows round 2's class (Rulings 19): "a step whose end abandons the stop abandons
+  at the bound; only the steps that go on end by `before_unbind`". Sites and tests: Stop 1's wait and Stop 3, test_node
+  `shutdown_abandons...` and `registry_that_cannot_close...` (mutant b7c427e00); unbind, unbind-bound-closed; the
+  reserve itself, unbind-reserve (mutant b117fd48b); quiesce and Stop 2's drains: read, no time-checking test
+  (test_node.cc outside the file set). Round 2's text follows.
 - F2 (round 2): fixed in Xapiand:e15ef5331 (Rulings 14-15). Class: every step before unbind ends by
   `Server::before_unbind(deadline)`, so unbind(deadline) has the reserve. Sites: Stop 3's pool join, the quiesce's
   bound, the control drain ahead of the HTTP stop, the HTTP stop's `left`, `IndexChores::cancel_all`, Stop 2's
   autocommit and control drains (all through `stops` in `XapiandManager::join`). Test: unbind-reserve (the
   process-level stop is not testable in the file set, Rulings 6); its fails-without at the mutant above. Each site
   shares the one `stops` value, so one test covers the computation; the per-site ordering is read, not tested.
-- N6, N7: fixed (Rulings 18).
-
-F2 sizing (quiet light, local build-ninja, RelWithDebInfo, load ~30 on 16 CPUs; not evidence): an idle closed
-root's unbind with no deadline takes 15-74 ms (once 739 ms) right after quiesce, but 414-589 ms (27 runs) once the
-node has idled 200 ms to 6 s after quiesce. Instrumented (not committed): all of it is RootRecords::close's group
-close (`spawned(g->close())`, the consensus group's close); the home step answers at 0 ms, the transport's drain
-and the parts take under 10 ms. With a 250 ms reserve unbind-reserve failed 10 of 10 (answered false at its
-deadline); at 1.5 s it passed 9 of 9, unbind 312-417 ms. Why the consensus close takes ~450 ms after idling is not
-examined (the consensus library, outside this quest): a finding for the lead.
-
-Local iteration (quiet light, not evidence): at Xapiand:12859fef2 cluster_server_closed_unbind failed 3 of 3
-("quiesce 0, unbind 0"); at 6a1869a9f it passed 3 of 3, and unbind-bound-closed answered false in 501 ms,
-unbind-bound in 504 ms, close-join's stop 2389 ms, close-run/close-record 1 answer before the work ended.
 
 ## Result
 
@@ -169,55 +158,7 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 (14 is the lead's, recorded here.)
 
-1. Ported Xapiand:0c0eea2bf's root fix as is (pending_ fallbacks answered in close's home step; record() through
-   run()). The class: a RootRecords call whose answer was guarded by `alive_`; its sites were `run` and `record`,
-   the only two with a caller's `done` (join/drop/refresh/repair have none; `replica()` answers by promise).
-2. Beyond the prototype: each wait on a loop (`on_loop` in node.cc) waits for its answer only until the deadline;
-   the prototype checked the deadline only between polls, so a held loop hung `unbind(deadline)` in `r.get()`.
-   quiesce's stop step uses it too. unbind-bound holds loop 0 (the cluster port's accepts and the join hook run
-   there) with a step that does not end, while an accepted connection's Links task awaits its first byte.
-3. unbind answers false, not true, while a quiesce that did not end left the node running (Xapiand:12859fef2).
-4. The manager's unbind bound is `cluster::unrequested.deadline()` (30 s), one of WaitBound's makers, not a new
-   `now + 10 s`: no request waits on the drain and the stop's deadline may be spent. Past it, a warning and the
-   abandoned `_Exit(EX_TEMPFAIL)`. The seeds' drain shares quiesce's deadline (one bound per call).
-5. `~Node` waits with no deadline (a holder shows as a hung test, not a crash). A root close left at its deadline
-   before its home step (`changing_`) answers nothing: the node is left and the process exits, as documented.
-6. A3's "process leaves through the abandoned path" is the manager line above, read not tested: a process test is
-   outside this quest's file set.
-7. Docs: node-teardown.md is the note; shard-groups.md and cluster-membership.md (the prototype's b5c33769e) are
-   outside the file set and left for the lead.
-8. The reviewed code broke `cluster_server_closed_unbind` (tests/cluster/test_cluster_node.cc, outside the file
-   set) deterministically: `quiesce(t0)` with a spent deadline waited for the stops with `wait_until(t0)`, which
-   answers timeout, so quiesce answered false and unbind refused. The stops are now posted unwaited: every later
-   wait on the home loop (seeds' drain, the root's close, the transport's drain) is FIFO behind them, so the wait
-   added no ordering. One wait fewer; the test passes unchanged. Its header comment ("whatever time the stop has
-   left") still holds for its own calls; the manager's unbind now takes the stop's deadline (D245).
-9. N1: the mutant deleting node.cc's free-loop check (`if (now >= deadline) return false;` in `drain`) is
-   equivalent outside a race no test can force: the next poll's `on_loop` waits with `wait_until(deadline)`, which
-   past the deadline answers timeout unless the loop ran the poll before the wait began. The check stays as the
-   deterministic bound for that race. A free-loop hold is not constructible on Node's surface either: the only
-   Links task that outlives `transport->stop()` is the join hook, whose answer runs on loop 0, which the drain
-   polls first, and a closed or quiesced root answers it at once. Lead: accept as is (recommended), or rule a
-   test hook in Node (a held join hook) to exercise the branch, which would still not kill the mutant.
-10. Census (request-deadline.md): rows for on_loop's `answer.wait_until(deadline)` (the stop's deadline) and
-   `return answer.get()` ×2 (after a ready wait, no wait; with no deadline, `stop()`/`~Node`'s choice of none,
-   which in the process runs only after the manager's unbind(deadline) answered true and polls nothing); drain's
-   `milliseconds(5)` is one site now; `return r.get()` is gone; the parts step's `p.get_future().get()` row states
-   it takes no deadline (node-teardown.md "the parts"). The census passes locally (169 rows, 0 failures).
-11. F1's class swept to Server: `Server::unbind(deadline)` quiesced with `quiesce()` (no deadline) when no quiesce
-   ran first; it passes `deadline` now. Read, not tested: no test constructs a cluster::Server, every caller
-   (manager, Server::stop) quiesces first, and the wait needs an open node's seeds or root held.
-12. ca_replace attribution: Node::quiesce/unbind run only at the process stop (manager.cc 1527/1653), never during
-   a rotation, so 139023fc9..585904e15's diff is not on the failing path. Measured: rotate-stall, slow-stream,
-   stall-control and quorum-loss-trusting x8 each at -j4 passed 32 of 32 at the head a9ad1603f (1a617e), at
-   139023fc9 (5dc350) and at master 710ede62d (306f9c). Not reproduced on any side, so not attributed: neither
-   shown ours nor shown pre-existing. The suite rerun at the head is the check; if it fails these again, the
-   failure is the lead's to route (a not_leader during a link rotation under the full suite's load).
-13. async_check (CI 52761171144): node.cc's on_loop/drain waits and drain's sleep are allowed, not owed. Their
-   only callers are Node::quiesce and Node::unbind, reached from XapiandManager::join (main.cc's ManagerScope,
-   the main thread), Server::quiesce/unbind/stop, ~Server (cluster_server.reset() in join) and ~Node: never a
-   loop, and a wait on the loop it posts to would deadlock. Bound: the caller's deadline, the stop's one bound
-   from join (D16, D245); ~Node/~Server pass none (Rulings 5).
+1-13: in root-close-answers-pending-history.md ("Rulings 1-13"), unchanged.
 14. Lead ruling (fix round 2, F2): keep D16's one bound and reserve a slice of it for unbind. Stop 3 joins the pool
    by `deadline - unbind_reserve` and unbind gets `deadline` itself, so unbind always has at least the reserve and
    nothing runs past the one bound. The reserve is sized from measurement, a named constant, no floor past the bound.
@@ -234,4 +175,10 @@ and what it leaves open. Results and how it works go in the docs of the reposito
    assignment directs: the lead adds that file to the file set, or reverts that hunk.
 18. N7: the quiesce warning names "the seeds' drain or the root's close". N6: node-teardown.md's unbind-stop row
    names the closed root's `index->close()` (local disk work, no deadline).
+19. Round 3 (third round on the stop's bound): from the lifecycle table, the reserve is the right model only for the
+   steps that go on past their end; at a step whose end abandons the stop, it ends the stop 1.5 s early and turns a
+   late finish into an abandon, with no unbind to use what it kept. The tests' contract stands and the code is
+   fixed: quiesce (its master formula), Stop 1's wait, Stop 2's drains and Stop 3's join take `deadline`; the
+   control's first drain, Stop 1's graces and the chores' cancel take `goes_on` (renamed from `stops`). This
+   changes Rulings 14's Stop 3 line, so the lead confirms it at the converge (Blocked on).
 
