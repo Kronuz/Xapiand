@@ -44117,20 +44117,52 @@
         "docs/mechanisms/group-install.md",
         "docs/mechanisms/group-close.md"
       ],
-      "journal": "../Xapiand-wt/xapiand/install-activation-reads",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-31T01:25:45",
+          "ci": {
+            "carried": true,
+            "commit": "bc08e08840ba90199b55c1d09898ce2255038d20",
+            "runs": [
+              52903992092
+            ]
+          },
+          "commit": "b0e267e7f99d2b5203908382bc83076240578be9",
+          "criteria": {
+            "A1": "docs/mechanisms/install-activation.md (strata:cdf040c1, updated at strata:d670303c)",
+            "A2": "261231-005657-68aa72; fails without: 261231-001919-9825dd",
+            "A3": "261231-005658-0840a5, 261231-005658-407cd4, 261231-005658-07169d; fails without: 261231-001926-0e076c",
+            "A4": "261231-005657-f8d435",
+            "A5": "CI green at bc08e08840ba (carried to b0e267e7f99d across clean merges)"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:CI",
+              "commit": "bc08e08840ba90199b55c1d09898ce2255038d20",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "5cb6a842021d9ebd2ee92f51348aab4ef34e7c99",
+          "reason": "",
+          "tested": "b0e267e7f99d2b5203908382bc83076240578be9"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": "/Users/kronuz/code/Kronuz/strata",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "A read during an install's activation never sees an index entry whose bytes the replica's volumes lack",
-      "updated": "2026-12-31T00:55:50",
-      "worktree": "../strata-wt/xapiand/install-activation-reads"
+      "updated": "2026-12-31T01:25:53",
+      "worktree": ""
     },
     "install-own-files": {
       "accepted": {},
