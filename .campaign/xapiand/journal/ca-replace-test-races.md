@@ -46,9 +46,9 @@ Jobs prove criteria by their tags (`--for A1`); paste `campaign brief`'s generat
 
 | Criterion | Evidence |
 |---|---|
-| A1 | the table above (CI logs); local repro at master's test file: probe 261230-174603-daccd7 (pending) |
+| A1 | `.campaign/xapiand/journal/ca-replace-test-races.md`: "## A1: each failing case's cause (file:line at master 591c7c8b2)" |
 | A2 | 20x each under ASan+UBSan Debug -O1, ctest -j4 (all pending, after build 261230-174438-17602e): 261230-174452-649b26 (live, live-file, partition-K3/K5, cold-resigning), 261230-174458-2bddd1 (cold-trusting, crash-K1..K4), 261230-174505-980c99 (crash-K5/K6, crash-save, blip), 261230-174511-0447df (down-during, down-before, late-save, quorum-loss-trusting, partition-through-settle); check_pair_rule at the fix 261230-174535-0c472e, fails-without at the mutant bbfa6d905 (branch mutant/ca-replace-test-races/pair-rule, each pass judged as one instant) 261230-174529-eeab04 |
-| A3 | Blocked on, stall-control |
+| A3 | `.campaign/xapiand/hunt.md`: "A node marks itself suspect and down while it streams a 64 MiB body to another node under TSan" |
 | A4 | CI at the landed commit |
 
 ## Result
