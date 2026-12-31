@@ -58582,7 +58582,14 @@
         "src/database/schemas_lru.h",
         "src/index_resolver_lru.cc",
         "src/index_resolver_lru.h",
+        "src/cluster/write_route.h",
+        "src/cluster/write_route.cc",
+        "src/server/http_relay.h",
+        "src/server/http_relay.cc",
+        "src/server/search_views.h",
+        "src/server/search_views.cc",
         "tests/test_put_fresh*",
+        "tests/test_relay_deadline*",
         "docs/design/shard-group-host/schema-record.md",
         "docs/perf/x7-loop-stalls.md"
       ],
@@ -58597,7 +58604,7 @@
       "risk": "high",
       "status": "active",
       "title": "A PUT of a new document id is stored, never answered 409 version mismatch",
-      "updated": "2026-12-31T00:58:27",
+      "updated": "2026-12-31T04:26:00",
       "worktree": "../Xapiand-wt/xapiand/put-fresh-409"
     },
     "query-dsl-fixes": {
