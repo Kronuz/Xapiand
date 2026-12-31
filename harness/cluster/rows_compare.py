@@ -176,8 +176,10 @@ async def answers(endpoint: str, process: asyncio.subprocess.Process, seconds: f
 
 
 def corpus(replicate: int) -> list[dict[str, object]]:
+    """The corpus's documents, `replicate` times, without their `_id`: the PUT's path names each one."""
     docs = [json.loads(line) for line in CORPUS.read_text().splitlines() if line.strip()]
-    return [doc | {"copy": c} for c in range(replicate) for doc in docs]
+    bare = [{k: v for k, v in doc.items() if k != "_id"} for doc in docs]
+    return [doc | {"copy": c} for c in range(replicate) for doc in bare]
 
 
 class Load:
@@ -212,9 +214,9 @@ class Load:
                 else:
                     key = str(reply.status) if reply.status else reply.error.split(":")[0]
                     errors[key] = errors.get(key, 0) + 1
-                    samples.setdefault(
-                        f"{label.split('|')[0]} {key}", json.dumps(reply.body)[:300] if reply.body else reply.error
-                    )
+                    where = f"{label.split('|')[0]} {key} after {retries} resends"
+                    if len(samples) < 20:
+                        samples.setdefault(where, json.dumps(reply.body)[:300] if reply.body else reply.error)
 
         def worker(w: int) -> None:
             i = w
@@ -222,7 +224,7 @@ class Load:
                 for method, path, body in work[w :: self.clients]:
                     endpoint = self.endpoints[i % len(self.endpoints)]
                     reply, retries = self.http.call_retrying(endpoint, method, path, body, self.retry)
-                    record(reply, "", retries)
+                    record(reply, f"{method} {path} via {endpoint}", retries)
                     i += 1
                 return
             while time.monotonic() < stop:
