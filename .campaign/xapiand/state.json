@@ -58644,7 +58644,9 @@
     },
     "put-fresh-409": {
       "accepted": {},
-      "after": [],
+      "after": [
+        "root-close-answers-pending"
+      ],
       "base": "a7092f8b4a02d918a6e92db35f5b23845271139a",
       "branch": "quest/xapiand/put-fresh-409",
       "checks": [
@@ -58671,6 +58673,7 @@
         "src/server/search_views.cc",
         "tests/test_put_fresh*",
         "tests/test_relay_deadline*",
+        "tests/cluster/test_route.cc",
         "docs/design/shard-group-host/schema-record.md",
         "docs/perf/x7-loop-stalls.md"
       ],
@@ -58685,7 +58688,7 @@
       "risk": "high",
       "status": "active",
       "title": "A PUT of a new document id is stored, never answered 409 version mismatch",
-      "updated": "2026-12-31T04:26:00",
+      "updated": "2026-12-31T05:20:54",
       "worktree": "../Xapiand-wt/xapiand/put-fresh-409"
     },
     "query-dsl-fixes": {
