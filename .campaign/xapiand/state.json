@@ -21649,6 +21649,19 @@
         "todo": "27e02998"
       },
       "text": "to do, critical path first:\ntodo: review cluster-gate (its journal says waiting on jobs 261231-130050-90be14 261231-130050-9bd687 261231-130051-b39126 261231-130145-321290 (evidence round at b5bb3ef95): the lead's power-loss fix (Blocked on 1, option a) reruns seeds 3 (90be14), 4 (9bd687), 1 (b39126) and 13 (321290); the round at 8f091a7a3 otherwise stands: 261231-123958-6e61af 261231-124002-6b4fcd 261231-124032-4ee566 261231-124038-e571d5 261231-124046-e5206f 261231-124050-615df8 261231-124056-4858d7 261231-124104-8c1e04 261231-124115-1a18ef 261231-124201-58ca7c 261231-124207-a88098 261231-124214-87640a; then launch its correctness and design review; new): `campaign set cluster-gate status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T13:02:43",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T13:02:43",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: prune-clock installed since (msg-1677)",
+      "id": "msg-1675",
+      "notice": "skill landed bad2c79146b86ce55e6044a063a5d8aaffef19a0",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:bad2c79 campaign: land prune-clock (#94)"
     }
   ],
   "pins": [
