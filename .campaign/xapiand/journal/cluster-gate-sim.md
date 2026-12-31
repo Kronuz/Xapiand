@@ -12,15 +12,15 @@ round at <sha>, waiting on jobs <ids>, ready for review, fixing <findings>, bloc
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- <The current step, precisely enough for a fresh contributor to continue it.>
+- A1: arguments in strata test/group/sim_test.cc (parse, `args` row), ctest registration in sim/CMakeLists.txt (outside the quest's file set; see Rulings).
 
 ## Next
 
-1. <step>
+1. Build group_sim_test locally under quiet light, run args and a small range; commit; then A2 sizing run.
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+Nothing.
 
 ## Evidence
 
@@ -43,4 +43,5 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- sim/CMakeLists.txt is outside the file set (test/group/sim_test.cc, docs/perf/group-sim-gate.md) but the only place ctest tests are registered; edited with 3 add_test lines. Lead: widen the file set or object.
+- "Step" = one simulator event (totals.events); the budget is events per run under faults (default 2000) and corruption's traffic (1500). Gate = `faults V 1 1000 10000`, 10^7 steps per voter count (cluster-release.md: at least 10^7 steps over at least 1,000 seeds for 3 and 5).
