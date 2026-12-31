@@ -13,6 +13,12 @@ One entry (a `-` bullet) per step, newest last; the live part of this journal (S
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
 - Diagnosis: reduced driver of concurrent first PUTs with new fields on 1 and 3 processes; log the 409's conflict kind and throw site.
+- Driver: tests/test_put_fresh_http.py (16 writers, 160 fresh ids, each with its own field). At master (R8 job's binary,
+  ~/.scratch/xapiand/put-fresh-409/base): 1 node: 1 of 160 PUTs 500 "Cannot update schema while preparing: Too many
+  retries" (handler.cc:551-560, SCHEMA_RETRIES); 3 nodes ack=quorum: 22 of 160 the same 500. No 409 in this shape.
+  Corpus shape (PUT_FRESH_CORPUS=accounts, 160 docs): clean. R8 409 bodies name "current version is 12/13" for
+  fresh ids: not the document's version. Next: R8 driver copy in scratch (r8/) at master and at the marker build
+  (temporary PUTFRESH-MARK backtrace in engine/error.h version_conflict, uncommitted).
 
 ## Next
 
