@@ -27933,12 +27933,18 @@
       "lenses": [],
       "milestone": "first-release",
       "needs": [],
+      "parked": "2026-12-31T09:59:07",
       "provides": [],
+      "reason": "harness landed at 03a42b9d6; R8's measured run waits for put-fresh-409, the VM rows for cluster-gate's harness",
       "repo": ".",
       "risk": "normal",
-      "status": "active",
+      "status": "blocked",
       "title": "The cluster gate's failover, Xapian-era comparison and scale rows have a harness and run at the release candidate",
-      "updated": "2026-12-31T07:45:22",
+      "until": [
+        "put-fresh-409",
+        "cluster-gate"
+      ],
+      "updated": "2026-12-31T09:59:07",
       "worktree": "../Xapiand-wt/xapiand/cluster-gate-rows"
     },
     "cluster-gate-sim": {
