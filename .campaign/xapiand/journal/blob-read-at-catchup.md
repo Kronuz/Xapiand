@@ -1,6 +1,6 @@
 # blob-read-at-catchup: journal
 
-State: working: A1, the race
+State: blocked on lead: A2's test vehicle (a replica that does not lead, in one process)
 Quest: .campaign/xapiand/quests/blob-read-at-catchup.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -39,14 +39,41 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   answer not_available after its 200 ms bound, never "ends before"; phase 3 member 1 again, every blob byte-equal.
   Job scripts in ~/.scratch/xapiand/blob-read-at-catchup/ (test_job.sh, mutant_job.sh, build_host.sh, a3_repro.sh).
   Probe 261230-152823-cce61d (compile + run at 2f0bd9120).
+- Probes of the test (all at the fix, so the case that needs a non-leader cannot be built yet):
+  1. 261230-152823-cce61d (2f0bd9120): compiles; marker rewritten to member 2 refused by write_marker (a founder's
+     voters must name it).
+  2. 261230-173508-6934d1 (3e5a9a18d): marker as a joiner (member 2, no voters): consensus refuses the reopen,
+     "checkpoint fixed configuration mismatch" (consensus checkpoint.h:92: the bundle binds local and voters).
+  3. 261230-181111-8c231c (bf0f93ae5): a membership change adding an absent voter before the kill: rejected (a new
+     member joins as a learner, consensus membership.h:131; its promotion needs its progress at the commit index,
+     core_membership.h:170). The lone-voter case passed: P_b 4, P_H 7 after the kill, the reopen's ready point
+     replays to 7 before it serves, all six blobs byte-equal. So phase 1 makes P_H > P_b as intended, and a lone
+     voter is safe by its catch_up.
+  A replica that does not lead needs a second, real member of its group: consensus offers no one-process way.
 
 ## Next
 
-1. Read probe 261230-152823-cce61d; fix compile/test; then the evidence round: A2 test + fails-without (mutant_job.sh), A4 TSan 25x, A3 kill9 seeds 1-6, push for A5.
+1. The lead rules on Blocked on; then finish the test, and the evidence round: A2 test + fails-without (mutant_job.sh), A4 TSan 25x (tsan_job.sh), A3 kill9 seeds 1-6 (build_host.sh, a3_repro.sh), push for A5.
 
 ## Blocked on
 
-Nothing
+The lead: which test vehicle proves A2. The fix (Xapiand:2f0bd9120) is done. The path it guards needs a replica
+that does not lead, reopened with P_H > P_b. A test gets that state only with a second live member, and Xapiand's
+tests have no in-process harness of replicated data shards (tests/cluster's Cluster runs the root only).
+
+1. (Recommended) A live test, tests/test_blob_visibility_http.py: three processes (test_cluster_process.py's
+   harness, test_replica_checkpoint.py's start), one shard at three copies, blobs at the leader. A follower is
+   killed with P_H > P_b and restarted with XAPIAND_GROUP_APPLY_DELAY_US, so its replay is slow, while prefix GETs
+   of each blob go to it: each must answer 200 byte-equal or 503, never the short-record 500. P_H > P_b at the
+   kill needs a test switch in src/database/shard.cc (inside the file set), for example
+   XAPIAND_COMMIT_PAST_BUNDLE: the follower commits strata after N entries past its last checkpoint, as
+   PoolTestAccess::commit_past_bundle does. This drives the real path, and the call-site mutant FAILs. Cost: about a
+   minute a run, so A4's 25x is a long TSan job.
+2. An in-process test of the gate alone: a ShardGroup opened over a lone voter (no pool), its replay slowed with
+   XAPIAND_GROUP_APPLY_DELAY_US, `::readable` then read_stored on each record past P_b. The fails-without mutant is a
+   no-op gate. The call site in Shard::storage_get_stored is then proved only by A3's kill9 runs and review.
+3. An in-process two-member harness for data shards (two cluster::Groups over consensus's transport, with TLS).
+   This is the general tool, but it is a quest of its own.
 
 ## Evidence
 
