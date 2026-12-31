@@ -631,8 +631,12 @@ ShardEndpoint::open_blocking(kronuz::journal::IO& directory, prospect::index& in
 		};
 		group_->on_checkpoint = [eng] { eng->checkpointed(); };
 		group_->checkpoint_in_turn = [this](task::cancel_token cancel) { return checkpoint_in_turn(std::move(cancel)); };
+		std::uint64_t recovered_bundle = 0, recovered_head = 0;   // P_b and P_H (replication-group.md, "Recovery")
 		try {
 			group_->group.open_blocking();
+			// Read before the open lists the index: no checkpoint moves them yet.
+			recovered_bundle = group_->group.recovered().position;
+			recovered_head = group_->group.durable_head().index;
 			group_chores_on();
 			group_->stored();
 			if (DatabasePool::create_step) {
@@ -664,6 +668,10 @@ ShardEndpoint::open_blocking(kronuz::journal::IO& directory, prospect::index& in
 			} catch (const NotLeader&) {
 				// A replica that does not lead keeps its group open and serves what it applied; its ready point is owed
 				// to its first write in a term it leads (ensure_ready).
+				if (!group_->group.readable()) {
+					L_INFO("The index {} serves while it replays to strata's durable head {} from its bundle at {}: its stored "
+						"blobs wait for the replay", repr(to_string()), recovered_head, recovered_bundle);
+				}
 				return;
 			}
 			// The ready point (A9): the chunked commands this term's earlier proposers left open are aborted.
@@ -1025,6 +1033,17 @@ ShardEndpoint::commit(int flags, cluster::WaitBound bound, task::cancel_token ca
 }
 
 
+// A test's switch (XAPIAND_COMMIT_PAST_BUNDLE): each checkpoint a commit takes commits strata at the group's applied
+// head on its chore and publishes no bundle, as a checkpoint whose publication a kill or a refusal cut leaves: strata's
+// durable head past the last bundle (P_H > P_b), which the reopen replays. The measure is cut, so nothing owes again.
+static bool
+commit_past_bundle()
+{
+	static const bool armed = std::getenv("XAPIAND_COMMIT_PAST_BUNDLE") != nullptr;
+	return armed;
+}
+
+
 task::task<bool>
 ShardEndpoint::commit_group()
 {
@@ -1036,7 +1055,23 @@ ShardEndpoint::commit_group()
 	const auto freed = freed_.load();
 	const bool owed = group_->owed.load();
 	try {
-		co_await checkpoint(*group_);
+		if (commit_past_bundle()) {
+			const auto bytes = group_->applied_bytes.load();
+			const auto entries = group_->applied_entries.load();
+			std::uint64_t head = 0, bundle = 0;
+			co_await index_chores().run(engine::ChoreClass::flush, [&] {
+				index_->check_in();
+				index_->commit();
+				head = group_->group.applied();
+				bundle = group_->group.recovered().position;
+				group_->on_checkpoint();
+			});
+			group_->cut(bytes, entries);
+			L_INFO("The index {} commits strata at {} past its last bundle at {} (XAPIAND_COMMIT_PAST_BUNDLE)", repr(to_string()),
+				head, bundle);
+		} else {
+			co_await checkpoint(*group_);
+		}
 	} catch (...) {
 		eng.rethrow_failure();   // a fenced index is the catalog's to replace (x-pool D2)
 	}
