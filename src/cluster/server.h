@@ -143,7 +143,8 @@ class Server {
 	// The last slice of a process stop's one bound (D16), kept for unbind(): an idle closed root's close and the
 	// transport's drain, about 0.5 s and 0.74 s at worst measured, twice that (docs/mechanisms/node-teardown.md).
 	static constexpr std::chrono::milliseconds unbind_reserve{1500};
-	// When a stop bounded by `deadline` ends its steps before unbind(deadline), so unbind has the reserve.
+	// When a stop bounded by `deadline` ends its steps before unbind(deadline) that go on past their own end, so
+	// unbind has the reserve; a step whose end abandons the stop abandons at `deadline`, since no unbind follows it.
 	static constexpr std::chrono::steady_clock::time_point before_unbind(std::chrono::steady_clock::time_point deadline) noexcept {
 		return deadline - unbind_reserve;
 	}

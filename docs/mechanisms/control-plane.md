@@ -61,8 +61,9 @@ A signal reaches a task on the control loop, which runs `shutdown_checks`: the l
 4. **Stop 3, the indexes**: `DatabasePool::finish()` and `join()` await the catalog's shutdown, which commits each index through its entry and closes it once unpinned, polling in
    slices of at most 500 ms.
    Then `cluster::Server::unbind`: a closed node's own root closes and the cluster transport drains and unbinds, by the same deadline (D245); past it the stop is
-   abandoned as below, the cluster's tasks left running (`docs/mechanisms/node-teardown.md`). With a cluster, the deadline's last `Server::unbind_reserve` (1.5 s) is unbind's: every step
-   above ends by `Server::before_unbind(deadline)` instead, so unbind has at least the reserve.
+   abandoned as below, the cluster's tasks left running (`docs/mechanisms/node-teardown.md`). With a cluster, the deadline's last `Server::unbind_reserve` (1.5 s) is unbind's: the steps
+   above that go on past their own end (the control drain ahead of Stop 1, Stop 1's graces, the chores' cancel) end by `Server::before_unbind(deadline)`; a step whose end abandons the stop
+   (the quiesce, Stop 1's wait, Stop 2, Stop 3) abandons at the deadline itself, since no unbind follows an abandon. Unbind then has at least the reserve whenever those finished by it.
 5. **Stop 4, the journal** finishes (closing an index appends to it, so it comes after the indexes; see `journal-durability.md`); **Stop 5, the fsync threads** finish.
 6. The hosts are destroyed before the service whose io_contexts they post to; then the registry (and with it the `WorkPool`), the logs and the schemas.
 

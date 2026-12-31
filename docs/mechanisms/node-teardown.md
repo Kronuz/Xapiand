@@ -47,16 +47,20 @@ never destroys the transport under a live task: a holder that never ends shows a
 
 ## The bounds
 
-1. The stop has one bound (D16), and `unbind` keeps its last slice, `Server::unbind_reserve` (1.5 s): every step
-   before it, Stop 3's pool join last, ends by `Server::before_unbind(deadline)`, the bound less the reserve. A
-   closed cluster of one's idle root closes in about 20 ms right after its quiesce, but in 0.41 to 0.59 s once it
-   has idled 200 ms or more (the consensus group's close; 27 runs on a loaded macOS host), 0.74 s at worst seen;
-   the transport's drain adds under 10 ms. The reserve is twice the worst.
+1. The stop has one bound (D16), and `unbind` keeps its last slice, `Server::unbind_reserve` (1.5 s), from the
+   steps before it that go on past their own end: the control drain ahead of the HTTP stop, the HTTP graces and the
+   chores' cancel end by `Server::before_unbind(deadline)`, the bound less the reserve. A step whose end abandons
+   the stop (the quiesce, the HTTP stop's wait, Stop 2's drains, Stop 3's pool join) abandons at the bound itself:
+   no unbind follows an abandon, so a reserve kept there would only end the stop early. Unbind has at least the
+   reserve whenever those steps finished by `before_unbind(deadline)`; one that finishes later leaves it what is
+   left. A closed cluster of one's idle root closes in about 20 ms right after its quiesce, but in 0.41 to 0.59 s
+   once it has idled 200 ms or more (the consensus group's close; 27 runs on a loaded macOS host), 0.74 s at worst
+   seen; the transport's drain adds under 10 ms. The reserve is twice the worst.
 2. `quiesce`'s deadline is the manager's: the slice of that earlier bound ahead of the HTTP stop's graces, at least
    `SHUTDOWN_GRACE_MIN` (250 ms) and never past it. The seeds' drain and the root's close share it. Past it
    `XapiandManager::join` logs the quiesce left and exits through its abandoned path without unbinding.
-3. `unbind`'s deadline is the bound itself (D245), so it has at least the reserve whatever the steps before it
-   took: the closed node's root's close and the transport's drain share it. Past it the manager logs the unbind left
+3. `unbind`'s deadline is the bound itself (D245): the closed node's root's close and the transport's drain share
+   it. Past it the manager logs the unbind left
    and exits through the same abandoned path (`_Exit(EX_TEMPFAIL)`), nothing unbound or destroyed.
 4. A wait on a loop is bounded too: each poll posts its check and waits for the answer until the deadline, so a
    loop held by a step that does not end answers false instead of hanging the caller (`unbind-bound` in
