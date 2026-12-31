@@ -22761,7 +22761,7 @@
     "blob-read-at-catchup": {
       "accepted": {
         "correctness": {
-          "at": "2026-12-31T07:59:09",
+          "at": "2026-12-31T08:01:34",
           "base": "d449c9ec4431bf3e5f36e96306759612f64069e1",
           "blobs": {
             "CMakeLists.txt": "100644:06be412374fe5fee5a2097e4ccd048a2b60b4dae",
@@ -22772,8 +22772,8 @@
             "tests/test_blob_visibility_http.py": "100755:ac239889cc787f5a6c1f954e1b540fbfb94e1802"
           },
           "by": "review",
-          "commit": "326132af6dcce80ae4899b08104ef48cddce0667",
-          "criteria": "3b8474fa86b545e4",
+          "commit": "d1949225794069d9e4d1f3f237ca978ac7962582",
+          "criteria": "ba457aa86f6f2b17",
           "diffs": {
             "CMakeLists.txt": "04a6b9e87d245c9e",
             "src/database/shard.cc": "9497b0abe7311da9",
@@ -22821,7 +22821,7 @@
       "risk": "high",
       "status": "review",
       "title": "A stored blob is readable whenever the index that points at it is",
-      "updated": "2026-12-31T07:59:09",
+      "updated": "2026-12-31T08:01:34",
       "worktree": "../Xapiand-wt/xapiand/blob-read-at-catchup"
     },
     "branch-triage": {
