@@ -77051,8 +77051,8 @@
       "risk": "high",
       "status": "landed",
       "title": "A token join takes its seeds from multicast",
-      "updated": "2027-01-01T13:54:37",
-      "worktree": "../Xapiand-wt/xapiand/token-join-multicast"
+      "updated": "2027-01-01T13:55:16",
+      "worktree": ""
     },
     "torn-founding": {
       "accepted": {
