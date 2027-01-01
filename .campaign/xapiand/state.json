@@ -29004,12 +29004,18 @@
         "journal-replaces-wal",
         "cluster"
       ],
+      "parked": "2027-01-01T00:34:42",
       "provides": [],
+      "reason": "the verdict run (journal 'Verdict run (not yet)') needs F10's fix and F5's Xapiand follow-up; the increment landed at Xapiand:f1b9f434e",
       "repo": ".",
       "risk": "critical",
-      "status": "review",
+      "status": "blocked",
       "title": "The release's cluster gate",
-      "updated": "2027-01-01T00:34:07",
+      "until": [
+        "blob-get-after-relaunch",
+        "deposed-turn-held"
+      ],
+      "updated": "2027-01-01T00:34:42",
       "worktree": "../Xapiand-wt/xapiand/cluster-gate"
     },
     "cluster-gate-rows": {
