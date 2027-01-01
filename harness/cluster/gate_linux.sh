@@ -26,7 +26,8 @@
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 head=$(git -C "$REPO" rev-parse HEAD)
-OUT=${1:-$("$REPO/harness/cluster/gate.sh" bin linux)}
+OUT=${1:-}
+[ -n "$OUT" ] || OUT=$("$REPO/harness/cluster/gate.sh" bin linux)   # no key, no build
 [ -x "$OUT" ] && head -c4 "$OUT" | grep -q ELF && { echo "gate_linux: $OUT is built"; exit 0; }
 VMD=${VMD:-$HOME/.scratch/vm-document-gate}
 V="$VMD/vm.sh linux"

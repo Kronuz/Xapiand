@@ -27,31 +27,38 @@
 #   gate.sh host                                              a host xapiand of HEAD at `gate.sh bin host`
 #   gate.sh linux [OUT]                                       a Linux xapiand of HEAD, built in document-gate's VM
 #   gate.sh bin host|linux                                    the path of that build of HEAD
+#   gate.sh inputs                                            BUILD_INPUTS as --inputs globs: every job that runs a build declares them
 #   gate.sh fuzz-build TARGET...                              Xapiand's libFuzzer targets (-DFUZZ=ON, Homebrew clang)
 #   gate.sh fuzz TARGET SECONDS                               one worker of TARGET on its shared corpus
 #   gate.sh consensus-fuzz-build | consensus-fuzz SECONDS     the RPC lane's target at $JOB_REF_CONSENSUS (the pin)
 #   gate.sh stalejournal                                      A13: the durability review's stale-journal probe at HEAD
 #
-# Builds land outside the checkout, keyed by their inputs' tree (BUILD_INPUTS), so a job at any commit with the same
-# inputs finds them. The faultlab pin is run.sh's (one pin); the Python runs in its own process group, killed on exit
-# and on a signal.
+# Builds land outside the checkout, keyed by their inputs' tree (BUILD_INPUTS, the builders included), so a job at any
+# commit with the same inputs finds them; with no readable tree there is no key and no path. The faultlab pin is
+# run.sh's (one pin); the Python runs in its own process group, killed on exit and on a signal.
 set -u
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
-BUILD_INPUTS="CMakeLists.txt cmake contrib src config.h.in package_config.h.in"
+BUILD_INPUTS="CMakeLists.txt cmake contrib src config.h.in package_config.h.in harness/cluster/gate.sh harness/cluster/gate_linux.sh"
 
 SCRATCH=$HOME/.scratch/xapiand/cluster-gate
-key() { git -C "$REPO" ls-tree HEAD $BUILD_INPUTS "$@" | git hash-object --stdin | cut -c1-12; }
-bin_path() { echo "$SCRATCH/$1/$(key)/xapiand"; }
-fuzz_dir() { echo "$SCRATCH/fuzz/$(key tests)"; }
+key() {
+	local tree
+	tree=$(git -C "$REPO" ls-tree HEAD $BUILD_INPUTS "$@") && [ -n "$tree" ] \
+		|| { echo "gate.sh: no tree of the build inputs at $REPO HEAD" >&2; return 2; }
+	printf '%s\n' "$tree" | git hash-object --stdin | cut -c1-12
+}
+bin_path() { local k; k=$(key) || return 2; echo "$SCRATCH/$1/$k/xapiand"; }
+fuzz_dir() { local k; k=$(key tests) || return 2; echo "$SCRATCH/fuzz/$k"; }
 consensus_dir() { echo "$SCRATCH/fuzz/consensus-$(git -C "${JOB_REF_CONSENSUS:?the consensus pin, --ref CONSENSUS=PATH@REV}" rev-parse HEAD)"; }
 
 case "${1:-}" in
-	bin) case "${2:-}" in host|linux) bin_path "$2"; exit 0 ;; *) echo "gate.sh bin host|linux" >&2; exit 2 ;; esac ;;
-	linux) shift; exec "$HERE/gate_linux.sh" "${1:-$(bin_path linux)}" ;;
+	bin) case "${2:-}" in host|linux) bin_path "$2"; exit ;; *) echo "gate.sh bin host|linux" >&2; exit 2 ;; esac ;;
+	inputs) for p in $BUILD_INPUTS; do [ -d "$REPO/$p" ] && p="$p/**"; printf '%s' "${sep:-}$p"; sep=,; done; echo; exit 0 ;;
+	linux) out=${2:-}; [ -n "$out" ] || out=$(bin_path linux) || exit 2; exec "$HERE/gate_linux.sh" "$out" ;;
 	host)
-		out=$(bin_path host)
+		out=$(bin_path host) || exit 2
 		[ -x "$out" ] && { echo "gate: $out is built"; exit 0; }
 		log=${JOB_OUT:-$REPO/build}
 		mkdir -p "$log"
@@ -63,7 +70,7 @@ case "${1:-}" in
 		;;
 	fuzz-build)
 		shift
-		out=$(fuzz_dir)
+		out=$(fuzz_dir) || exit 2
 		log=${JOB_OUT:-$REPO/build-fuzz}
 		mkdir -p "$log" "$out"
 		cmake -G Ninja -S "$REPO" -B "$REPO/build-fuzz" -DFUZZ=ON -DBUILD_TESTS=ON -DCMAKE_C_COMPILER=/usr/local/opt/llvm/bin/clang \
@@ -76,7 +83,7 @@ case "${1:-}" in
 		;;
 	fuzz)
 		t=${2:?target}; seconds=${3:?seconds}
-		bin=$(fuzz_dir)
+		bin=$(fuzz_dir) || exit 2
 		corpus=$SCRATCH/fuzz/corpus/$t
 		mkdir -p "$corpus"
 		if [ "$t" = fuzz_rpc_methods ]; then "$bin/fuzz_rpc_seed" "$corpus" >/dev/null || exit 2; fi
@@ -134,5 +141,5 @@ case "${1:-}" in
 		"$PY" -I "$HERE/gate_stalejournal_probe.py" "$REPO/build-gate/bin/xapiand" "$out/work" | tee "$out/probe.txt"
 		grep -q "refused with the index untouched: True" "$out/probe.txt" || { echo "gate: A13 wants a refusal with every index file byte-equal" >&2; exit 1; }
 		;;
-	*) sed -n '22,37p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+	*) sed -n '22,38p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

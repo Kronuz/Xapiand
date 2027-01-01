@@ -27,6 +27,8 @@ Judgments on planted inputs (no binary):
   answers    a 500 of an unknown kind, or `blob-locator`, fails the seed; 503, 504 and `superseded` do not
   verdict    each result field (a crash, a non-zero SIGTERM exit, an index with no acknowledged write, a bound, a
              nemesis exception, no healed fault, a vacuous cut side) gives its exit
+  buildkey   gate.sh's build key covers its builders: `gate.sh bin linux` differs between 0798ac914^ and 0798ac914
+             (gate_linux.sh's fix alone); with git failing, `gate.sh bin host` exits non-zero and prints no path
 Runs against --bin (3 processes, 30 s seeds):
   control    a kill9 seed passes (the checks do not fail a good run)
   crash      node2 aborts mid-run, not by the nemesis -> FAIL naming the exit
@@ -37,7 +39,7 @@ Runs against --bin (3 processes, 30 s seeds):
   stalejournal  A13's probe with a binary that exits 70, or aborts, at the stale start -> not a refusal
 
 gate_selftest.py [--bin XAPIAND] [--harness DIR] [--out DIR] [MODE...]
---harness imports gate_faults.py, cluster.py and gate_stalejournal_probe.py from DIR (an older commit's, to show
+--harness imports gate_faults.py, cluster.py and gate_stalejournal_probe.py, and runs gate.sh, from DIR (an older commit's, to show
 each mode fails there). Prints `SELFTEST <mode>: PASS|FAIL <detail>`; exit 0 when every mode passes, 1 otherwise.
 """
 
@@ -46,6 +48,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -54,7 +57,7 @@ from types import SimpleNamespace
 from typing import Any
 
 HERE = Path(__file__).resolve().parent
-PURE = ("leaders", "minority", "answers", "verdict")
+PURE = ("leaders", "minority", "answers", "verdict", "buildkey")
 RUNS = ("control", "crash", "nowrites", "nemesis", "stuck", "budget", "stalejournal")
 LINE = "\u258d20261231125718 The index '{uri}' leads its group in term {term}: its ready point runs (last in term 6)\n"
 
@@ -156,6 +159,44 @@ def pure(mode: str, gf: Any) -> tuple[bool, str]:
         ok = all(got[name] == want for name, (_, want) in cases.items())
         return ok, f"exits {got}"
     raise SystemExit(f"unknown mode {mode}")
+
+
+def git(repo: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(repo), *args], capture_output=True, text=True, check=True, env=no_git_env()
+    ).stdout.strip()
+
+
+def no_git_env(**extra: str) -> dict[str, str]:
+    return {**{k: v for k, v in os.environ.items() if not k.startswith("GIT_")}, **extra}
+
+
+def buildkey(harness: Path, out: Path) -> tuple[bool, str]:
+    """DIR's gate.sh keys a commit's build: run in an empty repository whose HEAD is that commit, sharing objects."""
+    repo = HERE.parents[1]
+    objects = (repo / git(repo, "rev-parse", "--git-path", "objects")).resolve()
+    paths = {}
+    for rev in ("0798ac914^", "0798ac914"):
+        sha = git(repo, "rev-parse", "--verify", f"{rev}^{{commit}}")
+        root = out / sha[:12]
+        shutil.rmtree(root, ignore_errors=True)
+        git(out, "init", "-q", str(root))
+        (root / ".git/objects/info/alternates").write_text(f"{objects}\n")
+        git(root, "update-ref", "HEAD", sha)
+        (root / "harness/cluster").mkdir(parents=True)
+        shutil.copy(harness / "gate.sh", root / "harness/cluster/gate.sh")
+        r = subprocess.run(["bash", str(root / "harness/cluster/gate.sh"), "bin", "linux"],
+                           capture_output=True, text=True, check=False, env=no_git_env())  # fmt: skip
+        paths[rev] = (r.returncode, r.stdout.strip())
+    (a, pa), (b, pb) = paths.values()
+    rekeyed = a == b == 0 and bool(pa) and bool(pb) and pa != pb
+    r = subprocess.run(["bash", str(harness / "gate.sh"), "bin", "host"],
+                       capture_output=True, text=True, check=False, env=no_git_env(GIT_DIR="/nonexistent"))  # fmt: skip
+    loud = r.returncode != 0 and not r.stdout.strip()
+    return (
+        rekeyed and loud,
+        f"bin linux (exit, path): {paths}; bin host with no git: exit {r.returncode}, {r.stdout.strip()!r}",
+    )
 
 
 def leaders_by_method(gf: Any, logs: dict[str, str]) -> dict[str, Any]:
@@ -327,7 +368,9 @@ def main(argv: list[str]) -> int:
         out = args.out / mode
         out.mkdir(parents=True, exist_ok=True)
         try:
-            if mode in PURE:
+            if mode == "buildkey":
+                ok, detail = buildkey(args.harness, out)
+            elif mode in PURE:
                 ok, detail = pure(mode, gate_faults)
             else:
                 ok, detail = run(mode, gate_faults, cluster, args.bin, out, args.harness)
@@ -364,7 +407,8 @@ def main(argv: list[str]) -> int:
         (args.out / f"{mode}.log").write_text(r.stdout + r.stderr)
         if r.returncode != 0 or not lines:
             failed.append(mode)
-    print(f"selftest: {len(args.modes) - len(failed)} of {len(args.modes)} modes pass; failed: {failed}")
+    n = len(args.modes)
+    print(f"selftest: {n - len(failed)} of {n} modes pass; {len(failed)} of {n} failed: {failed}")  # a runner's tally
     return 1 if failed else 0
 
 
