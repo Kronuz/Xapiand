@@ -1,6 +1,6 @@
 # torn-founding: journal
 
-State: waiting on jobs (evidence round at 879027cc4; ids follow): the lead reruns A2 and A4 after merging master with tsan-unit-races landed (it fixes test_linearizable_rejected, CI's one failure at 7e968e44a), then CI.
+State: waiting on jobs 270101-022541-6ad2b2 270101-022544-5aeb93 270101-022545-f000a3 and CI (the lead's reruns after merging master with tsan-unit-races landed): A2, the Linux build at -j2, A4 seed 1.
 Quest: .campaign/xapiand/quests/torn-founding.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
