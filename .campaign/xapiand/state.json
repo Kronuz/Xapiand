@@ -22798,6 +22798,21 @@
         "todo": "bf9c8dd2"
       },
       "text": "to do, critical path first:\ntodo: answer replica-missing-prefix (its journal waits on the lead: blocked on lead: C2 is consensus's (a lost Begin that nothing resends, open a quest there); C1 waits on the owner (msg-1); it asks: Lead: A1 names source files and a user-visible contract. The cause (A1 row below) is C1, a default read at a holder served from whatever its replica applied; C2, the ~60 s install, only makes C1's window outlast the test's 30 s.; new): `campaign status replica-missing-prefix`, answer it (`campaign message replica-missing-prefix TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T16:12:13",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T16:12:12",
+      "by": "campaign",
+      "closed": "answered snapshot-begin-resend: files widened to driver.h/driver_install.h",
+      "id": "msg-1760",
+      "settles": {
+        "todo": "252bce10"
+      },
+      "text": "to do, critical path first:\ntodo: answer snapshot-begin-resend (its journal waits on the lead: blocked on lead: the resend interval's source needs include/consensus/driver.h and driver_install.h, outside the file set (see Blocked on); code at consensus:2a07db0, no evidence submitted; it asks: Lead: where the resend interval comes from. The quest says \"each rpc_timeout\"; the channel learns a group's `rpc_timeout` only through its constructor, which the Driver calls in `include/consensus/driver.h:311` (`Install(Worker& worker, std::uint64_t timeout) : channel(worker, timeout)`) and `inclu\u2026; new): `campaign status snapshot-begin-resend`, answer it (`campaign message snapshot-begin-resend TEXT`), or park it with a reason"
     }
   ],
   "pins": [
