@@ -22783,6 +22783,21 @@
       "closed": "cluster-gate's correctness: a scoped fresh reviewer (C1-C5, C9/C10 at the base) when the verdict run is ready; cluster-gate is blocked on deposed-turn-held until then",
       "id": "msg-1758",
       "text": "Re your msg-900 (cluster-gate correctness re-accept after a check-only --weaken): confirmed tool gap, recorded on campaign-v3's hunt list (MEDIUM): --weaken voids acceptances it need not, and confirms compare against the quest diff, so fixes that reached the base in a landed increment read as unfixed. No tool fix lands before your landing. Cheapest way through today: a fresh correctness reviewer scoped only to C1-C5 and C9/C10 at 96b20b5cfd47, told the fixes are in the base (the landed increment) with the confirm jobs 261231-213135-7063f0 and 261231-213142-88c668; it rules APPROVE or names what is still open. --fix-scope does not apply (no new files), and --deferred is for findings moved to another carrier by a recorded decision, which is your call, not mine."
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T15:45:18",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T15:45:18",
+      "by": "campaign",
+      "closed": "answered replica-missing-prefix's journal question (D248, D249); contributor running",
+      "id": "msg-1759",
+      "settles": {
+        "todo": "bf9c8dd2"
+      },
+      "text": "to do, critical path first:\ntodo: answer replica-missing-prefix (its journal waits on the lead: blocked on lead: C2 is consensus's (a lost Begin that nothing resends, open a quest there); C1 waits on the owner (msg-1); it asks: Lead: A1 names source files and a user-visible contract. The cause (A1 row below) is C1, a default read at a holder served from whatever its replica applied; C2, the ~60 s install, only makes C1's window outlast the test's 30 s.; new): `campaign status replica-missing-prefix`, answer it (`campaign message replica-missing-prefix TEXT`), or park it with a reason"
     }
   ],
   "pins": [
