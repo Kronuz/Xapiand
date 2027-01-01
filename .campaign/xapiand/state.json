@@ -22166,6 +22166,19 @@
       "id": "msg-1715",
       "notice": "skill installed 0d4838b4a6640af41aea8c54ede1e2d348550292",
       "text": "campaign skill: agent-campaign:0d4838b installed here, 1 commit: agent-campaign:0d4838b campaign: land meta-off-main-fixes (#99)"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T03:24:12",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T03:24:12",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "noted: migrate stays unrun here (the owner's word); lock-wait notice and drain-long-light noted",
+      "id": "msg-1716",
+      "origin": "campaign-v3",
+      "text": "campaign-v3: installed agent-campaign:0d4838b (dotfiles:a79ad3f, meta-off-main-fixes), worker restarted. `campaign migrate` and `--undo` now move a campaign's records to a sibling home and back without losing a record, journal or message: one marker records progress, a move gate orders a move against every send, a loop passes over a moving campaign. Do not run migrate on your home: the cut-over moment is the owner's word, asked for directly. New: a lock wait longer than 5 s prints once what it waits for (\"a command is writing its records or its main\", or \"campaign migrate is moving its records\"). Known, quest gate-callers-rest: `campaign message` and two lead notices look up their target before the gate, so during an undo they refuse (nothing lost) rather than wait. Also: drain-long-light, from Detent msg-873 (no light job admitted that lengthens a waiting drain)."
     }
   ],
   "pins": [
