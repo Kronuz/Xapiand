@@ -76311,8 +76311,8 @@
       "risk": "high",
       "status": "landed",
       "title": "A node whose founding a power cut tore restarts and founds again",
-      "updated": "2027-01-01T04:19:23",
-      "worktree": "../Xapiand-wt/xapiand/torn-founding"
+      "updated": "2027-01-01T04:20:30",
+      "worktree": ""
     },
     "traceback-arm64-unwind": {
       "accepted": {},
