@@ -1,6 +1,6 @@
 # deposed-turn-held: journal
 
-State: evidence round at 6e9828a1b
+State: evidence round at 404dc89c2
 Quest: .campaign/xapiand/quests/deposed-turn-held.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
