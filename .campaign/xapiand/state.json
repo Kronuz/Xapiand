@@ -29199,298 +29199,7 @@
       "worktree": ""
     },
     "cluster-gate": {
-      "accepted": {
-        "correctness": {
-          "at": "2026-12-31T22:06:04",
-          "base": "cd2f68a576db39152d5e945e037918cf5fd8fc27",
-          "blobs": {
-            "docs/gates/cluster-release.md": "100644:688019e524add4aa5673b413d2a11e71b784116e",
-            "harness/cluster/cluster.py": "100755:f597b2e243f10b89b71a7fee8a733d9ab6b5e299",
-            "harness/cluster/gate.sh": "100755:bc61e8f3fc9979ca1e1ac0178cd5677792bcc2e4",
-            "harness/cluster/gate_faults.py": "100644:7967c034f61152c70db2af511c65955348170d6e",
-            "harness/cluster/gate_linux.sh": "100755:f2bb14817b6e13ab648abed053031fe4d2f9f619",
-            "harness/cluster/gate_selftest.py": "100644:8477d6f0999878d556ad0d38cc2bc3ec30be9b84",
-            "harness/cluster/gate_stalejournal_probe.py": "100755:4e412fd9179e5059ca6f190042714feb203378dc",
-            "harness/cluster/gate_vm.py": "100644:45d0097876bc571ab9d7c5a97ef9f498258687e2",
-            "harness/power_loss_check.sh": "100755:f5ab9b76d09d52cbab238c40d64d030bd4bdf153"
-          },
-          "by": "review",
-          "commit": "f0f89281647b4d112733efb20fad79c91656b4bb",
-          "criteria": "0dddc6c3a3e0896d",
-          "diffs": {
-            "docs/gates/cluster-release.md": "27fe049f8ff8c95d",
-            "harness/cluster/cluster.py": "5a1db9fbdb8827a8",
-            "harness/cluster/gate.sh": "0d2ce3c8177d7ebf",
-            "harness/cluster/gate_faults.py": "481ecc643fe9f41f",
-            "harness/cluster/gate_linux.sh": "9affe05990b922bd",
-            "harness/cluster/gate_selftest.py": "c5b6134e2f7e6cd4",
-            "harness/cluster/gate_stalejournal_probe.py": "67598641e32899ac",
-            "harness/cluster/gate_vm.py": "e1bc69b27d4618a2",
-            "harness/power_loss_check.sh": "56ea9cf248f453ae"
-          },
-          "findings": {
-            "C1": {
-              "jobs": [
-                {
-                  "cmd": "sh -c 'harness/cluster/gate.sh faults --help >/dev/null 2>&1; FAULTLAB_PYTHON=$PWD/harness/cluster/.faultlab/python /usr/local/bin/python3 -E -s harness/cluster/gate_selftest.py --bin $(harness/cluster/gate.sh bin host)'",
-                  "commit": "1ab032f681c6d960c5017901758613f253109d61",
-                  "exit": 0,
-                  "host": "kronuz",
-                  "inputs": [
-                    "CMakeLists.txt",
-                    "cmake/**",
-                    "contrib/**",
-                    "src/**",
-                    "config.h.in",
-                    "package_config.h.in",
-                    "harness/cluster/gate.sh",
-                    "harness/cluster/gate_linux.sh",
-                    "harness/env.sh",
-                    "harness/cluster/run.sh",
-                    "harness/cluster/gate_faults.py",
-                    "harness/cluster/cluster.py",
-                    "harness/cluster/gate_selftest.py",
-                    "harness/cluster/gate_stalejournal_probe.py"
-                  ],
-                  "job": "261231-213135-7063f0",
-                  "level": "light",
-                  "seconds": 841.6,
-                  "state": "done",
-                  "what": "A2 gate_selftest, all 12 modes (buildkey included) at the converge increment, host build 261231-213104-51ba62"
-                }
-              ],
-              "kind": "defect",
-              "reproduced": false
-            },
-            "C10": {
-              "jobs": [
-                {
-                  "cmd": "sh -c 'harness/cluster/gate.sh faults --help >/dev/null 2>&1; FAULTLAB_PYTHON=$PWD/harness/cluster/.faultlab/python /usr/local/bin/python3 -E -s harness/cluster/gate_selftest.py --harness $JOB_REF_OLD/harness/cluster buildkey'",
-                  "commit": "1ab032f681c6d960c5017901758613f253109d61",
-                  "exit": 1,
-                  "host": "kronuz",
-                  "inputs": [
-                    "harness/cluster/gate.sh",
-                    "harness/env.sh",
-                    "harness/cluster/run.sh",
-                    "harness/cluster/gate_selftest.py"
-                  ],
-                  "job": "261231-213142-88c668",
-                  "level": "light",
-                  "seconds": 7.0,
-                  "state": "done",
-                  "what": "A2 selftest buildkey at a93e42475's harness: must fail (one linux key at 0798ac914^ and 0798ac914; a path with no git)"
-                }
-              ],
-              "kind": "gap",
-              "reproduced": false
-            },
-            "C2": {
-              "jobs": [
-                {
-                  "cmd": "sh -c 'harness/cluster/gate.sh faults --help >/dev/null 2>&1; FAULTLAB_PYTHON=$PWD/harness/cluster/.faultlab/python /usr/local/bin/python3 -E -s harness/cluster/gate_selftest.py --bin $(harness/cluster/gate.sh bin host)'",
-                  "commit": "1ab032f681c6d960c5017901758613f253109d61",
-                  "exit": 0,
-                  "host": "kronuz",
-                  "inputs": [
-                    "CMakeLists.txt",
-                    "cmake/**",
-                    "contrib/**",
-                    "src/**",
-                    "config.h.in",
-                    "package_config.h.in",
-                    "harness/cluster/gate.sh",
-                    "harness/cluster/gate_linux.sh",
-                    "harness/env.sh",
-                    "harness/cluster/run.sh",
-                    "harness/cluster/gate_faults.py",
-                    "harness/cluster/cluster.py",
-                    "harness/cluster/gate_selftest.py",
-                    "harness/cluster/gate_stalejournal_probe.py"
-                  ],
-                  "job": "261231-213135-7063f0",
-                  "level": "light",
-                  "seconds": 841.6,
-                  "state": "done",
-                  "what": "A2 gate_selftest, all 12 modes (buildkey included) at the converge increment, host build 261231-213104-51ba62"
-                }
-              ],
-              "kind": "defect",
-              "reproduced": false
-            },
-            "C3": {
-              "jobs": [
-                {
-                  "cmd": "sh -c 'harness/cluster/gate.sh faults --help >/dev/null 2>&1; FAULTLAB_PYTHON=$PWD/harness/cluster/.faultlab/python /usr/local/bin/python3 -E -s harness/cluster/gate_selftest.py --bin $(harness/cluster/gate.sh bin host)'",
-                  "commit": "1ab032f681c6d960c5017901758613f253109d61",
-                  "exit": 0,
-                  "host": "kronuz",
-                  "inputs": [
-                    "CMakeLists.txt",
-                    "cmake/**",
-                    "contrib/**",
-                    "src/**",
-                    "config.h.in",
-                    "package_config.h.in",
-                    "harness/cluster/gate.sh",
-                    "harness/cluster/gate_linux.sh",
-                    "harness/env.sh",
-                    "harness/cluster/run.sh",
-                    "harness/cluster/gate_faults.py",
-                    "harness/cluster/cluster.py",
-                    "harness/cluster/gate_selftest.py",
-                    "harness/cluster/gate_stalejournal_probe.py"
-                  ],
-                  "job": "261231-213135-7063f0",
-                  "level": "light",
-                  "seconds": 841.6,
-                  "state": "done",
-                  "what": "A2 gate_selftest, all 12 modes (buildkey included) at the converge increment, host build 261231-213104-51ba62"
-                }
-              ],
-              "kind": "defect",
-              "reproduced": false
-            },
-            "C4": {
-              "jobs": [
-                {
-                  "cmd": "sh -c 'harness/cluster/gate.sh faults --help >/dev/null 2>&1; FAULTLAB_PYTHON=$PWD/harness/cluster/.faultlab/python /usr/local/bin/python3 -E -s harness/cluster/gate_selftest.py --bin $(harness/cluster/gate.sh bin host)'",
-                  "commit": "1ab032f681c6d960c5017901758613f253109d61",
-                  "exit": 0,
-                  "host": "kronuz",
-                  "inputs": [
-                    "CMakeLists.txt",
-                    "cmake/**",
-                    "contrib/**",
-                    "src/**",
-                    "config.h.in",
-                    "package_config.h.in",
-                    "harness/cluster/gate.sh",
-                    "harness/cluster/gate_linux.sh",
-                    "harness/env.sh",
-                    "harness/cluster/run.sh",
-                    "harness/cluster/gate_faults.py",
-                    "harness/cluster/cluster.py",
-                    "harness/cluster/gate_selftest.py",
-                    "harness/cluster/gate_stalejournal_probe.py"
-                  ],
-                  "job": "261231-213135-7063f0",
-                  "level": "light",
-                  "seconds": 841.6,
-                  "state": "done",
-                  "what": "A2 gate_selftest, all 12 modes (buildkey included) at the converge increment, host build 261231-213104-51ba62"
-                }
-              ],
-              "kind": "defect",
-              "reproduced": false
-            },
-            "C5": {
-              "jobs": [
-                {
-                  "cmd": "sh -c 'harness/cluster/gate.sh faults --help >/dev/null 2>&1; FAULTLAB_PYTHON=$PWD/harness/cluster/.faultlab/python /usr/local/bin/python3 -E -s harness/cluster/gate_selftest.py --bin $(harness/cluster/gate.sh bin host)'",
-                  "commit": "1ab032f681c6d960c5017901758613f253109d61",
-                  "exit": 0,
-                  "host": "kronuz",
-                  "inputs": [
-                    "CMakeLists.txt",
-                    "cmake/**",
-                    "contrib/**",
-                    "src/**",
-                    "config.h.in",
-                    "package_config.h.in",
-                    "harness/cluster/gate.sh",
-                    "harness/cluster/gate_linux.sh",
-                    "harness/env.sh",
-                    "harness/cluster/run.sh",
-                    "harness/cluster/gate_faults.py",
-                    "harness/cluster/cluster.py",
-                    "harness/cluster/gate_selftest.py",
-                    "harness/cluster/gate_stalejournal_probe.py"
-                  ],
-                  "job": "261231-213135-7063f0",
-                  "level": "light",
-                  "seconds": 841.6,
-                  "state": "done",
-                  "what": "A2 gate_selftest, all 12 modes (buildkey included) at the converge increment, host build 261231-213104-51ba62"
-                }
-              ],
-              "kind": "defect",
-              "reproduced": false
-            },
-            "C9": {
-              "jobs": [
-                {
-                  "cmd": "sh -c 'harness/cluster/gate.sh faults --help >/dev/null 2>&1; FAULTLAB_PYTHON=$PWD/harness/cluster/.faultlab/python /usr/local/bin/python3 -E -s harness/cluster/gate_selftest.py --bin $(harness/cluster/gate.sh bin host)'",
-                  "commit": "1ab032f681c6d960c5017901758613f253109d61",
-                  "exit": 0,
-                  "host": "kronuz",
-                  "inputs": [
-                    "CMakeLists.txt",
-                    "cmake/**",
-                    "contrib/**",
-                    "src/**",
-                    "config.h.in",
-                    "package_config.h.in",
-                    "harness/cluster/gate.sh",
-                    "harness/cluster/gate_linux.sh",
-                    "harness/env.sh",
-                    "harness/cluster/run.sh",
-                    "harness/cluster/gate_faults.py",
-                    "harness/cluster/cluster.py",
-                    "harness/cluster/gate_selftest.py",
-                    "harness/cluster/gate_stalejournal_probe.py"
-                  ],
-                  "job": "261231-213135-7063f0",
-                  "level": "light",
-                  "seconds": 841.6,
-                  "state": "done",
-                  "what": "A2 gate_selftest, all 12 modes (buildkey included) at the converge increment, host build 261231-213104-51ba62"
-                }
-              ],
-              "kind": "gap",
-              "reproduced": false
-            }
-          },
-          "note": "",
-          "review": "184c0750e2552ed99fc34af3d133ca77776736ce",
-          "reviewed": "b2ad6664efd3774aedfac8de8ae184ca1909b090",
-          "verdict": "CHANGES"
-        },
-        "design": {
-          "at": "2026-12-31T22:03:52",
-          "base": "cd2f68a576db39152d5e945e037918cf5fd8fc27",
-          "blobs": {
-            "docs/gates/cluster-release.md": "100644:688019e524add4aa5673b413d2a11e71b784116e",
-            "harness/cluster/cluster.py": "100755:f597b2e243f10b89b71a7fee8a733d9ab6b5e299",
-            "harness/cluster/gate.sh": "100755:bc61e8f3fc9979ca1e1ac0178cd5677792bcc2e4",
-            "harness/cluster/gate_faults.py": "100644:7967c034f61152c70db2af511c65955348170d6e",
-            "harness/cluster/gate_linux.sh": "100755:f2bb14817b6e13ab648abed053031fe4d2f9f619",
-            "harness/cluster/gate_selftest.py": "100644:8477d6f0999878d556ad0d38cc2bc3ec30be9b84",
-            "harness/cluster/gate_stalejournal_probe.py": "100755:4e412fd9179e5059ca6f190042714feb203378dc",
-            "harness/cluster/gate_vm.py": "100644:45d0097876bc571ab9d7c5a97ef9f498258687e2",
-            "harness/power_loss_check.sh": "100755:f5ab9b76d09d52cbab238c40d64d030bd4bdf153"
-          },
-          "by": "review",
-          "commit": "f0f89281647b4d112733efb20fad79c91656b4bb",
-          "criteria": "0dddc6c3a3e0896d",
-          "diffs": {
-            "docs/gates/cluster-release.md": "27fe049f8ff8c95d",
-            "harness/cluster/cluster.py": "5a1db9fbdb8827a8",
-            "harness/cluster/gate.sh": "0d2ce3c8177d7ebf",
-            "harness/cluster/gate_faults.py": "481ecc643fe9f41f",
-            "harness/cluster/gate_linux.sh": "9affe05990b922bd",
-            "harness/cluster/gate_selftest.py": "c5b6134e2f7e6cd4",
-            "harness/cluster/gate_stalejournal_probe.py": "67598641e32899ac",
-            "harness/cluster/gate_vm.py": "e1bc69b27d4618a2",
-            "harness/power_loss_check.sh": "56ea9cf248f453ae"
-          },
-          "findings": {},
-          "note": "",
-          "review": "5c5f6597e77c1142df09b8a8624411508cc10d07",
-          "reviewed": "",
-          "verdict": "APPROVE"
-        }
-      },
+      "accepted": {},
       "after": [
         "strata-journal-behind"
       ],
@@ -29514,20 +29223,6 @@
           "level": "light",
           "minutes": 90,
           "name": "cluster"
-        },
-        {
-          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 1-200 --bin $(harness/cluster/gate.sh bin host)",
-          "later": true,
-          "level": "light",
-          "minutes": 300,
-          "name": "r2-kill9"
-        },
-        {
-          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 1-200 --bin $(harness/cluster/gate.sh bin host)",
-          "later": true,
-          "level": "light",
-          "minutes": 300,
-          "name": "r2-sigstop"
         },
         {
           "cmd": "harness/cluster/gate.sh linux && harness/cluster/gate.sh vm-faults --tier partition --seeds 1-200 --bin $(harness/cluster/gate.sh bin linux)",
@@ -29556,6 +29251,146 @@
           "level": "light",
           "minutes": 90,
           "name": "r9-consensus-fuzz"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 1-20 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-kill9-01"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 21-40 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-kill9-02"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 41-60 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-kill9-03"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 61-80 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-kill9-04"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 81-100 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-kill9-05"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 101-120 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-kill9-06"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 121-140 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-kill9-07"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 141-160 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-kill9-08"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 161-180 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-kill9-09"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 181-200 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-kill9-10"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 1-20 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-sigstop-01"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 21-40 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-sigstop-02"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 41-60 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-sigstop-03"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 61-80 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-sigstop-04"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 81-100 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-sigstop-05"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 101-120 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-sigstop-06"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 121-140 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-sigstop-07"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 141-160 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-sigstop-08"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 161-180 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-sigstop-09"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 181-200 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-sigstop-10"
         }
       ],
       "consumes": [
@@ -29757,6 +29592,270 @@
           "reason": "owner D247 (2026-12-31): the release line; R2's full tiers, VM power loss and R9's fuzz hours move from gate criteria to --later checks that release (its A9) requires green at the release commit, as the architecture review (Xapiand:c6d57ff0c, addendum 387bf1781) ruled; A2 and A9 keep a sample at the gate",
           "voided": [],
           "weakened": []
+        },
+        {
+          "at": "2027-01-01T15:38:06",
+          "checks": [
+            [
+              {
+                "cmd": "ci:Build + unit + smoke",
+                "level": "light",
+                "minutes": 150,
+                "name": "build-test"
+              },
+              {
+                "cmd": "ci:Functional E2E (docs)",
+                "level": "light",
+                "minutes": 120,
+                "name": "e2e"
+              },
+              {
+                "cmd": "cmake -G Ninja -S . -B build-e2e -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLTO=OFF && cmake --build build-e2e -j4 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 3 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 5",
+                "level": "light",
+                "minutes": 90,
+                "name": "cluster"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 1-200 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 300,
+                "name": "r2-kill9"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 1-200 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 300,
+                "name": "r2-sigstop"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh linux && harness/cluster/gate.sh vm-faults --tier partition --seeds 1-200 --bin $(harness/cluster/gate.sh bin linux)",
+                "later": true,
+                "level": "light",
+                "minutes": 600,
+                "name": "r2-partition"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh linux && for s in $(seq 1 20); do harness/power_loss_check.sh --bin $(harness/cluster/gate.sh bin linux) --seed $s --out \"$JOB_OUT/pl$s\" || exit 1; done",
+                "later": true,
+                "level": "light",
+                "minutes": 400,
+                "name": "r2-powerloss"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh fuzz-build fuzz_rpc_methods fuzz_rpc_seed fuzz_index_pattern && harness/cluster/gate.sh fuzz fuzz_rpc_methods 3600 && harness/cluster/gate.sh fuzz fuzz_index_pattern 3600",
+                "later": true,
+                "level": "light",
+                "minutes": 150,
+                "name": "r9-fuzz"
+              },
+              {
+                "cmd": "cmake -G Ninja -S . -B build-cf -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" >/dev/null && JOB_REF_CONSENSUS=\"$PWD/.deps/consensus-src\" harness/cluster/gate.sh consensus-fuzz-build && JOB_REF_CONSENSUS=\"$PWD/.deps/consensus-src\" harness/cluster/gate.sh consensus-fuzz 3600",
+                "later": true,
+                "level": "light",
+                "minutes": 90,
+                "name": "r9-consensus-fuzz"
+              }
+            ],
+            [
+              {
+                "cmd": "ci:Build + unit + smoke",
+                "level": "light",
+                "minutes": 150,
+                "name": "build-test"
+              },
+              {
+                "cmd": "ci:Functional E2E (docs)",
+                "level": "light",
+                "minutes": 120,
+                "name": "e2e"
+              },
+              {
+                "cmd": "cmake -G Ninja -S . -B build-e2e -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLTO=OFF && cmake --build build-e2e -j4 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 3 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 5",
+                "level": "light",
+                "minutes": 90,
+                "name": "cluster"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh linux && harness/cluster/gate.sh vm-faults --tier partition --seeds 1-200 --bin $(harness/cluster/gate.sh bin linux)",
+                "later": true,
+                "level": "light",
+                "minutes": 600,
+                "name": "r2-partition"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh linux && for s in $(seq 1 20); do harness/power_loss_check.sh --bin $(harness/cluster/gate.sh bin linux) --seed $s --out \"$JOB_OUT/pl$s\" || exit 1; done",
+                "later": true,
+                "level": "light",
+                "minutes": 400,
+                "name": "r2-powerloss"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh fuzz-build fuzz_rpc_methods fuzz_rpc_seed fuzz_index_pattern && harness/cluster/gate.sh fuzz fuzz_rpc_methods 3600 && harness/cluster/gate.sh fuzz fuzz_index_pattern 3600",
+                "later": true,
+                "level": "light",
+                "minutes": 150,
+                "name": "r9-fuzz"
+              },
+              {
+                "cmd": "cmake -G Ninja -S . -B build-cf -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" >/dev/null && JOB_REF_CONSENSUS=\"$PWD/.deps/consensus-src\" harness/cluster/gate.sh consensus-fuzz-build && JOB_REF_CONSENSUS=\"$PWD/.deps/consensus-src\" harness/cluster/gate.sh consensus-fuzz 3600",
+                "later": true,
+                "level": "light",
+                "minutes": 90,
+                "name": "r9-consensus-fuzz"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 1-20 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-kill9-01"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 21-40 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-kill9-02"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 41-60 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-kill9-03"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 61-80 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-kill9-04"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 81-100 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-kill9-05"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 101-120 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-kill9-06"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 121-140 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-kill9-07"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 141-160 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-kill9-08"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 161-180 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-kill9-09"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 181-200 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-kill9-10"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 1-20 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-sigstop-01"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 21-40 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-sigstop-02"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 41-60 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-sigstop-03"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 61-80 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-sigstop-04"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 81-100 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-sigstop-05"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 101-120 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-sigstop-06"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 121-140 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-sigstop-07"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 141-160 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-sigstop-08"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 161-180 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-sigstop-09"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 181-200 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-sigstop-10"
+              }
+            ]
+          ],
+          "reason": "D250: r2-kill9 and r2-sigstop split into ten 20-seed checks each (seeds 1-200 unchanged, same pass bar)",
+          "voided": [
+            "correctness",
+            "design"
+          ],
+          "weakened": [
+            "deferred check r2-kill9 removed",
+            "deferred check r2-sigstop removed"
+          ]
         }
       ],
       "landed": [
@@ -29797,6 +29896,7 @@
           ],
           "final": false,
           "from": "930b1edaf00d2300000ed1540ba253229ad11b69",
+          "later": [],
           "reason": "converge ruling (architecture review Xapiand:a6bd25bbb): the fail-closed harness and the verdict-free report land now; the verdict run waits on blob-get-after-relaunch and deposed-turn-held",
           "tested": "96b20b5cfd47a0ed2d4b72b27f6368287552b3f2"
         }
@@ -29838,7 +29938,7 @@
         "blob-get-after-relaunch",
         "deposed-turn-held"
       ],
-      "updated": "2027-01-01T05:13:02",
+      "updated": "2027-01-01T15:38:06",
       "worktree": "../Xapiand-wt/xapiand/cluster-gate"
     },
     "cluster-gate-rows": {
