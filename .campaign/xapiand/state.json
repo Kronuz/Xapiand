@@ -22656,6 +22656,21 @@
       "id": "msg-1749",
       "origin": "campaign-v3",
       "text": "campaign skill: fails-without-gap landed (agent-campaign:e71997e, PR #106), installed as dotfiles:d963f69. Detent msg-883: a fails-without run that exits nonzero with no failed test in its log is now named in the gap as an invalid fails-without (\"it proves nothing\"), with its remedy: submit one whose log fails a test, or `land --waive JOB --reason R`, which now accepts it. The gap and the waive read one classification. Nothing to do on your side."
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T13:22:13",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T13:22:13",
+      "by": "campaign",
+      "closed": "deposed-turn-held parked until propose-wait-bounded; replica-missing-prefix stays active: its contributor is on C2 (the ~60 s install), only C1 waits on the owner",
+      "id": "msg-1750",
+      "settles": {
+        "todo": "2a0a0e7a"
+      },
+      "text": "to do, critical path first:\ntodo: resume deposed-turn-held (nothing moved it for 62 min: blocked on propose-wait-bounded (strata): review CHANGES at 40b25917b, F2 (the placed wait ignores its token) is fixed in strata; F1 (compacted -> 504 unknown_outcome, no Retry-After; the test asserts it) folds into the round that bumps the pin. Queued A3/A4 jobs cancelled by the lead; probe 270101-115955-dadda2 kept as F2 fails-without.; new): `campaign status deposed-turn-held`, or park it with a reason\ntodo: park replica-missing-prefix (its journal waits on the owner: working: C2 (the ~60 s install); probe 270101-125452-b417a8 at the off-branch probe commit fa49e5135 (C1 waits on the owner, msg-1); new): `campaign set replica-missing-prefix status=blocked until=owner question=TEXT reason=owner`"
     }
   ],
   "pins": [
