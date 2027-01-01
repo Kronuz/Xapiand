@@ -1,12 +1,17 @@
 # token-join-multicast: journal
 
-State: working
+State: evidence round at 6de57bc84 (A2; A3's wait-gate rows and A4 wait on msg-1723)
 Quest: .campaign/xapiand/quests/token-join-multicast.md (the lead's; never edit it)
 
 ## Doing
 
-- Round 1 code written (listener, join rounds, switches, test, note); building in the worktree
-  (`build/`, deps cloned from the home's .deps into the worktree's `.deps`, untracked).
+- Round 1 at 6de57bc84: local runs under quiet light passed: test_token_join_multicast `off`, `join`,
+  `forged`; test_cluster_process `three`, `multicast_two`, `tokens` (the --seed path, R2);
+  ctest cluster_server_{join,resolve,clusters,state_files,multicast,forged}; async_check --strict clean.
+  tests/test_request_deadline_waits.py fails 3 rows (identity.cc, expected: msg-1723 item 2), so the
+  branch is not pushed until the table changes.
+- Mutant branch `mutant/token-join-multicast/ignore-announcements` (Xapiand:e656890d6): the round's
+  listen drops what it heard (`heard->listen(due);`).
 
 ## Next
 
