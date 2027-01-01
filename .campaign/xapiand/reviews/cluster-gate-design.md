@@ -1,45 +1,49 @@
 # cluster-gate review: design
 
-Commit: Xapiand:a93e42475683f1ab7711bd52c26881f1a4723aa9
-Verdict: CHANGES
+Commit: Xapiand:b2ad6664efd3774aedfac8de8ae184ca1909b090
+Verdict: APPROVE
 Date: 2026-12-31
 
-The question: do D247's gate sample (`kill -9` and `SIGSTOP` seeds 1-20 on processes, partition seeds 1-5 on 3 VMs,
-two power-loss runs, 10-minute fuzz smokes) and the `--later` tiers that `release` reads at its commit cover the
-release line (no acknowledged loss, no split brain, no wrong answer or crash, v0.4.0 parity)? One release
-criterion is not measured as the gate stands: split brain and stale answers on the cut side of a partition (G1).
-The full tiers' bounds, set on main, do not fit their measured run time (G2, the lead's). The correctness
-review's C1 to C5 (checks that cannot fail) apply to every tier below.
+Round 2, a scoped re-check of fix round 1 on this lens. G1 is closed. During each cut, a writer and a `linearizable`
+reader send to the cut node itself. What they get back enters the history, and `minority` fails any `ok` answer
+invoked and answered inside the cut. A partition seed with no operation inside a cut is a harness error. The
+partition rerun on the rebuilt Linux binary sends thousands of operations to cut nodes, and none is acknowledged
+inside a cut. The non-blocking rows G2-G10 stand as round 1 wrote them. The gate's own verdict still waits on the
+correctness review's C9 and C10, which are about evidence and the report, not design.
 
 ## Evidence I relied on
 
-The gate sample's jobs and logs (correctness review, "Evidence I relied on"); the `--later` check definitions in
-`.campaign/xapiand/state.json` (`r2-kill9`, `r2-sigstop`, `r2-partition`, `r2-powerloss`, `r9-fuzz`,
-`r9-consensus-fuzz`); `docs/design/cluster-release.md` sections 1, 4 and 7 and D14; PLAN D113, D141, D196, D247;
-the architecture review (`reviews/cluster-gate-architecture.md`).
+- Partition 1-5 261231-193607-430b09 at Xapiand:f8b1fc448 (code of the head; Linux build 261231-193607-a3c6e0).
+  Per seed, `minority.inside` was 981, 3,646, 1,148, 24 and 4,085, with 5 cuts each and `answered` empty. 0
+  history violations, convergence equal, no split term, final exits 0. The cut side was answered 503 (the shard's
+  group refused the read, or not_leader), 504, or timed out at 3 s. Four `ok` answers were invoked inside a cut
+  and answered after its `healing` line (seed 4: one write; seed 5: one write, then a read and a write). Quorum
+  returned at healing, so they are legitimate, and faultlab's checker judges them with the rest of the history.
+- Selftest 261231-182730-7f390d: `minority` PASS. Planted cases: a cut node acknowledges a write and is flagged;
+  it answers a `linearizable` read and is flagged. Not flagged: a refused write (still counted inside), a write
+  after healing, a majority-side write. `verdict` PASS: a vacuous cut side gives exit 2, a cut side that answered
+  gives exit 1. Fails-without 261231-182733-33742e at a93e42475: `minority` FAIL, "no cut-side judgment".
+- The VM checklist 261231-193607-7e9fe1 (7 of 7 items at 3 and 5 guests) and the host rows, read for the
+  correctness review.
 
 ## What I checked myself
 
-Coverage against the release line, from the harness code and the sample's jobs:
-
-| Release criterion | Measured by | Not measured |
-|---|---|---|
-| No acknowledged loss | kill9, SIGSTOP and partition histories (faultlab's checker; a final `linearizable` read per key); power loss on one node, 60 replays a run | Writes that never resume after a fault (C2); a power cut of every node at once (G4); a full disk (G7) |
-| No split brain | Leader lines per term (cannot fail, C1); digests after healing | The cut node during a partition (G1); the root group (G6) |
-| No wrong answer or crash | get-by-id histories; R1's search and aggregations, once, on a quiet cluster and after one replay; fuzz smokes | 500s and node crashes under faults (C2); search and aggregations under faults (G5) |
-| v0.4.0 parity | R1's six items and the history, on 3 and 5 processes and VMs | Multicast discovery (G9, F6); restarts by SIGTERM (G3); replacing a node (G6) |
-
-The `--later` tiers' run times, from the sample's per-seed times (`count_outcomes.py`, the job logs): kill9 averages
-108 s a seed over 24 seeds (fastest 75.6 s), SIGSTOP 124 s (fastest 73.8 s), partition 143 s, power loss 3.3 to
-5.0 minutes a run; the fuzz build took 20.4 minutes (261231-124032-4ee566), the head's host build 12.3 minutes
-(261231-165027-5fdbcf). No probe job of my own for this lens: both of my jobs are the correctness
-review's (261231-172712-241890, 261231-172714-3bd683).
+- `gate_faults.py:242-253`: the cut side's clients loop while the node is in `cut`, with 3 s timeouts.
+- `:282` and `:286`: the window runs from the `cut` line, written after every L2 link is cut, to the `healing`
+  line, written before any link is restored. So the window lies strictly inside the real cut.
+- `:143-164`: `minority` takes its windows and operations from the same recorder clock.
+- `:421-470`: `verdict` fails on `answered`, and treats no inside operation as a harness error.
+- The report's R2 and R3 procedure (`docs/gates/cluster-release.md` "R2 and R3") names the eight checks and the
+  harness errors. It also says that the host reaches a cut guest through its SSH forward, outside the L2, which is
+  why the cut side can be reached at all.
+- Script: `round2_scan.py` in `.scratch/xapiand/review-cluster-gate-correctness/`, which prints each seed's cut
+  side. No probe job of my own.
 
 ## Findings
 
 | ID | Blocking | Kind | Introduced | Where | Finding | Evidence | Fix | Class | Regression |
 |---|---|---|---|---|---|---|---|---|---|
-| G1 | yes | gap | this branch | `harness/cluster/gate_faults.py:91-95`, `:164-184` | Split brain under a partition is not measured. Clients never send to the node under fault: `healthy()` excludes `faulted`, which holds the cut node from before the cut until after the heal and `ready`. An isolated leader's acknowledgments and `linearizable` reads, the client-visible split brain, never enter the history; the leader-per-term check cannot fail (correctness C1); digests compare only after healing. SIGSTOP reaches a deposed leader only after it resumes and answers `ready`, past the window in which it does not yet know the new term, and kill9 leaves none. | `file:line` | During each cut, pin one `linearizable` reader and one writer to the cut node beside the healthy-node clients, and record them: `info` is allowed; an `ok` stale read, or an acknowledged write a later read misses, is a violation. Probe: a partition seed whose history holds operations on the cut node inside the cut, and a mutant that serves reads locally at a cut leader fails it | minority side sampled | |
+| G1 | yes | gap | this branch | `harness/cluster/gate_faults.py:242-253`, `:282`, `:286`, `:143-164`, `:421-470` | **Closed.** Clients now send to the cut node during each cut, with their answers recorded and judged: an `ok` answer inside the cut fails the seed, and a cut with no operation inside it is a harness error. The isolated leader's acknowledgments and `linearizable` reads are in the history, and the leader-per-term check can fail (correctness C1). | 261231-193607-430b09 (inside 24 to 4,085 per seed, 0 answered); selftest `minority` PASS at the head, FAIL at a93e42475 | Done | minority side sampled | |
 | G2 | no | defect | main | `state.json` checks `r2-kill9`, `r2-sigstop` (300 minutes each, set at Xapiand:0860b3d53); campaign `jobs.py:611` | The full tiers do not fit their bounds. Each is the host build plus 200 seeds in one 300-minute job, but the sample's seeds average 108 s (kill9) and 124 s (SIGSTOP): about 361 and 414 minutes. Even at the fastest seed times (75.6 s, 73.8 s) 200 seeds take 246 to 252 minutes plus the 12-minute host build: they fit only on a quiet host, with about half an hour of slack for an F5-like seed (620 s) or load. At the deadline quiet voids the attempt, the tool requeues it twice and then records a timeout: `release`'s required checks then cannot pass, after about 15 hours of host time each. `r9-fuzz` is tight (20 minutes of build and 120 of fuzzing in 150). The lead's to fix before `release` runs them; it changes nothing on the branch. | The sample's job logs (seed times) | Split each tier into jobs sized from measured seed times (for example 10 seeds per 30-minute job), or set the bound from the measurement; land the correctness review's C3 first, so a FAIL ends a job red, not void | check fits its bound | |
 | G3 | no | gap | this branch | `cluster.py:316-341`; `gate_faults.py:309-312` | A restart by SIGTERM under writes, the operator's rolling restart, is never judged. Every seed ends with SIGTERM to each node, after its result is computed, and the exits are recorded and never read, so a node that ignores SIGTERM (F5's shutdown hang, "HTTP is busy", report :245-246) is killed after the 10 s grace unseen. Mixed-version upgrades are out of the release (design section 4); same-version restarts are not. | `file:line` | Judge the exits after close (correctness C2), and a `sigterm` tier: stop, require exit 0 within the grace, relaunch | node lifecycle judged | |
 | G4 | no | gap | this branch | `harness/power_loss_check.sh:22-37` | Power loss is one node, a quorum of one (D14's tier). A `quorum` write that a leader and one follower acknowledged, then a power cut of every node at once (one hypervisor host, one rack), is never run; `kill -9` keeps the page cache, so no tier loses a follower's unsynced append. D14 and D247 define this tier on one node; a 3-guest variant would cut every guest's `dm-log-writes` log at one host-side mark. | `file:line` | Owner's call | | |
@@ -50,13 +54,18 @@ review's (261231-172712-241890, 261231-172714-3bd683).
 | G9 | no | gap | this branch | `docs/gates/cluster-release.md:259-265`, `:278-279`; `src/cluster/identity.cc:503-504` | F6: a token join never asks multicast, against D141 (the owner: multicast yields seeds, for the zero-flag LAN demo) and against the Xapian-era discovery. Since journal ruling 11 the VM formation runs only `--seed`, so no gate row exercises multicast discovery. By D247's line a parity behavior that does not work is release work; the report defaults it to after the release. Narrowing the behavior is the owner's call. | `file:line`; D141 | Options for the owner: (a) a release quest: a token join takes seeds from multicast, and the VM formation keeps a multicast row; (b) keep F6 after the release and narrow D141 and `cluster-membership.md` M2 to `--seed`, the report saying so | | |
 | G10 | no | nit | this branch | `docs/gates/cluster-release.md:23-24`, `:293-294` | A6 (R6, migration under the old load) and A7 (R7, the journal's cost) are open, and the report says so: the gate cannot be accepted on them until they run. | | None here | | |
 
-What is right: the fault tiers' shape (fresh 3-node clusters, seeded faults one node at a time, unique-value
-registers, a checker with linearizable and prefix levels) matches section 7 and D4; partitions on the VMs' L2
-(journal ruling 2) cut what the process tier cannot; R1 runs the Xapian-era checklist on both tiers; the soak tiers
-as `--later` checks that `release` reads at its own commit match D247 and the architecture review.
+Non-blocking notes, for the lead:
+
+- G3's first half, the exits at the final SIGTERM, is judged now (correctness C2): SIGSTOP seed 17's -9 failed the
+  seed. The `sigterm` tier (a restart under writes) is still unbuilt.
+- G2 shows in the sample itself. kill9 seeds 1-6 at `--budget 14` ran five seeds and skipped seed 6 (correctness
+  C9), because 6 seeds of up to 172 s do not fit 14 minutes. Size the full tiers' jobs from these seed times
+  (4 kill9 seeds, or 6 SIGSTOP seeds, a 15-minute job).
+- `gate_linux.sh:42` `tar -xmf` is the right mechanism: fresh file times make ninja recompile every unit, and
+  ccache, keyed by content, keeps that cheap and cannot return another tree's object. The persistent VM build
+  directory stays shared between quests, serialized by `linux/.lock`.
 
 ## Not run
 
-- No probe job for G1 (a VM partition job with pinned minority clients) or G2 (a 200-seed run); G2 rests on the
-  sample's seed times. G3 to G8 are design gaps, unprobed.
-- The `--later` tiers at any commit.
+- No probe job for this lens. CI at the head was running. The `--later` tiers at any commit. G3 to G8 stay design
+  gaps, unprobed.
