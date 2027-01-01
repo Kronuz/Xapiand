@@ -9,9 +9,6 @@ round at <sha>, waiting on jobs <ids>, ready for review, fixing <findings>, bloc
 
 ## Doing
 
-One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
-- Fix and evidence rounds: Evidence below; the first fix commit was Xapiand:5430031d9.
-
 ## Next
 
 1. The lead lands once A4's TSan rerun (8368c1) and CI pass (State).
@@ -30,10 +27,6 @@ client's document or the schema.
    retries a conflict CONFLICT_RETRIES (10) times (:918-919). N-1 rival saves of identical content can make one
    lose 10 times: its version_conflict, with the settings document's version (12, 13), leaves follow_record_impl
    (no retry of its own) and write_document_view answers the client's fresh PUT 409.
-
-Why a count is wrong: the rival is not the client's write and its content is the same; each conflict means another
-save already landed what this one wanted. The answer to a lost save is to re-read and re-decide (nothing left to
-save), not to try the same blind merge again a fixed number of times while N savers race.
 
 A second effect of the same shape (tests/test_put_fresh_http.py, every document a new field): the schema's offer
 in prepare (handler.cc:551-561) loses to concurrent offers of other fields and gives up after SCHEMA_RETRIES (10):
@@ -82,7 +75,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | A1 | [artifact] `.campaign/xapiand/journal/put-fresh-409.md` "Cause (A1)", from the R8 driver's local repro with markers (r8/out-mark) |
 | A2 | 261231-155827-54eefb test_put_fresh_http at head; 261231-052224-2e6bb2 fails-without at mutant/put-fresh-409-r2 (Xapiand:a5dce4a5e: every fix reverted, tests and switches kept); the relay's: 261231-155829-f75973 test_relay_deadline_http at head, 261231-052246-9bcd87 fails-without at the mutant (local: 34 ok at the fix, 13 FAIL at the mutant: 504, stored after) |
 | A3 | 261231-155828-f66623 test_put_fresh_node at head; 261231-052235-2e47fa fails-without at the mutant; no count raised, no bound widened (SCHEMA_RETRIES removed, the write's own deadline; reply_allowance is the lead's ruled constant) |
-| A4 | 261231-133010-6db2b3 TSan 25x of test_put_fresh_{http,node}, test_relay_deadline_http, restore_batch, indexing_restructure_{apply,counted,turn}; local repro shape 0 of 5184 PUTs 504 (before 32 of 2592) |
+| A4 | 261231-155830-8368c1 TSan 25x of test_put_fresh_{http,node}, test_relay_deadline_http, restore_batch, indexing_restructure_{apply,counted,turn}; local repro shape 0 of 5184 PUTs 504 (before 32 of 2592) |
 | A5 | CI on the pushed branch at f010e5830+; request_deadline_waits waits on the docs (Blocked on) |
 
 Findings for the lead:
