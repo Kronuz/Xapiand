@@ -1,6 +1,6 @@
 # tsan-unit-races: journal
 
-State: waiting on jobs (evidence round at 5b72f02cd; ids follow): the lead reruns the evidence after merging master with put-fresh-409 landed (Xapiand:a5d7b187c changed src/**), then CI.
+State: waiting on jobs 261231-233755-0e79db 261231-233756-b78aef 261231-233756-d3666b 261231-233757-338294 261231-233757-68f116 and CI (the lead's reruns after merging master with put-fresh-409 landed, Xapiand:a5d7b187c).
 Quest: .campaign/xapiand/quests/tsan-unit-races.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
