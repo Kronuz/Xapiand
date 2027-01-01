@@ -132,10 +132,10 @@
       "extend": 3
     },
     "cluster-gate": {
-      "at": 1798685567.4119911,
+      "at": 1798773126.139956,
       "base": {
-        "correctness": 0,
-        "design": 0
+        "correctness": 2,
+        "design": 2
       },
       "decisions": [
         {
@@ -154,9 +154,18 @@
           "at": "2026-12-30T20:52:48",
           "was": "converge cluster-gate: its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept cluster-gate design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge cluster-gate --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/cluster-gate-architecture.md (templates/architecture.md), which the decision cites",
           "what": "split A4 into cluster-gate-sim"
+        },
+        {
+          "architecture": "a6bd25bbbf574e60b8bf50fcb6ccd20d71103704",
+          "at": "2026-12-31T21:12:09",
+          "was": "converge cluster-gate: a blocking correctness finding of class 'check fails closed' again, after an earlier round's. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge cluster-gate --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/cluster-gate-architecture.md (templates/architecture.md), which the decision cites",
+          "what": "ruling: Per the architecture review at Xapiand:a6bd25bbb (.campaign/xapiand/reviews/cluster-gate-architecture.md): delete the report's hand-written verdict (the Rows table's State column, Gate sample, Jobs, Verdict); add no generator. The tool's fail-closed criteria are the gate's only verdict: each sample tier is one job whose exit is the tier's verdict (kill9 and SIGSTOP seeds 1-20 each as one job, partition seeds 1-5, power loss seeds 3 and 4 in one job); a failure clears only by a code change or a recorded land --waive. C10's class ends by keying gate builds by their builder: the build key covers gate.sh and gate_linux.sh, key() fails when git fails, every job that runs a gate-built binary declares that list in --inputs; selftest mode buildkey proves both. The harness and the verdict-free report land now as an increment (land --upto) after a master merge, CI and the cluster check; F10 splits to its own release quest, root cause first; the verdict run waits on F10's quest and deposed-turn-held; G2 (tier bounds) is the owner's.; the count resets after a design-lens APPROVE reviewed after it"
         }
       ],
-      "evidence": 6
+      "evidence": 11,
+      "ruling": {
+        "text": "Per the architecture review at Xapiand:a6bd25bbb (.campaign/xapiand/reviews/cluster-gate-architecture.md): delete the report's hand-written verdict (the Rows table's State column, Gate sample, Jobs, Verdict); add no generator. The tool's fail-closed criteria are the gate's only verdict: each sample tier is one job whose exit is the tier's verdict (kill9 and SIGSTOP seeds 1-20 each as one job, partition seeds 1-5, power loss seeds 3 and 4 in one job); a failure clears only by a code change or a recorded land --waive. C10's class ends by keying gate builds by their builder: the build key covers gate.sh and gate_linux.sh, key() fails when git fails, every job that runs a gate-built binary declares that list in --inputs; selftest mode buildkey proves both. The harness and the verdict-free report land now as an increment (land --upto) after a master merge, CI and the cluster check; F10 splits to its own release quest, root cause first; the verdict run waits on F10's quest and deposed-turn-held; G2 (tier bounds) is the owner's."
+      }
     },
     "consensus-snapshot-progress": {
       "at": 1798086999.131606,
@@ -21916,6 +21925,125 @@
         "todo": "9ba6bf87"
       },
       "text": "to do, critical path first:\ntodo: review cluster-gate (its journal says waiting on jobs 261231-193607-a3c6e0 261231-193607-430b09 261231-193607-7e9fe1 261231-193608-9cdd21 (the lead's VM rerun at 0798ac914, gate_linux.sh unpacking with tar -m, answering torn-founding's finding): Linux build, partition, VM checklist, power loss seed 3; seed 4 94121a kept (its inputs unchanged). The host jobs of the round at 1346ff323 stand.; then launch its correctness and design review; required probes, the last round's Not run: correctness: - The partition tier and the VM checklist at any commit (VM jobs); C1's partition half rests on `file:line`. - The power-loss tier beyond reading its logs and code; C6 was not probed. - Probe 261231-172712-241890 and acceptance 261231-172714-3bd683 (both at Xapiand:a93e42475683, 60 minutes) were queued behind 15 jobs at 17:49 when this was written: their results are the next round's required evidence. C2's (a) to (c) rest on `file:line` until the probe reports; a probe that passes what it must fail confirms them. - The round at the head (ddee24d72: host build done, the rest queued) and CI at the head (running).; design: - No probe job for G1 (a VM partition job with pinned minority clients) or G2 (a 200-seed run); G2 rests on the sample's seed times. G3 to G8 are design gaps, unprobed. - The `--later` tiers at any commit.; new): `campaign set cluster-gate status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T21:00:24",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T21:00:24",
+      "by": "campaign",
+      "closed": "architect review running (fresh Opus, max); the converge ruling cites it when committed",
+      "id": "msg-1699",
+      "settles": {
+        "todo": "999c12d4"
+      },
+      "text": "to do, critical path first:\ntodo: converge cluster-gate (a blocking correctness finding of class 'check fails closed' again, after an earlier round's. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge cluster-gate --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/cluster-gate-architecture.md (templates/architecture.md), which the decision cites; listed 21 min): `campaign converge cluster-gate --ruling TEXT`"
+    },
+    {
+      "at": "2026-12-31T20:39:58",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1697"
+    },
+    {
+      "at": "2026-12-31T20:55:58",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1698"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T21:13:27",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T21:13:27",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: drain-lull installed; merge-keeps-review queued",
+      "id": "msg-1700",
+      "notice": "skill landed 8a647f87b0ecdff486e300c0f8a8c9029620bdbb",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:8a647f8 campaign: land drain-lull (#98)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T21:14:23",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T21:14:23",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: drain-lull installed; merge-keeps-review queued",
+      "id": "msg-1701",
+      "notice": "skill installed 8a647f87b0ecdff486e300c0f8a8c9029620bdbb",
+      "text": "campaign skill: agent-campaign:8a647f8 installed here, 1 commit: agent-campaign:8a647f8 campaign: land drain-lull (#98)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T21:14:37",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T21:14:37",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "noted: drain-lull installed; merge-keeps-review queued",
+      "id": "msg-1702",
+      "origin": "campaign-v3",
+      "text": "campaign-v3: installed agent-campaign:8a647f8 (dotfiles, drain-lull), worker restarted. 1. A not-yet-due drain no longer waits up to 20 min on an idle host for a lull that a light job held back for it prevents: light work that could not start before the drain ends (held for it, or --after it) now counts toward the lull. 2. Lull and due drains take one fair order across campaigns, the turn counted from when the first waiting drain became ready (the 2026-11-30 replay: xapiand's drain 5.1 min past its due, was 11.5). 3. idle.log names what a claimed drain waits on (build or light), not \"due\". Known, hunt rows: a full batch with no light work to yield still takes drains shortest first. Also queued: files-append (Detent msg-855, running now) and merge-keeps-review (Xapiand msg-863, after meta-off-main-fixes)."
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T21:15:55",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T21:15:55",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1703",
+      "items": {
+        "blob-get-after-relaunch": "frees src/database/blob*, tests/test_blob*, tests/cluster/test_blob*, docs/mechanisms/blob* for blob-get-after-relaunch"
+      },
+      "settles": {
+        "start": [
+          "blob-get-after-relaunch"
+        ]
+      },
+      "text": "set blob-get-after-relaunch: unlocks frees src/database/blob*, tests/test_blob*, tests/cluster/test_blob*, docs/mechanisms/blob* for blob-get-after-relaunch"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T22:35:17",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T22:35:17",
+      "by": "lead",
+      "closed": "noted: completion quest hunt-open-replaced-name; Xapiand keeps its deadline-bounded reopen until the next completion pin bump",
+      "id": "msg-1704",
+      "text": "Detent lead: msg-1770 (completion open_file vs a replace) is quest hunt-open-replaced-name in Kronuz/completion: an existing-name open whose inode shows st_nlink 0 reopens the name (bounded), then throws std::system_error(ENOENT); every other refusal unchanged. Keep read_stored's bounded reopen until your next completion pin bump."
+    },
+    {
+      "at": "2026-12-31T22:35:56",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1704"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T23:33:23",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T23:33:22",
+      "by": "campaign",
+      "closed": "landed Xapiand:a5d7b187c",
+      "id": "msg-1705",
+      "settles": {
+        "todo": "4cf06ab8"
+      },
+      "text": "to do, critical path first:\ntodo: land put-fresh-409 (nothing keeps it from landing; new): `campaign land put-fresh-409`"
     }
   ],
   "pins": [
@@ -23404,6 +23532,45 @@
       "status": "landed",
       "title": "Audit behavior changes since alpha.10",
       "updated": "2026-11-08T15:40:01"
+    },
+    "blob-get-after-relaunch": {
+      "accepted": {},
+      "after": [],
+      "base": "28684dcbfd823bc82e5631b12ed1495f521df326",
+      "branch": "quest/xapiand/blob-get-after-relaunch",
+      "checks": [
+        {
+          "cmd": "ci:CI",
+          "level": "light",
+          "minutes": 60,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/database/blob*",
+        "tests/test_blob*",
+        "tests/cluster/test_blob*",
+        "docs/mechanisms/blob*"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "parked": "2026-12-31T22:35:14",
+      "provides": [],
+      "reason": "the fix is in src/database/shard_group.cc, held by tsan-unit-races (CI running); the set widens when it lands",
+      "repo": ".",
+      "risk": "high",
+      "status": "blocked",
+      "title": "A GET after a kill9 relaunch never answers 500 on a journal file",
+      "until": [
+        "tsan-unit-races"
+      ],
+      "updated": "2026-12-31T22:35:14",
+      "worktree": "../Xapiand-wt/xapiand/blob-get-after-relaunch"
     },
     "blob-read-at-catchup": {
       "accepted": {
@@ -28206,7 +28373,298 @@
       "worktree": ""
     },
     "cluster-gate": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-31T22:06:04",
+          "base": "cd2f68a576db39152d5e945e037918cf5fd8fc27",
+          "blobs": {
+            "docs/gates/cluster-release.md": "100644:688019e524add4aa5673b413d2a11e71b784116e",
+            "harness/cluster/cluster.py": "100755:f597b2e243f10b89b71a7fee8a733d9ab6b5e299",
+            "harness/cluster/gate.sh": "100755:bc61e8f3fc9979ca1e1ac0178cd5677792bcc2e4",
+            "harness/cluster/gate_faults.py": "100644:7967c034f61152c70db2af511c65955348170d6e",
+            "harness/cluster/gate_linux.sh": "100755:f2bb14817b6e13ab648abed053031fe4d2f9f619",
+            "harness/cluster/gate_selftest.py": "100644:8477d6f0999878d556ad0d38cc2bc3ec30be9b84",
+            "harness/cluster/gate_stalejournal_probe.py": "100755:4e412fd9179e5059ca6f190042714feb203378dc",
+            "harness/cluster/gate_vm.py": "100644:45d0097876bc571ab9d7c5a97ef9f498258687e2",
+            "harness/power_loss_check.sh": "100755:f5ab9b76d09d52cbab238c40d64d030bd4bdf153"
+          },
+          "by": "review",
+          "commit": "f0f89281647b4d112733efb20fad79c91656b4bb",
+          "criteria": "0dddc6c3a3e0896d",
+          "diffs": {
+            "docs/gates/cluster-release.md": "27fe049f8ff8c95d",
+            "harness/cluster/cluster.py": "5a1db9fbdb8827a8",
+            "harness/cluster/gate.sh": "0d2ce3c8177d7ebf",
+            "harness/cluster/gate_faults.py": "481ecc643fe9f41f",
+            "harness/cluster/gate_linux.sh": "9affe05990b922bd",
+            "harness/cluster/gate_selftest.py": "c5b6134e2f7e6cd4",
+            "harness/cluster/gate_stalejournal_probe.py": "67598641e32899ac",
+            "harness/cluster/gate_vm.py": "e1bc69b27d4618a2",
+            "harness/power_loss_check.sh": "56ea9cf248f453ae"
+          },
+          "findings": {
+            "C1": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'harness/cluster/gate.sh faults --help >/dev/null 2>&1; FAULTLAB_PYTHON=$PWD/harness/cluster/.faultlab/python /usr/local/bin/python3 -E -s harness/cluster/gate_selftest.py --bin $(harness/cluster/gate.sh bin host)'",
+                  "commit": "1ab032f681c6d960c5017901758613f253109d61",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "inputs": [
+                    "CMakeLists.txt",
+                    "cmake/**",
+                    "contrib/**",
+                    "src/**",
+                    "config.h.in",
+                    "package_config.h.in",
+                    "harness/cluster/gate.sh",
+                    "harness/cluster/gate_linux.sh",
+                    "harness/env.sh",
+                    "harness/cluster/run.sh",
+                    "harness/cluster/gate_faults.py",
+                    "harness/cluster/cluster.py",
+                    "harness/cluster/gate_selftest.py",
+                    "harness/cluster/gate_stalejournal_probe.py"
+                  ],
+                  "job": "261231-213135-7063f0",
+                  "level": "light",
+                  "seconds": 841.6,
+                  "state": "done",
+                  "what": "A2 gate_selftest, all 12 modes (buildkey included) at the converge increment, host build 261231-213104-51ba62"
+                }
+              ],
+              "kind": "defect",
+              "reproduced": false
+            },
+            "C10": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'harness/cluster/gate.sh faults --help >/dev/null 2>&1; FAULTLAB_PYTHON=$PWD/harness/cluster/.faultlab/python /usr/local/bin/python3 -E -s harness/cluster/gate_selftest.py --harness $JOB_REF_OLD/harness/cluster buildkey'",
+                  "commit": "1ab032f681c6d960c5017901758613f253109d61",
+                  "exit": 1,
+                  "host": "kronuz",
+                  "inputs": [
+                    "harness/cluster/gate.sh",
+                    "harness/env.sh",
+                    "harness/cluster/run.sh",
+                    "harness/cluster/gate_selftest.py"
+                  ],
+                  "job": "261231-213142-88c668",
+                  "level": "light",
+                  "seconds": 7.0,
+                  "state": "done",
+                  "what": "A2 selftest buildkey at a93e42475's harness: must fail (one linux key at 0798ac914^ and 0798ac914; a path with no git)"
+                }
+              ],
+              "kind": "gap",
+              "reproduced": false
+            },
+            "C2": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'harness/cluster/gate.sh faults --help >/dev/null 2>&1; FAULTLAB_PYTHON=$PWD/harness/cluster/.faultlab/python /usr/local/bin/python3 -E -s harness/cluster/gate_selftest.py --bin $(harness/cluster/gate.sh bin host)'",
+                  "commit": "1ab032f681c6d960c5017901758613f253109d61",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "inputs": [
+                    "CMakeLists.txt",
+                    "cmake/**",
+                    "contrib/**",
+                    "src/**",
+                    "config.h.in",
+                    "package_config.h.in",
+                    "harness/cluster/gate.sh",
+                    "harness/cluster/gate_linux.sh",
+                    "harness/env.sh",
+                    "harness/cluster/run.sh",
+                    "harness/cluster/gate_faults.py",
+                    "harness/cluster/cluster.py",
+                    "harness/cluster/gate_selftest.py",
+                    "harness/cluster/gate_stalejournal_probe.py"
+                  ],
+                  "job": "261231-213135-7063f0",
+                  "level": "light",
+                  "seconds": 841.6,
+                  "state": "done",
+                  "what": "A2 gate_selftest, all 12 modes (buildkey included) at the converge increment, host build 261231-213104-51ba62"
+                }
+              ],
+              "kind": "defect",
+              "reproduced": false
+            },
+            "C3": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'harness/cluster/gate.sh faults --help >/dev/null 2>&1; FAULTLAB_PYTHON=$PWD/harness/cluster/.faultlab/python /usr/local/bin/python3 -E -s harness/cluster/gate_selftest.py --bin $(harness/cluster/gate.sh bin host)'",
+                  "commit": "1ab032f681c6d960c5017901758613f253109d61",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "inputs": [
+                    "CMakeLists.txt",
+                    "cmake/**",
+                    "contrib/**",
+                    "src/**",
+                    "config.h.in",
+                    "package_config.h.in",
+                    "harness/cluster/gate.sh",
+                    "harness/cluster/gate_linux.sh",
+                    "harness/env.sh",
+                    "harness/cluster/run.sh",
+                    "harness/cluster/gate_faults.py",
+                    "harness/cluster/cluster.py",
+                    "harness/cluster/gate_selftest.py",
+                    "harness/cluster/gate_stalejournal_probe.py"
+                  ],
+                  "job": "261231-213135-7063f0",
+                  "level": "light",
+                  "seconds": 841.6,
+                  "state": "done",
+                  "what": "A2 gate_selftest, all 12 modes (buildkey included) at the converge increment, host build 261231-213104-51ba62"
+                }
+              ],
+              "kind": "defect",
+              "reproduced": false
+            },
+            "C4": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'harness/cluster/gate.sh faults --help >/dev/null 2>&1; FAULTLAB_PYTHON=$PWD/harness/cluster/.faultlab/python /usr/local/bin/python3 -E -s harness/cluster/gate_selftest.py --bin $(harness/cluster/gate.sh bin host)'",
+                  "commit": "1ab032f681c6d960c5017901758613f253109d61",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "inputs": [
+                    "CMakeLists.txt",
+                    "cmake/**",
+                    "contrib/**",
+                    "src/**",
+                    "config.h.in",
+                    "package_config.h.in",
+                    "harness/cluster/gate.sh",
+                    "harness/cluster/gate_linux.sh",
+                    "harness/env.sh",
+                    "harness/cluster/run.sh",
+                    "harness/cluster/gate_faults.py",
+                    "harness/cluster/cluster.py",
+                    "harness/cluster/gate_selftest.py",
+                    "harness/cluster/gate_stalejournal_probe.py"
+                  ],
+                  "job": "261231-213135-7063f0",
+                  "level": "light",
+                  "seconds": 841.6,
+                  "state": "done",
+                  "what": "A2 gate_selftest, all 12 modes (buildkey included) at the converge increment, host build 261231-213104-51ba62"
+                }
+              ],
+              "kind": "defect",
+              "reproduced": false
+            },
+            "C5": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'harness/cluster/gate.sh faults --help >/dev/null 2>&1; FAULTLAB_PYTHON=$PWD/harness/cluster/.faultlab/python /usr/local/bin/python3 -E -s harness/cluster/gate_selftest.py --bin $(harness/cluster/gate.sh bin host)'",
+                  "commit": "1ab032f681c6d960c5017901758613f253109d61",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "inputs": [
+                    "CMakeLists.txt",
+                    "cmake/**",
+                    "contrib/**",
+                    "src/**",
+                    "config.h.in",
+                    "package_config.h.in",
+                    "harness/cluster/gate.sh",
+                    "harness/cluster/gate_linux.sh",
+                    "harness/env.sh",
+                    "harness/cluster/run.sh",
+                    "harness/cluster/gate_faults.py",
+                    "harness/cluster/cluster.py",
+                    "harness/cluster/gate_selftest.py",
+                    "harness/cluster/gate_stalejournal_probe.py"
+                  ],
+                  "job": "261231-213135-7063f0",
+                  "level": "light",
+                  "seconds": 841.6,
+                  "state": "done",
+                  "what": "A2 gate_selftest, all 12 modes (buildkey included) at the converge increment, host build 261231-213104-51ba62"
+                }
+              ],
+              "kind": "defect",
+              "reproduced": false
+            },
+            "C9": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'harness/cluster/gate.sh faults --help >/dev/null 2>&1; FAULTLAB_PYTHON=$PWD/harness/cluster/.faultlab/python /usr/local/bin/python3 -E -s harness/cluster/gate_selftest.py --bin $(harness/cluster/gate.sh bin host)'",
+                  "commit": "1ab032f681c6d960c5017901758613f253109d61",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "inputs": [
+                    "CMakeLists.txt",
+                    "cmake/**",
+                    "contrib/**",
+                    "src/**",
+                    "config.h.in",
+                    "package_config.h.in",
+                    "harness/cluster/gate.sh",
+                    "harness/cluster/gate_linux.sh",
+                    "harness/env.sh",
+                    "harness/cluster/run.sh",
+                    "harness/cluster/gate_faults.py",
+                    "harness/cluster/cluster.py",
+                    "harness/cluster/gate_selftest.py",
+                    "harness/cluster/gate_stalejournal_probe.py"
+                  ],
+                  "job": "261231-213135-7063f0",
+                  "level": "light",
+                  "seconds": 841.6,
+                  "state": "done",
+                  "what": "A2 gate_selftest, all 12 modes (buildkey included) at the converge increment, host build 261231-213104-51ba62"
+                }
+              ],
+              "kind": "gap",
+              "reproduced": false
+            }
+          },
+          "note": "",
+          "review": "184c0750e2552ed99fc34af3d133ca77776736ce",
+          "reviewed": "b2ad6664efd3774aedfac8de8ae184ca1909b090",
+          "verdict": "CHANGES"
+        },
+        "design": {
+          "at": "2026-12-31T22:03:52",
+          "base": "cd2f68a576db39152d5e945e037918cf5fd8fc27",
+          "blobs": {
+            "docs/gates/cluster-release.md": "100644:688019e524add4aa5673b413d2a11e71b784116e",
+            "harness/cluster/cluster.py": "100755:f597b2e243f10b89b71a7fee8a733d9ab6b5e299",
+            "harness/cluster/gate.sh": "100755:bc61e8f3fc9979ca1e1ac0178cd5677792bcc2e4",
+            "harness/cluster/gate_faults.py": "100644:7967c034f61152c70db2af511c65955348170d6e",
+            "harness/cluster/gate_linux.sh": "100755:f2bb14817b6e13ab648abed053031fe4d2f9f619",
+            "harness/cluster/gate_selftest.py": "100644:8477d6f0999878d556ad0d38cc2bc3ec30be9b84",
+            "harness/cluster/gate_stalejournal_probe.py": "100755:4e412fd9179e5059ca6f190042714feb203378dc",
+            "harness/cluster/gate_vm.py": "100644:45d0097876bc571ab9d7c5a97ef9f498258687e2",
+            "harness/power_loss_check.sh": "100755:f5ab9b76d09d52cbab238c40d64d030bd4bdf153"
+          },
+          "by": "review",
+          "commit": "f0f89281647b4d112733efb20fad79c91656b4bb",
+          "criteria": "0dddc6c3a3e0896d",
+          "diffs": {
+            "docs/gates/cluster-release.md": "27fe049f8ff8c95d",
+            "harness/cluster/cluster.py": "5a1db9fbdb8827a8",
+            "harness/cluster/gate.sh": "0d2ce3c8177d7ebf",
+            "harness/cluster/gate_faults.py": "481ecc643fe9f41f",
+            "harness/cluster/gate_linux.sh": "9affe05990b922bd",
+            "harness/cluster/gate_selftest.py": "c5b6134e2f7e6cd4",
+            "harness/cluster/gate_stalejournal_probe.py": "67598641e32899ac",
+            "harness/cluster/gate_vm.py": "e1bc69b27d4618a2",
+            "harness/power_loss_check.sh": "56ea9cf248f453ae"
+          },
+          "findings": {},
+          "note": "",
+          "review": "5c5f6597e77c1142df09b8a8624411508cc10d07",
+          "reviewed": "",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [
         "strata-journal-behind"
       ],
@@ -28508,9 +28966,9 @@
       "provides": [],
       "repo": ".",
       "risk": "critical",
-      "status": "active",
+      "status": "review",
       "title": "The release's cluster gate",
-      "updated": "2026-12-31T19:37:29",
+      "updated": "2026-12-31T22:06:04",
       "worktree": "../Xapiand-wt/xapiand/cluster-gate"
     },
     "cluster-gate-rows": {
@@ -59798,18 +60256,49 @@
         "tests/cluster/test_cluster_parity_parts.cc",
         "harness/async_allowlist.tsv"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-31T23:33:56",
+          "ci": {
+            "commit": "19282d0818894ce7d32b1d09b4a480ecfd0107b6",
+            "runs": [
+              53082616934
+            ]
+          },
+          "commit": "a5d7b187c33e3d4dcc3bdaf6079850db95e3885b",
+          "criteria": {
+            "A1": "[artifact] `.campaign/xapiand/journal/put-fresh-409.md` \"Cause (A1)\", from the R8 driver's local repro with markers (r8/out-mark)",
+            "A2": "261231-155827-54eefb, 261231-155829-f75973; fails without: 261231-011450-4343ef, 261231-052224-2e6bb2, 261231-052246-9bcd87",
+            "A3": "261231-155828-f66623; fails without: 261231-011456-2849ac, 261231-052235-2e47fa",
+            "A4": "261231-155830-8368c1",
+            "A5": "CI green at 19282d081889"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:Build + unit + smoke",
+              "commit": "19282d0818894ce7d32b1d09b4a480ecfd0107b6",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "b33f15f72516f2fdf46ff1c8307db9872a18081e",
+          "reason": "",
+          "tested": "19282d0818894ce7d32b1d09b4a480ecfd0107b6"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "landed",
       "title": "A PUT of a new document id is stored, never answered 409 version mismatch",
-      "updated": "2026-12-31T16:03:26",
+      "updated": "2026-12-31T23:34:14",
       "worktree": "../Xapiand-wt/xapiand/put-fresh-409"
     },
     "query-dsl-fixes": {

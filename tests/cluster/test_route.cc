@@ -95,7 +95,7 @@ rpc::Failure status(rpc::Status s, std::string text = {}, NodeId leader = 0) {
 class FakeGroup final : public cluster::LocalWrites {
   public:
 	FakeGroup(World& world, NodeId self) : world_(world), self_(self) {}
-	task::task<Served> serve(rpc::Relayed request, std::string body) override {
+	task::task<Served> serve(rpc::Relayed request, std::string body, rpc::Clock::time_point) override {
 		std::shared_ptr<task::event> stall;
 		std::chrono::milliseconds slow{0};
 		{
@@ -136,7 +136,7 @@ class FakeGroup final : public cluster::LocalWrites {
 		}
 		co_return s;
 	}
-	task::task<Served> serve_stream(rpc::Relayed request, std::shared_ptr<cluster::StreamedBody> body) override {
+	task::task<Served> serve_stream(rpc::Relayed request, std::shared_ptr<cluster::StreamedBody> body, rpc::Clock::time_point) override {
 		{
 			std::lock_guard hold(world_.mutex);
 			++world_.streamed[self_];

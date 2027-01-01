@@ -23,9 +23,10 @@
 #include "server/http_relay.h"
 
 #include <charconv>     // for std::from_chars
+#include <chrono>       // for std::chrono::steady_clock
 #include <cstdint>      // for std::uint16_t, std::uint64_t
 #include <exception>    // for std::exception_ptr, std::current_exception
-#include <memory>       // for std::shared_ptr
+#include <memory>       // for std::shared_ptr, std::get_deleter
 #include <optional>     // for std::optional
 #include <string>       // for std::to_string
 #include <string_view>  // for std::string_view
@@ -39,12 +40,20 @@ namespace {
 // The group a relayed request was routed to, a header only the relay sets.
 constexpr std::string_view GROUP_HEADER = "X-Xapiand-Group";
 
-// The marker a relayed request carries in its user data, which nothing else in Xapiand sets.
-const std::shared_ptr<void>&
-relay_marker()
+// What a relayed request carries in its user data: the deadline it runs by. Its deleter's type tells it from any
+// other user data, which the pointer, type-erased, cannot.
+struct RelayMark {
+	std::chrono::steady_clock::time_point deadline;
+};
+
+struct RelayMarkDelete {
+	void operator()(RelayMark* mark) const noexcept { delete mark; }
+};
+
+const RelayMark*
+mark_of(const http::Request& request) noexcept
 {
-	static const std::shared_ptr<void> marker = std::make_shared<int>(0);
-	return marker;
+	return std::get_deleter<RelayMarkDelete>(request.user_data) != nullptr ? static_cast<const RelayMark*>(request.user_data.get()) : nullptr;
 }
 
 // The answer as the service gives it, kept instead of sent.
@@ -98,7 +107,17 @@ pump(std::shared_ptr<cluster::StreamedBody> from, std::shared_ptr<http::BodyStre
 bool
 relayed(const http::Request& request) noexcept
 {
-	return request.user_data == relay_marker();
+	return mark_of(request) != nullptr;
+}
+
+
+std::optional<std::chrono::steady_clock::time_point>
+relayed_deadline(const http::Request& request) noexcept
+{
+	if (const auto* mark = mark_of(request)) {
+		return mark->deadline;
+	}
+	return std::nullopt;
 }
 
 
@@ -122,21 +141,23 @@ HttpRelay::HttpRelay(http::HttpHandler& service, std::vector<task::asio_schedule
 
 
 task::task<cluster::Served>
-HttpRelay::serve(cluster::rpc::Relayed request, std::string body)
+HttpRelay::serve(cluster::rpc::Relayed request, std::string body, cluster::rpc::Clock::time_point deadline)
 {
-	co_return co_await run(std::move(request), std::move(body), nullptr);
+	co_return co_await run(std::move(request), std::move(body), nullptr, deadline);
 }
 
 
 task::task<cluster::Served>
-HttpRelay::serve_stream(cluster::rpc::Relayed request, std::shared_ptr<cluster::StreamedBody> body)
+HttpRelay::serve_stream(cluster::rpc::Relayed request, std::shared_ptr<cluster::StreamedBody> body,
+	cluster::rpc::Clock::time_point deadline)
 {
-	co_return co_await run(std::move(request), {}, std::move(body));
+	co_return co_await run(std::move(request), {}, std::move(body), deadline);
 }
 
 
 task::task<cluster::Served>
-HttpRelay::run(cluster::rpc::Relayed request, std::string body, std::shared_ptr<cluster::StreamedBody> stream)
+HttpRelay::run(cluster::rpc::Relayed request, std::string body, std::shared_ptr<cluster::StreamedBody> stream,
+	cluster::rpc::Clock::time_point deadline)
 {
 	const auto home = task::current();
 	auto* host = dynamic_cast<engine::AsioHost*>(engine::Host::current());
@@ -177,7 +198,7 @@ HttpRelay::run(cluster::rpc::Relayed request, std::string body, std::shared_ptr<
 		hreq.headers.emplace_back(GROUP_HEADER, std::to_string(request.group));
 	}
 	hreq.body = std::move(body);
-	hreq.user_data = relay_marker();
+	hreq.user_data = std::shared_ptr<RelayMark>(new RelayMark{deadline}, RelayMarkDelete{});
 	hreq.set_scheduler(reactor);
 	hreq.extension = service_.create_extension(hreq);
 

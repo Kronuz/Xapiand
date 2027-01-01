@@ -28,12 +28,14 @@
 
 #pragma once
 
-#include <atomic>   // for std::atomic
-#include <cstddef>  // for std::size_t
-#include <cstdint>  // for std::uint64_t
-#include <memory>   // for std::shared_ptr
-#include <string>   // for std::string
-#include <vector>   // for std::vector
+#include <atomic>    // for std::atomic
+#include <chrono>    // for std::chrono::steady_clock
+#include <cstddef>   // for std::size_t
+#include <cstdint>   // for std::uint64_t
+#include <memory>    // for std::shared_ptr
+#include <optional>  // for std::optional
+#include <string>    // for std::string
+#include <vector>    // for std::vector
 
 #include "cluster/write_route.h"  // for cluster::LocalWrites, cluster::Served
 #include "http_handler.h"         // for http::HttpHandler
@@ -47,20 +49,25 @@ bool relayed(const http::Request& request) noexcept;
 // routing"); 0 for any other request.
 std::uint64_t relayed_group(const http::Request& request) noexcept;
 
+// The deadline a relayed request runs by, its relay's (cluster::LocalWrites::serve); none for any other request.
+std::optional<std::chrono::steady_clock::time_point> relayed_deadline(const http::Request& request) noexcept;
+
 class HttpRelay final : public cluster::LocalWrites {
 public:
 	// `reactors`: the HTTP reactors' schedulers, where a relay that arrives off them runs; `service` and
 	// they outlive the relay.
 	HttpRelay(http::HttpHandler& service, std::vector<task::asio_scheduler*> reactors);
 	// From any scheduler, resumed on the caller's: the request's answer, or not_leader with the leader the
-	// shard's group knows when this node holds a replica that does not lead.
-	task::task<cluster::Served> serve(cluster::rpc::Relayed request, std::string body) override;
+	// shard's group knows when this node holds a replica that does not lead. The request's deadline is `deadline`.
+	task::task<cluster::Served> serve(cluster::rpc::Relayed request, std::string body, cluster::rpc::Clock::time_point deadline) override;
 	// The same with a body that streams in (forward_write past the buffered bound): the view reads it as its
 	// Request::body_stream, as it reads a client's.
-	task::task<cluster::Served> serve_stream(cluster::rpc::Relayed request, std::shared_ptr<cluster::StreamedBody> body) override;
+	task::task<cluster::Served> serve_stream(cluster::rpc::Relayed request, std::shared_ptr<cluster::StreamedBody> body,
+		cluster::rpc::Clock::time_point deadline) override;
 
 private:
-	task::task<cluster::Served> run(cluster::rpc::Relayed request, std::string body, std::shared_ptr<cluster::StreamedBody> stream);
+	task::task<cluster::Served> run(cluster::rpc::Relayed request, std::string body, std::shared_ptr<cluster::StreamedBody> stream,
+		cluster::rpc::Clock::time_point deadline);
 
 	http::HttpHandler& service_;
 	std::vector<task::asio_scheduler*> reactors_;
