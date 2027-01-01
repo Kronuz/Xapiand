@@ -1,6 +1,6 @@
 # torn-founding: journal
 
-State: waiting on jobs (evidence round at c3acd0cfe; ids follow): the lead reruns the evidence after merging master with put-fresh-409 landed (Xapiand:a5d7b187c changed src/**), then CI.
+State: waiting on jobs 261231-233822-a57ae4 261231-233823-be0af8 261231-233824-319e71 and CI (the lead's reruns after merging master with put-fresh-409 landed, Xapiand:a5d7b187c).
 Quest: .campaign/xapiand/quests/torn-founding.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
