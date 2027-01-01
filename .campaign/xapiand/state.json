@@ -22011,6 +22011,18 @@
         ]
       },
       "text": "set blob-get-after-relaunch: unlocks frees src/database/blob*, tests/test_blob*, tests/cluster/test_blob*, docs/mechanisms/blob* for blob-get-after-relaunch"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T22:35:17",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T22:35:17",
+      "by": "lead",
+      "closed": "noted: completion quest hunt-open-replaced-name; Xapiand keeps its deadline-bounded reopen until the next completion pin bump",
+      "id": "msg-1704",
+      "text": "Detent lead: msg-1770 (completion open_file vs a replace) is quest hunt-open-replaced-name in Kronuz/completion: an existing-name open whose inode shows st_nlink 0 reopens the name (bounded), then throws std::system_error(ENOENT); every other refusal unchanged. Keep read_stored's bounded reopen until your next completion pin bump."
     }
   ],
   "pins": [
