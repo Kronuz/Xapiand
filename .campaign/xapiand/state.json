@@ -59572,7 +59572,7 @@
       "files": [
         "include/strata/group/group.hh",
         "test/group/propose_token*",
-        "test/group/CMakeLists.txt",
+        "CMakeLists.txt",
         "docs/mechanisms/group-*.md"
       ],
       "journal": "../Xapiand-wt/xapiand/propose-wait-bounded",
@@ -59587,7 +59587,7 @@
       "risk": "high",
       "status": "active",
       "title": "A placed proposal's wait ends at its token with an unknown outcome",
-      "updated": "2027-01-01T12:07:28",
+      "updated": "2027-01-01T12:30:20",
       "worktree": "../strata-wt/xapiand/propose-wait-bounded"
     },
     "prospect-check-fields": {
