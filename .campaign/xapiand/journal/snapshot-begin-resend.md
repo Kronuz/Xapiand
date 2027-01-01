@@ -1,6 +1,6 @@
 # snapshot-begin-resend: journal
 
-State: evidence round at consensus:3ffcd17
+State: waiting on jobs (evidence round at consensus:3ffcd17; ids follow) 270101-164958-e1895b 270101-165005-7bb185 270101-165010-2b9594 270101-165016-75ca55 270101-165021-7ec331 270101-165028-f463a4 270101-165035-1efc81 270101-165043-8271d1
 Quest: .campaign/xapiand/quests/snapshot-begin-resend.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -29,7 +29,8 @@ round at <sha>, waiting on jobs <ids>, ready for review, fixing <findings>, bloc
 
 ## Next
 
-1. Submit the round's evidence at 3ffcd17, push the branch, State "waiting on jobs ...".
+1. When the jobs end: fill the Evidence rows from their results; all passed, State "ready for review";
+   a failure, reproduce it in `build-iter` (a TSan one: check it at main's commit first).
 
 ## Blocked on
 
@@ -45,9 +46,9 @@ Nothing.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | <pending this round> |
-| A2 | <pending this round> |
-| A3 | <pending this round> |
+| A1 | 270101-164958-e1895b `first_flight_lost` at 3ffcd17 (pending); 270101-165005-7bb185 fails-without at the no-resend mutant d9fa12b (pending) |
+| A2 | 270101-165010-2b9594 `first_flight_unanswered` + `snapshot_begin_repeat` at 3ffcd17 (pending); 270101-165016-75ca55 `unanswered` fails-without at d9fa12b (pending) |
+| A3 | 270101-165021-7ec331 plain set + host-transport snapshot cases (pending); macOS TSan, D251 options, shards 270101-165028-f463a4, 270101-165035-1efc81, 270101-165043-8271d1 (pending) |
 | A4 | docs/mechanisms/snapshot-channel.md, "The Begin resend": when, how often, until, its cost, and the receiver's answer to a repeat in each state (why it is safe), at consensus:3ffcd17 |
 | A5 | CI at the landed commit |
 
