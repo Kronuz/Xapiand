@@ -22745,6 +22745,19 @@
       "closed": "read: ci-check-names installed (dotfiles at dcf9e25); open quests keep ci:Build + unit + smoke, and A5 [ci] still covers every CI job",
       "id": "msg-1755",
       "text": "Your msg-895 (ci:CI matching no job of workflow CI) is fixed in ci-check-names, landed and installed (agent-campaign:30c5e10, dotfiles:dcf9e25): ci:CI now matches the CI workflow's jobs. The workaround can go."
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T15:24:17",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T15:24:17",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "read: ci-check-names installed (dotfiles at dcf9e25); open quests keep ci:Build + unit + smoke, and A5 [ci] still covers every CI job",
+      "id": "msg-1756",
+      "notice": "skill landed 30c5e10198bb5c4f4085572f9a980ee54b14ad7f",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, installed here: agent-campaign:30c5e10 campaign: land ci-check-names (#107)"
     }
   ],
   "pins": [
