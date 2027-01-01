@@ -59672,7 +59672,81 @@
       "updated": "2026-11-08T13:25:11"
     },
     "propose-wait-bounded": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2027-01-01T15:04:04",
+          "base": "3fc4fb58732a17f998865c36960ce186eef979b5",
+          "blobs": {
+            "CMakeLists.txt": "100644:9b792cdf11651cb575f8a8e618606e71a3a45bac",
+            "docs/mechanisms/group-propose-wait.md": "100644:3cd9387c648a026283e14d40c2933ea40c746488",
+            "include/strata/group/group.hh": "100644:9dec5df90d235947a4b1271439c7746a2aa0edf3",
+            "test/group/propose_token_test.cc": "100644:6934eb3d534983d503dc1c1a61e9fb1985ad71e6"
+          },
+          "by": "review",
+          "commit": "e848381a62be790b61a0150ee9a9392066513d46",
+          "criteria": "b1b441b6bd630f0e",
+          "diffs": {
+            "CMakeLists.txt": "f80264a4127f6f8f",
+            "docs/mechanisms/group-propose-wait.md": "66ee983bf3cda7f8",
+            "include/strata/group/group.hh": "9bc39c9d8e6551e2",
+            "test/group/propose_token_test.cc": "8f7c0d32413d8852"
+          },
+          "findings": {
+            "F1": {
+              "jobs": [
+                {
+                  "cmd": "ctest --test-dir build-tsan -R '^group_(propose_token|adopt_waiters|install|lifetime_reopen_turn|voters|close_mode)' --repeat until-fail:25 --output-on-failure -j3",
+                  "commit": "e848381a62be790b61a0150ee9a9392066513d46",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "inputs": [
+                    "include/**",
+                    "src/**",
+                    "test/**",
+                    "sim/**",
+                    "CMakeLists.txt"
+                  ],
+                  "job": "270101-132005-13d769",
+                  "level": "light",
+                  "seconds": 731.4,
+                  "state": "done",
+                  "what": "A3 (a): TSan 25x of group_propose_token (with suspend, race), adopt_waiters, install*, lifetime_reopen_turn, voters, close_mode at e848381a"
+                }
+              ],
+              "kind": "gap",
+              "reproduced": false
+            },
+            "F2": {
+              "jobs": [
+                {
+                  "cmd": "build/group_propose_token_test",
+                  "commit": "e848381a62be790b61a0150ee9a9392066513d46",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "inputs": [
+                    "include/**",
+                    "src/**",
+                    "test/**",
+                    "sim/**",
+                    "CMakeLists.txt"
+                  ],
+                  "job": "270101-131850-661326",
+                  "level": "light",
+                  "seconds": 1.4,
+                  "state": "done",
+                  "what": "A1: group_propose_token all six cases (deadline early suspend late read race) at the fix e848381a"
+                }
+              ],
+              "kind": "gap",
+              "reproduced": false
+            }
+          },
+          "note": "",
+          "review": "8da198be80fa845d0c2f319a04532a577dfd9e76",
+          "reviewed": "44af49ee3e6b9ce65bffd0e47bff211e675f55de",
+          "verdict": "CHANGES"
+        }
+      },
       "after": [],
       "base": "3fc4fb58732a17f998865c36960ce186eef979b5",
       "branch": "quest/xapiand/propose-wait-bounded",
@@ -59703,7 +59777,7 @@
       "risk": "high",
       "status": "review",
       "title": "A placed proposal's wait ends at its token with an unknown outcome",
-      "updated": "2027-01-01T12:33:39",
+      "updated": "2027-01-01T15:04:04",
       "worktree": "../strata-wt/xapiand/propose-wait-bounded"
     },
     "prospect-check-fields": {
