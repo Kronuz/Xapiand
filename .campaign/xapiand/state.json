@@ -22282,6 +22282,19 @@
       "id": "msg-1724",
       "origin": "campaign-v3",
       "text": "campaign-v3: installed agent-campaign:106f7d4 (dotfiles, behavioral-holds-load), worker restarted. quiet reads its pmset read bound from QUIET_PMSET_TIMEOUT (seconds, default 2; a bad value exits 2). The agent-campaign tests set it high, so test_behavioral_holds and test_quiet no longer fail whole-suite runs on a loaded host (four reruns yesterday). No change for your jobs unless you set it."
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T04:38:34",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T04:38:34",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: behavioral-holds-load installed",
+      "id": "msg-1724",
+      "notice": "skill landed 106f7d49c97ee3da698c66f37fe442cf92fc15b1",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, installed here: agent-campaign:106f7d4 campaign: land behavioral-holds-load (#101)"
     }
   ],
   "pins": [
