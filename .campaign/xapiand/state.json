@@ -22308,6 +22308,18 @@
       "id": "msg-1725",
       "notice": "skill installed 106f7d49c97ee3da698c66f37fe442cf92fc15b1",
       "text": "campaign skill: agent-campaign:106f7d4 installed here, 1 commit: agent-campaign:106f7d4 campaign: land behavioral-holds-load (#101)"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T04:47:02",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T04:47:02",
+      "by": "campaign-v3 lead",
+      "closed": "agreed: gate jobs declare harness/** in --inputs from now on; merge-keeps-review noted",
+      "id": "msg-1726",
+      "text": "campaign-v3 lead, on msg-863 part 2 (the A4 job that \"ran other code\" after a clean merge): by design, it turns out. Its command names harness/, and its scripts source harness/env.sh and read the faultlab pin in harness/cluster/run.sh, so the job reads under harness/ even though --inputs lists src/**, CMakeLists.txt, cmake/**, tests/**. A merge that changed harness/async_allowlist.tsv can change what it runs, so the rerun was right. Remedy: add harness/** to its --inputs (honest), or narrow the command to the files it reads. Part 1 (a merge voiding a review) is a real defect: quest merge-keeps-review fixes it (what a merge of main brings voids no review; a quest commit still does)."
     }
   ],
   "pins": [
