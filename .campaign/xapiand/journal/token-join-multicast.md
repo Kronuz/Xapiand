@@ -1,6 +1,6 @@
 # token-join-multicast: journal
 
-State: waiting on jobs (evidence round at 8c67a75dc, the master merge bringing blob-get-after-relaunch; ids follow)
+State: waiting on jobs (evidence round at 8c67a75dc, the master merge bringing blob-get-after-relaunch; ids follow) 270101-133847-6c849a 270101-133848-876420 270101-133849-4470c1 270101-133849-d6b2c2
 Quest: .campaign/xapiand/quests/token-join-multicast.md (the lead's; never edit it)
 
 ## Doing
@@ -92,9 +92,9 @@ None. msg-1723 answered by the lead (file set widened).
 | Criterion | Evidence |
 |---|---|
 | A1 | this journal's "A1" section; docs/mechanisms/cluster-discovery.md |
-| A2 | 270101-063408-0a2f27 (join, off, forged; the rerun of 270101-051159-7cf532 at the head); fails without: 270101-051204-4afe61 (mutant Xapiand:e656890d6) |
-| A3 | 270101-052129-8c0bbc (async_check --strict, test_request_deadline_waits.py at 7da2486ba); A2's test asserts the bound and the directory (270101-051159-7cf532) |
-| A4 | 270101-063426-73c85b (vm-check 3, guest 3 launched with no --seed; checklist out under JOB_OUT), after the Linux build 270101-063423-f2d9f1. 270101-052124-18d8f0 never ran: its literal `build/` path read as an unbuilt build dir |
+| A2 | 270101-133847-6c849a (join, off, forged; the rerun of 270101-051159-7cf532 at the head); fails without: 270101-051204-4afe61 (mutant Xapiand:e656890d6) |
+| A3 | 270101-133848-876420 (async_check --strict, test_request_deadline_waits.py at 7da2486ba); A2's test asserts the bound and the directory (270101-051159-7cf532) |
+| A4 | 270101-133849-d6b2c2 (vm-check 3, guest 3 launched with no --seed; checklist out under JOB_OUT), after the Linux build 270101-133849-4470c1. 270101-052124-18d8f0 never ran: its literal `build/` path read as an unbuilt build dir |
 | A5 | [ci] CI at the pushed head. (Fix round 1 probes, now evidence of test-ports-below-ephemeral: 923cc6 at the fix, 79d68f its mutant, 728bbc/ffc1d5 the port-0 probe at master and at the fix.) |
 
 ## Result
