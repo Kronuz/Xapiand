@@ -22230,6 +22230,30 @@
       "id": "msg-1720",
       "notice": "skill installed a128eba38cefc5441a5aacd4b2cfcea3c2284f2e",
       "text": "campaign skill: agent-campaign:a128eba installed here, 1 commit: agent-campaign:a128eba campaign: land files-append (#100)"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T02:24:09",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T02:24:09",
+      "by": "campaign",
+      "closed": "superseded",
+      "id": "msg-1709",
+      "items": {
+        "blob-get-after-relaunch": "blob-get-after-relaunch (until tsan-unit-races met: `campaign set blob-get-after-relaunch status=active`)",
+        "compat-xapiand": "frees src/server/http_utils.h for compat-xapiand",
+        "deposed-turn-held": "deposed-turn-held (until adopt-answers-waiters, blob-read-at-catchup, tsan-unit-races met: `campaign set deposed-turn-held status=active`)"
+      },
+      "settles": {
+        "start": [
+          "blob-get-after-relaunch",
+          "compat-xapiand",
+          "deposed-turn-held"
+        ]
+      },
+      "text": "tsan-unit-races landed: unlocks blob-get-after-relaunch (until tsan-unit-races met: `campaign set blob-get-after-relaunch status=active`); deposed-turn-held (until adopt-answers-waiters, blob-read-at-catchup, tsan-unit-races met: `campaign set deposed-turn-held status=active`); frees src/server/http_utils.h for compat-xapiand"
     }
   ],
   "pins": [
@@ -76230,18 +76254,49 @@
         "docs/design/cluster-membership.md",
         "docs/mechanisms/cluster-identity*"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2027-01-01T04:19:07",
+          "ci": {
+            "commit": "b92ae9f9e83761d769606abb58e23558e8c2e3ba",
+            "runs": [
+              53112799892
+            ]
+          },
+          "commit": "9576c37dc10e54177d8225520a43ac9c044e1e77",
+          "criteria": {
+            "A1": "the \"A1\" section above (identity.cc and consensus 1f288fc1 admission_join.h at file:line); docs/mechanisms/cluster-identity.md",
+            "A2": "270101-022541-6ad2b2; fails without: 261231-161107-a06b42",
+            "A3": "`.campaign/xapiand/journal/torn-founding.md`: \"## A3: no peer holds the cluster id before founding completes\" (identity.cc:317, server.cc:817-850)",
+            "A4": "270101-022545-f000a3",
+            "A5": "CI green at b92ae9f9e837"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:Build + unit + smoke",
+              "commit": "b92ae9f9e83761d769606abb58e23558e8c2e3ba",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "236750982f9217037fca41d0ed4f206b9a1759c2",
+          "reason": "",
+          "tested": "7f78e6ce5546fa776307ae52a19043e369021f51"
+        }
+      ],
       "lenses": [
         "durability"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "A node whose founding a power cut tore restarts and founds again",
-      "updated": "2027-01-01T00:27:57",
+      "updated": "2027-01-01T04:19:23",
       "worktree": "../Xapiand-wt/xapiand/torn-founding"
     },
     "traceback-arm64-unwind": {
