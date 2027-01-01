@@ -1,6 +1,6 @@
 # replica-missing-prefix: journal
 
-State: working: C2 (the ~60 s install); probe 270101-125452-b417a8 at the off-branch probe commit fa49e5135 (C1 waits on the owner, msg-1)
+State: blocked on lead: C2 is consensus's (a lost Begin that nothing resends, open a quest there); C1 waits on the owner (msg-1)
 Quest: .campaign/xapiand/quests/replica-missing-prefix.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -51,13 +51,32 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   270101-125452-b417a8 stamps: every transfer frame sent, taken or dropped (wake, gate, unhosted), every install
   fetch with its time, and each store and closing of a group, 30 rounds, all rounds' logs kept in
   ~/.scratch/xapiand/replica-missing-prefix/c2-probe/ (keep_logs.py).
+- Probe 270101-125452-b417a8 (probe commit fa49e5135): round 22 of 30 FAILED, missing [0, 1], the CI shape; its
+  logs and root are in ~/.scratch/xapiand/replica-missing-prefix/c2-probe/ (round-22, failed-stop_quorum_frozen.1l0rww2f;
+  clean.py prints the PROBE lines, begins.py lists Begins never Accepted). kept is group 1. Timeline (node1 leads):
+  13:18:13.718 flight 8d's Begin taken at node3's second life, staged (fetches 0-1 ms), node3 stopped mid-install at
+  13:18:13.76; 15.718 node1 Cancels 8d (node3's third life wakes kept and drops it, harmless); node3 admitted
+  19.246, kept open (store) 19.250, Ready 19.564; 20.846 node1 sends flight a9's Begin to node 3: node3's Groups never
+  sees it (no taken, woken, gated or unhosted line for a9, while kept is open and other frames arrive); 13:19:20.850
+  node1 Cancels a9, 60.004 s after its Begin: snapshot_timeout; 21.352 flight 54f's Begin, taken at once, Result
+  21.431 (80 ms). The reads of d0 and d1 (30 s each) fall in a9's 60 s. Across all 22 rounds this Begin is the only
+  one never Accepted (begins.py); every other Begin is Accepted within 1 s.
+- So C2: the transport lost one Begin between node1's HostTransport::send (Bulk lane, consensus
+  transport/host_transport_send.h:8, whose drops are counted and "Raft resends", host_transport.h:405-408) and
+  node3's deliver, and the snapshot channel sends a Begin once and waits for its Accepted
+  (consensus snapshot_channel.h:168-171, snapshot-channel.md "Nothing in the channel retransmits"), so only the
+  flight's timeout recovers it (core_drive.h:161, Timing::snapshot_timeout 60000, types.h:116). Not Xapiand's:
+  groups.cc handed the frame to the transport (the send line), and node3's Groups got nothing for it. The exact
+  drop inside the transport (the node3 link's rotation at its admission, 19.246, is the candidate) is consensus's to
+  place with its stats. A held-frames draft for groups.cc's wake drop (D6) is kept as
+  ~/.scratch/xapiand/replica-missing-prefix/held-transfers-draft.patch, not committed: the one transfer the wake
+  dropped (Cancel 8d) cost nothing, and a Begin resent by the channel would cover that site too.
 
 ## Next
 
-1. Read probe 270101-125452-b417a8 (~/.scratch/xapiand/replica-missing-prefix/c2-probe/round-NN/node*.log, PROBE
-   lines): the lost frame of the failing round (or of any round with a woken-dropped transfer), then the fix: a
-   transfer frame for a stored, closed group waits for its open (groups.cc), with a test that fails without it.
-2. After the lead rules and widens the file set: the A2 switch and test, then the fix (planned diff below).
+1. Lead: open the consensus quest for C2 (below) and message its lead; this quest then bumps consensus's pin (A4).
+2. After the owner rules C1 and the lead widens the file set: the A2 switch and test, then C1's fix (planned diff
+   below). A2's install-delay switch is not needed for C2.
 
 ## Blocked on
 
@@ -91,7 +110,15 @@ Planned diff (option 2), files to widen:
 - A2's held step: a test switch in src/cluster/groups.cc:328 (the fetch lane binding), XAPIAND_INSTALL_FETCH_DELAY_MS,
   delaying a learner's install fetches, so a restarted replica awaits its install for as long as the test holds it.
 - docs/mechanisms/shard-groups.md "Where the HTTP side routes" (in the set): the read row.
-C2 (the ~60 s) goes to consensus's lead with `campaign message` once the probe places it (A4), if it is there.
+C2 (the ~60 s) is consensus's (A4), for the lead to open there with this finding: an install's Begin lost below
+Groups (HostTransport, Bulk lane) is resent by nobody, so the flight waits its whole snapshot_timeout (60 s). Probe
+270101-125452-b417a8 round 22: Begin a9 sent 13:18:20.846, never delivered, Cancel 13:19:20.850; the next flight
+installs in 80 ms. Options there: 1. the sender resends its Begin until Accepted, each rpc_timeout or heartbeat
+(install-request.md already resends its request each heartbeat; a repeated identical Begin is taken,
+snapshot_channel.h:238-247); 2. a flight with no Accepted by an election timeout ends early (Unavailable) and
+retries; 3. the transport keeps a Bulk data frame across the link's rotation. Recommendation: 1, which also covers
+Xapiand's own drop of a transfer frame at a closed group's wake (groups.cc:355-367, D6). Also worth placing there:
+which transport step dropped it (stats.dropped per lane at node1, around node3's admission rotation).
 
 ## Evidence
 
@@ -104,7 +131,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | [artifact] this journal, "A1: the cause" below; repro 270101-104111-2733e9 (round 5 of 18 FAILED, missing [0, 1]), probe 270101-110219-fcd31f (the 404s before each install) |
+| A1 | [artifact] this journal, "A1: the cause" below; repro 270101-104111-2733e9 (round 5 of 18 FAILED, missing [0, 1]), probe 270101-110219-fcd31f (the 404s before each install), probe 270101-125452-b417a8 (C2: round 22 FAILED, the lost Begin's 60 s) |
 | A2 | <no evidence yet> |
 | A3 | <no evidence yet> |
 | A4 | <no evidence yet> |
@@ -127,8 +154,8 @@ No gap, no skipped entry: node3's replica held nothing of `kept` until its insta
   (docid 0 -> write_document_not_found, 404). The probe shows it in passing rounds: 4 of 9 rounds' first read of
   d0 at node3 answered 404 and turned 200 0.03-1.1 s later at the install's rename.
 - C2, the window's length: the install to the restarted node3 came ~60 s late in the failing rounds (consensus
-  Timing::snapshot_timeout 60000, include/consensus/types.h:116; the fetch lane's fetch_deadline is 30 s,
-  transport/host_transport.h:314). Which one: probe 270101-112801-fbaf61 (pending).
+  Timing::snapshot_timeout 60000, include/consensus/types.h:116): probe 270101-125452-b417a8 placed it, a Begin
+  lost in the transport and never resent (Doing, the probe's entry); not the fetch lane (fetches took 0-1 ms).
 - Ruled out: a log gap or an entry applied past one (the segment is the leader's bytes; install moves it whole,
   group-install.md); the hunt row's candidate F2 (the root copy a known pin's admission leaves stale): the replica
   was empty, whatever the root named; a read served from another state than the replica's (the 404s end exactly
@@ -162,4 +189,6 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 - Probes run from scratch scripts outside the checkout (probe.py wraps tcp.http_get and lists kept's files every
   20 ms; keep_failed.py keeps only the failing round's root): no test change for a probe.
-- 270101-112801-fbaf61 is the same probe forced once more, since 270101-110219-fcd31f passed 18 of 18.
+- 270101-112801-fbaf61 is the same probe forced once more, since 270101-110219-fcd31f passed 18 of 18 (it passed 18 of
+  18 too and kept no passing round's logs).
+- No groups.cc change for C2: the probe shows the lost frame below Groups; the wake-drop draft stays a scratch patch.
