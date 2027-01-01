@@ -60,6 +60,13 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   leader's log alone; pool.cc is back to master's. How it works: docs/mechanisms/pool-shutdown.md "A deposed turn
   holder". tests/test_deposed_turn_stress.sh: RUNS x COPIES with stalls, fails on a FAIL or a TSan report (A3).
 
+- CASE install at the fix, local (instrumented placement/checkpoint prints, never committed): with one restart, the
+  held write (dt index 3, term 1) answered 500 superseded: node2 led term 2 and cut its log at 8, but a follower that
+  kept its log (no checkpoint) could lead and append index 3. The test now restarts both followers a second time, each
+  closing at a checkpoint (node3 cut at 4..7), so any leader installs: run14 shows `installs=1 applied=7` at node1 and
+  the held write answers 503 "lost the write's outcome"; run15 (final shape, uninstrumented test) passes, 25 s. The
+  commit writes retry a transient 503 (tcp.landed): one right after the election answered 503 in 4 s.
+
 ## Next
 
 1. Local CASE install at the fix (build at strata 3fc4fb58); then the round's commit, State "evidence round at <sha>",
@@ -96,9 +103,21 @@ pass; CASE install runs 4-11 pass without reaching an install-covered placement 
 and what it leaves open. Results and how it works go in the docs of the repository it changed
 (docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
 
+## Open findings (for the lead)
+
+- F-superseded-500 (outside the file set: handler.cc, http_utils.h): a single-entry write whose placement another
+  term's entry took raises `cs::superseded` unmapped, a 500 "another term's entry committed at the placement"
+  (run12's held write). It applied nothing: a retryable 503 is right. Mapping it in propose_entry (in the set) would
+  leave handler.cc propose_final's `catch (superseded)` dead, so the fix is the lead's call: map both verdicts in
+  propose_entry and delete propose_final's catch (recommended), or map it in propose_command's single-entry path.
+
 ## Rulings I made
 
-- XAPIAND_TURN_HOLD stays in pool.cc's take_turn (in the file set): it holds a write's turn before its schema read;
-  documented in docs/mechanisms/pool-shutdown.md with tests/test_deposed_turn.py.
+- XAPIAND_TURN_HOLD lives in shard.cc write_document, past the schema record read and before the proposal (one
+  switch, one place; pool.cc is master's again); documented in docs/mechanisms/pool-shutdown.md.
+- compacted maps to `not_available` (503) with text naming the unknown outcome, not 504: the write route's 504 is
+  for a relayed call whose answer was lost in transit; here the replica itself cannot tell, and a versioned retry is
+  safe. The lead's ask was "an indeterminate 503".
+- A2's fails-without mutant is the old strata pin (b0e267e7) with everything else of the fix: the answer removed.
 - tests/test_deposed_turn.py is a direct-run probe (not in CMake: the root CMakeLists is blob-read-at-catchup's).
 - No Xapiand-side bound on the placed wait: it would widen a timeout over an unanswered waiter, not fix it.

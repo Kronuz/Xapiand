@@ -140,8 +140,9 @@ lane, which runs on this replica.
 - `tests/test_deposed_turn.py`: three nodes; the node leading `dt` is stopped past an election, then resumed
   deposed, and must read every later write within 16 s and stop within 40 s. CASE random does it each round under
   load; CASE install holds the leader's turn on a write past its schema record read while both followers are killed,
-  so the write places in the leader's log alone, then restarts them behind a checkpoint the deposed node can only
-  install, and the held write must answer.
+  so the write places in the leader's log alone; they restart, elect, commit past it and restart again, each
+  closing at a checkpoint that cuts its log, so the deposed node catches up only by an install, and the held write
+  must answer 2xx or an outcome-unknown 503.
 - Their switches: `XAPIAND_GROUP_APPLY_DELAY_US` slows each write's apply on the group's chore (shard_group.cc),
   `XAPIAND_CLOSE_COMMIT_HOLD_MS` holds the close chore's commit inside its chore scope (pool.cc, `h.commit`), and
   `XAPIAND_TURN_HOLD` (a file's path) holds the next group write that finds the file, in its turn before its

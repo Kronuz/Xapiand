@@ -46,7 +46,6 @@ import test_cluster_process as tcp
 
 STOPS = 6
 COMMITS = 4
-CUT_WAIT = 2.0
 TURN_HOLD = 0.3  # XAPIAND_TURN_HOLD_MS: below the election timeout (1 s), so the write places while it leads
 CASES = ("install", "random")
 KEYS = 8
@@ -96,7 +95,9 @@ def serves(p: tcp.Process, what: str, value: str | None = None) -> bool:
 def deposed_while_placed(nodes: dict[str, tcp.Process], start: Callable[[str], tcp.Process]) -> None:
     """CASE install: the leader holds its turn on a write past its schema record read (shard.cc, write_document)
     while both followers are killed, so the write places in its log alone; it stops, the restarted followers elect a
-    leader whose checkpoint cuts the log, and it resumes behind the cut, so an install covers the write's placement.
+    leader, commit past the placement and restart again, each closing at a checkpoint that cuts its log (a follower
+    that kept its log could lead and append the write's index instead), and it resumes behind the cut, so an install
+    covers the write's placement.
     The install answers the write's waiter (strata 3fc4fb58), so its turn passes on and the deposed node serves."""
     name = leader(nodes)
     if not tcp.check(name is not None, "some node logs that it leads dt"):
@@ -147,13 +148,20 @@ def deposed_while_placed(nodes: dict[str, tcp.Process], start: Callable[[str], t
         new = nodes[new_name]
         committed = 0
         for i in range(COMMITS):
-            status, _, _ = tcp.http_put(new.http, f"/dt/c{i}?commit=true", f'{{"v": "c{i}"}}', timeout=10.0)
+            status, _ = tcp.landed(
+                lambda i=i: tcp.http_put(new.http, f"/dt/c{i}?commit=true", f'{{"v": "c{i}"}}', timeout=10.0), 30.0
+            )
             committed += 200 <= status < 300
         tcp.check(committed == COMMITS, f"{new.name} commits {COMMITS} writes, each a checkpoint ({committed} landed)")
-        # The new leader's checkpoint cuts its log past the stopped leader's: only an install catches it up.
-        status, body = tcp.landed(lambda: tcp.http_put(new.http, "/dt/", "", method="COMMIT", timeout=10.0), 30.0)
-        tcp.check(200 <= status < 300, f"{new.name} checkpoints dt ({status} {body[:160]})")
-        time.sleep(CUT_WAIT)
+        # Each replica's stop closes dt at a checkpoint that cuts its log past the stopped leader's placement, so
+        # whichever leads after the restart catches it up only by an install.
+        for p in others:
+            code = p.stop()
+            tcp.check(code == 0, f"{p.name} stops behind its checkpoint (exit {code})")
+        others = [start(n) for n in followers]
+        for p in others:
+            tcp.check(p.ready(), f"{p.name} restarts behind its checkpoint")
+        new = others[0]
     finally:
         os.kill(old.process.pid, signal.SIGCONT)
     # Writes through the new leader apply at the deposed one, so each of its reads refreshes in its turn.
@@ -162,9 +170,11 @@ def deposed_while_placed(nodes: dict[str, tcp.Process], start: Callable[[str], t
         if not serves(old, f"the deposed leader, after write {i}", f"after{i}"):
             break
     writer.join(SERVE_BOUND)
+    # The install covers the write's placement: its outcome is unknown there, a 503 (never a 500 or a busy turn).
+    status, body = answered[0] if answered else (0, "")
     tcp.check(
-        bool(answered) and answered[0][0] != 0 and BUSY not in answered[0][1],
-        f"the write the deposed leader held answers ({answered[:1]})",
+        200 <= status < 300 or (status == 503 and BUSY not in body),
+        f"the write the deposed leader held answers 2xx or an outcome-unknown 503 ({answered[:1]})",
     )
 
 
