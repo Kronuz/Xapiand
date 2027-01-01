@@ -22587,6 +22587,21 @@
         "todo": "bfab835a"
       },
       "text": "to do, critical path first:\ntodo: resume token-join-multicast (its jobs ended: waiting on CI at the pushed head (code identical to 9f4055fde: the port fix 86a51cdea reverted to its own quest, test-ports-below-ephemeral, after the re-check found its FreeBSD window falls back to port 0); new): `campaign status token-join-multicast`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T12:30:11",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T12:30:11",
+      "by": "campaign",
+      "closed": "file set widened to strata CMakeLists.txt; answered in the quest's thread",
+      "id": "msg-1745",
+      "settles": {
+        "todo": "86ea0fd3"
+      },
+      "text": "to do, critical path first:\ntodo: answer propose-wait-bounded (its journal waits on the lead: blocked on lead: the file set lacks strata's CMakeLists.txt, where the new test registers (code at strata:7a2ce763, verified locally; no jobs queued); it asks: The lead: add strata's `CMakeLists.txt` to the quest's file set (the test's registration, six lines above). Recommendation: replace the non-existent `test/group/CMakeLists.txt` with `CMakeLists.txt`. A `test/group/*.cmake` glob like `test/index/*.cmake` would still need one line in CMakeLists.txt,\u2026; new): `campaign status propose-wait-bounded`, answer it (`campaign message propose-wait-bounded TEXT`), or park it with a reason"
     }
   ],
   "pins": [
