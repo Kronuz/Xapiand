@@ -1,6 +1,6 @@
 # torn-founding: journal
 
-State: blocked on lead: A4's Linux binary is not the fix's (gate_linux.sh reused cluster-gate's stale objects; "## A4 seed 1 failure"): delete ~/.scratch/xapiand/cluster-gate/linux/1ef8b711b34d/xapiand, rebuild with fresh mtimes (cluster-gate msg-1), then rerun A4 seed 1. No code change: the failing cut is resolve_torn's torn4, which A2 75a6bf passes.
+State: waiting on jobs (evidence round at e6086eee3; ids follow): the lead's fresh Linux build 261231-193510-4e0913 (cluster-gate 0798ac914 unpacks with tar -m; bbaeb9 ran a binary without the fix) and A4 seed 1 after it.
 Quest: .campaign/xapiand/quests/torn-founding.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
