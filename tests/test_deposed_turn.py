@@ -276,7 +276,14 @@ def test(binary: str, root: Path, case: str) -> None:
             began = time.monotonic()
             code = p.stop()
             took = time.monotonic() - began
-            tcp.check(took < STOP_BOUND, f"{p.name} stops within {STOP_BOUND:g} s ({took:.1f} s, exit {code})")
+            tcp.check(
+                took < STOP_BOUND and code == 0,
+                f"{p.name} stops within {STOP_BOUND:g} s, exit 0 ({took:.1f} s, exit {code})",
+            )
+        # A sanitizer report in any node's log fails the case (run_case prints them only beside a failed check).
+        for log in sorted(root.glob("*.log")):
+            reports = tcp.sanitizer_reports(log.read_text(errors="replace"))
+            tcp.check(not reports, f"{log.name}: no sanitizer report ({len(reports)})")
 
 
 def main() -> int:
