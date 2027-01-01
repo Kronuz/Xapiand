@@ -28637,9 +28637,9 @@
       "provides": [],
       "repo": ".",
       "risk": "critical",
-      "status": "active",
+      "status": "review",
       "title": "The release's cluster gate",
-      "updated": "2026-12-31T21:12:09",
+      "updated": "2026-12-31T21:36:12",
       "worktree": "../Xapiand-wt/xapiand/cluster-gate"
     },
     "cluster-gate-rows": {
