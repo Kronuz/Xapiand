@@ -22464,6 +22464,30 @@
       "id": "msg-1736",
       "origin": "campaign-v3",
       "text": "campaign skill: drain-long-light landed (agent-campaign:6094771, PR #104), installed as dotfiles:8d7384f. Detent msg-873: a light job is no longer admitted beside a waiting strict drain when its declared minutes would outlast the holds the drain already waits on (a 120-min job backfilled on a 494 s expected time, before). The held job's idle cause names the drain. Nothing to do on your side."
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T04:19:23",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T04:19:23",
+      "by": "campaign",
+      "closed": "superseded",
+      "id": "msg-1722",
+      "items": {
+        "compat-xapiand": "frees src/server/http_utils.h for compat-xapiand",
+        "deposed-turn-held": "deposed-turn-held (until adopt-answers-waiters, blob-read-at-catchup, tsan-unit-races met: `campaign set deposed-turn-held status=active`)",
+        "token-join-multicast": "token-join-multicast"
+      },
+      "settles": {
+        "start": [
+          "compat-xapiand",
+          "deposed-turn-held",
+          "token-join-multicast"
+        ]
+      },
+      "text": "torn-founding landed: unlocks token-join-multicast; deposed-turn-held (until adopt-answers-waiters, blob-read-at-catchup, tsan-unit-races met: `campaign set deposed-turn-held status=active`); frees src/server/http_utils.h for compat-xapiand"
     }
   ],
   "pins": [
@@ -24033,7 +24057,37 @@
           ]
         }
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2027-01-01T10:05:54",
+          "ci": {
+            "commit": "646c2d96833220c2f6db578770567c45f6b28081",
+            "runs": [
+              53147953950
+            ]
+          },
+          "commit": "da2f867b71c1d54c217ac4bad6abc38450023603",
+          "criteria": {
+            "A1": "[artifact] journal Doing (session 1: cause, probe numbers, file:line) and docs/mechanisms/blob-volume-reads.md",
+            "A2": "270101-075341-bbcec9; fails without: 270101-045945-c5da37, 270101-045950-ab126a",
+            "A3": "270101-075342-8317ba, 270101-075342-b293f1, 270101-075343-5b7561, 270101-075343-2ecbd4",
+            "A4": "270101-075341-bbcec9 (the mapping: a moved volume answers 503) and 270101-045950-ab126a (fails without: ENOENT mapped too); msg-1770 to Detent's lead; fix in completion (reopen completion:40da064, msg-1706; ESTALE give-up completion:e6e2d9c), pinned at e6e2d9c; Xapiand maps only ESTALE to 503 (shard_group.cc read_stored), ENOENT keeps its logged 500, no reopen of its own",
+            "A5": "CI green at 646c2d968332"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:Build + unit + smoke",
+              "commit": "646c2d96833220c2f6db578770567c45f6b28081",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "d0735998cdc320278199878b34ebb34c46419687",
+          "reason": "",
+          "tested": "646c2d96833220c2f6db578770567c45f6b28081"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
@@ -24056,10 +24110,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "A GET after a kill9 relaunch never answers 500 on a journal file",
-      "updated": "2027-01-01T10:05:10",
-      "worktree": "../Xapiand-wt/xapiand/blob-get-after-relaunch"
+      "updated": "2027-01-01T10:06:03",
+      "worktree": ""
     },
     "blob-read-at-catchup": {
       "accepted": {
