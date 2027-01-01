@@ -1,6 +1,6 @@
 # blob-get-after-relaunch: journal
 
-State: blocked on lead: widen the file set to src/database/shard_group.cc (the fix's one function; Blocked on)
+State: evidence round at 2f13f196b
 Quest: .campaign/xapiand/quests/blob-get-after-relaunch.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -43,25 +43,33 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   1823: found, drop, start repair; rare, same cause). strata's own file_set opens run on the group's chore, the
   same chore as activate, so they do not race it.
 
+- Session 2 (2027-01-01): merged master (Xapiand:bab58867c; no pin moved). Per the lead's decision: completion pin
+  c4d6fab -> 40da064 (CMakeLists.txt:755; c4d6fab..40da064 adds the moved-name reopen and IO::syncs_need_device_flush,
+  a virtual defaulting to true; the one Xapiand IO wrapper, tests/test_shard_group.cc:333 ReadBoundIO, keeps the
+  default, and no pinned library calls it). read_stored (shard_group.cc:194) maps the open's std::system_error
+  ENOENT to engine::Error(errc::not_available): catch_http_errors answers 503, on_error adds Retry-After 1; no reopen
+  in Xapiand. read_file unchanged (ENOENT keeps meaning no marker; completion's reopen covers its rename).
+  tests/test_blob_replaced.cc: the race (0 refused required, retryable counted), the seam bound (17 opens -> 503;
+  16 moves -> the bytes), missing volume -> 503 and a second link -> 500 (other answers unchanged), the marker race.
+  docs/mechanisms/blob-volume-reads.md rewritten as the current mechanism.
+- Local iteration (quiet light, macOS, scratch build at 40da064): 20000 reads under 1585 renames: 0 refused, 0
+  retryable, 0 wrong; 20000 marker reads under 1322 rewrites: 0 refused, 0 none; 15 checks pass. Mapping reverted:
+  3 FAILs (the seam read is not not_available, and the moved and the missing volume answer 500, not 503).
+  Mutant commit Xapiand:aee13a7e1 (branch mutant/blob-get-after-relaunch/no-mapping, local): head minus the mapping.
+- One-copy rule: Xapiand's pin is the newest (pins_check A3 passes on Xapiand's side); stale completion pins in the
+  libraries, each older than 40da064: journal 9e507b4 and faultlab b07c702 at c4d6fab (their mains at 202429c),
+  consensus 1f288fc at c4d6fab, strata b0e267e and prospect 00012a9 at 9289796. None needs a bump for the build (the
+  one declared copy wins); the lead decides whether they move (message below).
+
 ## Next
 
-1. Once the set covers shard_group.cc: one helper there opens an existing name read-only and reopens (at most 4
-   opens) on completion's refusal that is not a std::system_error; read_stored and read_file use it. A test per
-   site in tests/test_blob_replaced.cc (the marker's beside write_file). Mutant: the helper opens once.
-2. Evidence round: A2 (test_blob_replaced) plus --fails-without at the mutant; A3 gate kill9 seeds 1 and 14 via
-   `--ref GATE=/Users/kronuz/code/Kronuz/Xapiand@<cluster-gate head>`.
-3. When completion fixes open_file and the pins move, the helper goes (A4).
+1. Evidence round: A2 test at head + --fails-without at the mapping-reverted mutant; A3 kill9 seeds 1 and 14 on the
+   Linux VM build (gate.sh linux, JOBS=2, then vm-faults --tier kill9) and on the host build (F10's original run).
+2. Push the branch once jobs are queued; correctness review after.
 
 ## Blocked on
 
-The lead: the fix is in src/database/shard_group.cc, outside the set (src/database/blob* matches no file).
-Options:
-1. Widen the set to src/database/shard_group.cc (recommended): read_stored and read_file are the two Xapiand sites
-   of the class; one helper, no header change, no other file.
-2. Move the volume read to a new src/database/blob_volume.{h,cc}: still edits shard_group.{h,cc} and shard.cc to
-   call it, so it needs a wider set anyway, and splits one mechanism over two files.
-3. Only wait for completion's fix (msg-1770) and the completion -> journal -> strata -> Xapiand pin chain: slower,
-   and A4 asks for the Xapiand side meanwhile.
+Nothing.
 
 ## Evidence
 
@@ -75,9 +83,9 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | [artifact] journal Doing (session 1: cause, probe numbers, file:line) and docs/mechanisms/blob-volume-reads.md |
-| A2 | pending: the fix (Blocked on) |
-| A3 | pending: the fix |
-| A4 | msg-1770 to Detent's lead (completion); Xapiand's bounded reopen pending the set |
+| A2 | pending: round 2 jobs |
+| A3 | pending: round 2 jobs |
+| A4 | [decision] msg-1770 to Detent's lead; fix in completion:40da064 (msg-1706), pinned; Xapiand maps its ENOENT to 503 (shard_group.cc read_stored), no reopen of its own |
 | A5 | pending |
 
 ## Result
@@ -92,3 +100,13 @@ and what it leaves open. Results and how it works go in the docs of the reposito
   peers); completion's changes run in Detent's campaign, so msg-1770 went to `detent:`.
 - The probe builds used a scratch FETCHCONTENT_BASE_DIR (the shared .deps subbuilds are Unix Makefiles, refused
   under -G Ninja); probe patches live only there.
+- read_stored maps every ENOENT of its open, a name that kept moving past completion's 17 opens and a name that left
+  alike, to the retryable 503: completion types them as one error (open-existing.md: a caller tells moving or missing
+  from a breach, not one from the other), and a locator naming a volume the set no longer holds is a stale view a
+  retry reads fresh. Telling them apart would need matching what() text. Every other error keeps its answer.
+- errc::not_available over busy or reopen: "the shard exists but cannot serve now" is the state; storage_get_stored
+  runs no retry ladder, so read_fate's retry_close never closes the shard for it.
+- read_file (the marker) keeps ENOENT as "no marker": the marker is rewritten once per found, drop or repair
+  (pool.cc:1370, 1675, 1823), never in a stream that outlasts 65.5 ms of reopens; the marker race test shows 0 none.
+- The old-pin fails-without is not run: the seam test needs completion's replace_opened (40da064) and does not build
+  at c4d6fab. The mutant reverts the mapping; session 1's probe is the old pin's number (1287 of 20000 refused).
