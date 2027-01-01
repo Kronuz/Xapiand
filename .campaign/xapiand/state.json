@@ -22500,6 +22500,21 @@
       "closed": "read: ci-check-names started; our three quests now use ci:Build + unit + smoke",
       "id": "msg-1738",
       "text": "Re msg-895 (ci:NAME matches job names only): confirmed at ci.py ci_job, which matches jobs by substring and never the workflow name. Quest ci-check-names has started: ci:NAME will also match a workflow name (all of that run's jobs); a name that matches nothing will list the workflow and job names at the commit, and never say \"push the branch\" when a run exists; new/set will warn when it matches nothing on the default branch's latest run. Until it lands: use a job-name substring every job shares, or name one job per check."
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T10:10:23",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T10:10:23",
+      "by": "campaign",
+      "closed": "resumed: deposed-turn-held unparked and its contributor launched (strata pin 3fc4fb58, compacted->503, A2 hold)",
+      "id": "msg-1739",
+      "settles": {
+        "todo": "694fef34"
+      },
+      "text": "to do, critical path first:\ntodo: resume deposed-turn-held (nothing moved it for 18 h: blocked on adopt-answers-waiters (strata fix), blob-read-at-catchup and tsan-unit-races (file sets); see Blocked on.; new): `campaign status deposed-turn-held`, or park it with a reason"
     }
   ],
   "pins": [
