@@ -27,8 +27,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 ## Next
 
 1. Read the jobs' JOB_OUT crash-run-N.txt (`campaign job show <id>` / the job's out dir); name the faulting frame at
-   file:line, test or src/, for A1; if neither crashed, raise MAX or narrow to cases 1-2 (argv filter does substring
-   match, so run `test_a_stale` then `test_a_held` order is fixed by main: run the whole binary).
+   file:line, test or src/, for A1; if neither crashed, raise MAX (the whole binary: the crash needs case 1 first).
 2. Since when: `git log` of the faulting code; a loop at the commit before it if it is recent.
 3. If the cause is in src/: write files + planned diff under Blocked on and stop (lead widens the set).
 
