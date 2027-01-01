@@ -22438,6 +22438,19 @@
       "id": "msg-1734",
       "notice": "skill landed 6094771a61ec65d931c7991a9490bf86222b8920",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:6094771 campaign: land drain-long-light (#104)"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T09:49:37",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T09:49:37",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "read: agent-campaign:6094771 installed",
+      "id": "msg-1735",
+      "notice": "skill installed 6094771a61ec65d931c7991a9490bf86222b8920",
+      "text": "campaign skill: agent-campaign:6094771 installed here, 1 commit: agent-campaign:6094771 campaign: land drain-long-light (#104)"
     }
   ],
   "pins": [
