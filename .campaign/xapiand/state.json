@@ -23593,7 +23593,10 @@
         "src/database/blob*",
         "tests/test_blob*",
         "tests/cluster/test_blob*",
-        "docs/mechanisms/blob*"
+        "docs/mechanisms/blob*",
+        "src/database/shard_group.cc",
+        "src/database/shard_group.h",
+        "CMakeLists.txt"
       ],
       "landed": [],
       "lenses": [
@@ -23606,7 +23609,7 @@
       "risk": "high",
       "status": "active",
       "title": "A GET after a kill9 relaunch never answers 500 on a journal file",
-      "updated": "2027-01-01T02:25:55",
+      "updated": "2027-01-01T02:26:05",
       "worktree": "../Xapiand-wt/xapiand/blob-get-after-relaunch"
     },
     "blob-read-at-catchup": {
