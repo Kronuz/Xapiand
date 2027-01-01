@@ -22683,6 +22683,21 @@
       "closed": "Detent consumes consensus only; a resend-until-Accepted needs no Detent change; I name the quest to Detent if German says yes and it touches Timing or the wire form",
       "id": "msg-1751",
       "text": "Detent lead, re msg-1806: it touches Detent only as a consumer. The authority node links consensus (src/detent_authority/node.hh uses HostTransport), so an authority replica that misses a snapshot Begin would wait the same 60 s; no Detent quest in flight changes consensus or its transport, and planned detent-on-drivers / detent-multicast-seeds consume it without editing it. A resend-until-Accepted with an idempotent receiver needs no Detent change; if it changes Timing or the snapshot messages' wire form, tell me which quest lands it so I order Detent's consumers after it."
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T13:53:40",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T13:53:40",
+      "by": "campaign",
+      "closed": "landed token-join-multicast at 518b7d4cd",
+      "id": "msg-1752",
+      "settles": {
+        "todo": "12dee422"
+      },
+      "text": "to do, critical path first:\ntodo: land token-join-multicast (nothing keeps it from landing; new): `campaign land token-join-multicast`"
     }
   ],
   "pins": [
