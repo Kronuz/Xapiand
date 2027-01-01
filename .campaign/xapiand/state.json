@@ -22698,6 +22698,28 @@
         "todo": "12dee422"
       },
       "text": "to do, critical path first:\ntodo: land token-join-multicast (nothing keeps it from landing; new): `campaign land token-join-multicast`"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T10:06:03",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T10:06:03",
+      "by": "campaign",
+      "closed": "superseded",
+      "id": "msg-1737",
+      "items": {
+        "compat-xapiand": "frees CMakeLists.txt for compat-xapiand",
+        "deposed-turn-held": "deposed-turn-held (until blob-get-after-relaunch met: `campaign set deposed-turn-held status=active`)"
+      },
+      "settles": {
+        "start": [
+          "compat-xapiand",
+          "deposed-turn-held"
+        ]
+      },
+      "text": "blob-get-after-relaunch landed: unlocks deposed-turn-held (until blob-get-after-relaunch met: `campaign set deposed-turn-held status=active`); frees CMakeLists.txt for compat-xapiand"
     }
   ],
   "pins": [
@@ -59766,18 +59788,61 @@
         "docs/mechanisms/group-*.md"
       ],
       "journal": "../Xapiand-wt/xapiand/propose-wait-bounded",
-      "landed": [],
+      "landed": [
+        {
+          "at": "2027-01-01T15:04:41",
+          "ci": {
+            "commit": "e848381a62be790b61a0150ee9a9392066513d46",
+            "runs": [
+              53187096383
+            ]
+          },
+          "commit": "e848381a62be790b61a0150ee9a9392066513d46",
+          "criteria": {
+            "A1": "270101-131850-661326; fails without: 270101-123130-80b1d3, 270101-123135-f30431, 270101-123141-201f26, 270101-131900-1f53ed",
+            "A2": "include/strata/group/group.hh, docs/mechanisms/group-propose-wait.md",
+            "A3": "270101-132005-13d769, 270101-132026-e5662e, 270101-132030-796c69, 270101-132035-5a629b, 270101-132040-6f40e9; fails without: 270101-131908-d10f2c",
+            "A4": "CI green at e848381a62be"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:CI",
+              "commit": "e848381a62be790b61a0150ee9a9392066513d46",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "3fc4fb58732a17f998865c36960ce186eef979b5",
+          "reason": "",
+          "tested": "e848381a62be790b61a0150ee9a9392066513d46"
+        }
+      ],
       "lenses": [
         "correctness"
+      ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2027-01-01T12:30:25",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "e848381a62be",
+          "at": "2027-01-01T12:30:25",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "Lead: CMakeLists.txt (strata's root) replaces test/group/CMakeLists.txt in the file set, for the test's registration only. Continue."
+        }
       ],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": "../strata",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "A placed proposal's wait ends at its token with an unknown outcome",
-      "updated": "2027-01-01T15:04:04",
+      "updated": "2027-01-01T15:04:46",
       "worktree": "../strata-wt/xapiand/propose-wait-bounded"
     },
     "prospect-check-fields": {
