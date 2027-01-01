@@ -75942,31 +75942,29 @@
     "torn-founding": {
       "accepted": {
         "durability": {
-          "at": "2026-12-31T17:41:04",
-          "base": "c4cc412686931aac4f9bc0d26ea0c53af1827583",
+          "at": "2027-01-01T00:27:57",
+          "base": "1a1ff2ccf4d98181acc95c1a110523740d6b0d79",
           "blobs": {
             "docs/design/cluster-membership.md": "100644:4cb4010896f4c3513a568fc2cc650f40ab087a15",
             "docs/mechanisms/cluster-identity.md": "100644:051df4a8bf7b43587ba5fe7db1c8a22b9e7fc235",
-            "harness/async_allowlist.tsv": "100644:a5e305f1018d9f7b18c93999633db07626e859ac",
             "src/cluster/identity.cc": "100644:f3646241fb836d84255613531f669397edb8e72b",
             "src/cluster/identity.h": "100644:f9966888adedada860161e88989843e194d56f95",
             "tests/cluster/test_cluster_node.cc": "100644:2ab68a0075ea38b49a3448b2b98a1e23f4426895"
           },
           "by": "review",
-          "commit": "b1198a42d71af7145dab358cd1e3c24e4c274f8c",
+          "commit": "46f0e76963e37cd263f03ee42ede0892132070b4",
           "criteria": "e29012785c229d71",
           "diffs": {
             "docs/design/cluster-membership.md": "7a48d1dcd651c708",
             "docs/mechanisms/cluster-identity.md": "6c3bb9bbdd80161f",
-            "harness/async_allowlist.tsv": "a4e05423220ba8d5",
             "src/cluster/identity.cc": "8023a149a8a76fe2",
             "src/cluster/identity.h": "8e72a50084a5d1f9",
             "tests/cluster/test_cluster_node.cc": "a45db56c13f024e2"
           },
           "findings": {},
           "note": "",
-          "review": "b4db9b48d038bcdc6b576af82e3231dca20c7179",
-          "reviewed": "fda1769184ec7b55f602c6b9b937680d9fab9c41",
+          "review": "9a7b0bb545004d74ff3b6329c93a8949aa45f6fa",
+          "reviewed": "46f0e76963e37cd263f03ee42ede0892132070b4",
           "verdict": "APPROVE"
         }
       },
@@ -76000,7 +75998,7 @@
       "risk": "high",
       "status": "review",
       "title": "A node whose founding a power cut tore restarts and founds again",
-      "updated": "2026-12-31T17:41:04",
+      "updated": "2027-01-01T00:27:57",
       "worktree": "../Xapiand-wt/xapiand/torn-founding"
     },
     "traceback-arm64-unwind": {
