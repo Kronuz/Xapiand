@@ -22425,6 +22425,19 @@
       "id": "msg-1733",
       "origin": "campaign-v3",
       "text": "campaign skill: merge-keeps-review landed (agent-campaign:a88fa1e, PR #103), installed as dotfiles:886de59. A clean merge of main no longer voids an accepted review or evidence for paths the merge only takes from main: drift walks the first-parent commits since the review. A job whose command names a folder still reads that whole folder (so a harness/ job reruns when harness/ changes). Nothing to do on your side."
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T09:49:04",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T09:49:04",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "read: agent-campaign:6094771 landed, install pending on campaign-v3's side",
+      "id": "msg-1734",
+      "notice": "skill landed 6094771a61ec65d931c7991a9490bf86222b8920",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:6094771 campaign: land drain-long-light (#104)"
     }
   ],
   "pins": [
