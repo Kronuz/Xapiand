@@ -67451,7 +67451,9 @@
         "test/CMakeLists.txt",
         "CMakeLists.txt",
         "docs/mechanisms/snapshot-channel.md",
-        "docs/mechanisms/install-request.md"
+        "docs/mechanisms/install-request.md",
+        "include/consensus/driver.h",
+        "include/consensus/driver_install.h"
       ],
       "journal": "../Xapiand-wt/xapiand/snapshot-begin-resend",
       "landed": [],
@@ -67465,7 +67467,7 @@
       "risk": "high",
       "status": "active",
       "title": "A snapshot flight resends its Begin until Accepted",
-      "updated": "2027-01-01T15:40:40",
+      "updated": "2027-01-01T16:12:13",
       "worktree": "../consensus-wt/xapiand/snapshot-begin-resend"
     },
     "sort-cast-not-wrap": {
