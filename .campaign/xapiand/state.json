@@ -28335,7 +28335,42 @@
       "worktree": ""
     },
     "cluster-gate": {
-      "accepted": {},
+      "accepted": {
+        "design": {
+          "at": "2026-12-31T22:03:52",
+          "base": "cd2f68a576db39152d5e945e037918cf5fd8fc27",
+          "blobs": {
+            "docs/gates/cluster-release.md": "100644:688019e524add4aa5673b413d2a11e71b784116e",
+            "harness/cluster/cluster.py": "100755:f597b2e243f10b89b71a7fee8a733d9ab6b5e299",
+            "harness/cluster/gate.sh": "100755:bc61e8f3fc9979ca1e1ac0178cd5677792bcc2e4",
+            "harness/cluster/gate_faults.py": "100644:7967c034f61152c70db2af511c65955348170d6e",
+            "harness/cluster/gate_linux.sh": "100755:f2bb14817b6e13ab648abed053031fe4d2f9f619",
+            "harness/cluster/gate_selftest.py": "100644:8477d6f0999878d556ad0d38cc2bc3ec30be9b84",
+            "harness/cluster/gate_stalejournal_probe.py": "100755:4e412fd9179e5059ca6f190042714feb203378dc",
+            "harness/cluster/gate_vm.py": "100644:45d0097876bc571ab9d7c5a97ef9f498258687e2",
+            "harness/power_loss_check.sh": "100755:f5ab9b76d09d52cbab238c40d64d030bd4bdf153"
+          },
+          "by": "review",
+          "commit": "f0f89281647b4d112733efb20fad79c91656b4bb",
+          "criteria": "0dddc6c3a3e0896d",
+          "diffs": {
+            "docs/gates/cluster-release.md": "27fe049f8ff8c95d",
+            "harness/cluster/cluster.py": "5a1db9fbdb8827a8",
+            "harness/cluster/gate.sh": "0d2ce3c8177d7ebf",
+            "harness/cluster/gate_faults.py": "481ecc643fe9f41f",
+            "harness/cluster/gate_linux.sh": "9affe05990b922bd",
+            "harness/cluster/gate_selftest.py": "c5b6134e2f7e6cd4",
+            "harness/cluster/gate_stalejournal_probe.py": "67598641e32899ac",
+            "harness/cluster/gate_vm.py": "e1bc69b27d4618a2",
+            "harness/power_loss_check.sh": "56ea9cf248f453ae"
+          },
+          "findings": {},
+          "note": "",
+          "review": "5c5f6597e77c1142df09b8a8624411508cc10d07",
+          "reviewed": "",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [
         "strata-journal-behind"
       ],
@@ -28639,7 +28674,7 @@
       "risk": "critical",
       "status": "review",
       "title": "The release's cluster gate",
-      "updated": "2026-12-31T21:36:12",
+      "updated": "2026-12-31T22:03:52",
       "worktree": "../Xapiand-wt/xapiand/cluster-gate"
     },
     "cluster-gate-rows": {
