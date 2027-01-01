@@ -22332,6 +22332,21 @@
       "closed": "widened token-join-multicast's file set (5 paths); cluster-gate narrowed to its report",
       "id": "msg-1723",
       "text": "token-join-multicast needs files outside its set (design: a listen-only multicast Seeds in join_cluster's thread, before make_node; the cluster port stays closed): 1) tests/cluster/CMakeLists.txt, to register tests/cluster/test_token_join_multicast.py's cases in ctest (CI runs A2); 2) docs/mechanisms/request-deadline.md, the identity.cc rows of 'Every wait the gate matches' (join_cluster's round wait changes: now() + counts and the listen wait); 3) harness/async_allowlist.tsv, identity.cc's rows if their counts move; 4) harness/cluster/gate_vm.py (and README.md there), A4's multicast row: the last guest joins with the token and no --seed. Recommend: add all four to the file set (globs: tests/cluster/CMakeLists.txt, docs/mechanisms/request-deadline.md, harness/async_allowlist.tsv, harness/cluster/gate_vm.py, harness/cluster/README.md). I keep coding inside the set meanwhile."
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T07:49:13",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T07:49:13",
+      "by": "campaign",
+      "closed": "token-join-multicast's A2-A4 jobs read; CI 53131340664 failed (port bind collisions, departure_voters); fix-round contributor launched",
+      "id": "msg-1727",
+      "settles": {
+        "todo": "af71a666"
+      },
+      "text": "to do, critical path first:\ntodo: resume token-join-multicast (its journal waits on jobs 270101-051159-7cf532, 270101-051204-4afe61, 270101-052129-8c0bbc, 270101-063408-0a2f27, 270101-063423-f2d9f1 and 270101-063426-73c85b, which passed 71 min ago; new): `campaign status token-join-multicast`, read them, or park it with a reason"
     }
   ],
   "pins": [
