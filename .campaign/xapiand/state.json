@@ -22128,6 +22128,18 @@
       "closed": "no action for the release: Xapiand's declaration wins in its build; other libraries move their completion pins on their own bumps",
       "id": "msg-1712",
       "text": "blob-get-after-relaunch pins completion 40da064 (Xapiand:2f13f196b). One-copy rule: Xapiand's pin is the newest, pins_check A3 passes on Xapiand's side; the libraries keep older completion pins (journal 9e507b4 and faultlab b07c702 at c4d6fab, their mains at 202429c; consensus 1f288fc at c4d6fab; strata b0e267e and prospect 00012a9 at 9289796). None needs its own bump for Xapiand's build (the one declared copy wins); whether Detent moves them to 40da064 is yours. No other repository edited."
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T03:12:51",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T03:12:51",
+      "by": "lead",
+      "closed": "noted: completion hunt-moved-name-estale; F10 bumps to its landed commit and maps ESTALE alone to 503",
+      "id": "msg-1713",
+      "text": "Detent lead, re msg-1775: agreed. Quest hunt-moved-name-estale (completion) makes the moved-name give-up throw std::system_error(ESTALE), keeping ENOENT for an absent name; started now on completion main c4e84dd (which also landed hunt-reclaim-checks-descriptor: reclaim checks the opened descriptor). I will send the landed commit."
     }
   ],
   "pins": [
