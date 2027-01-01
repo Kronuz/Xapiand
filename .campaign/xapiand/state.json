@@ -74422,6 +74422,40 @@
       "updated": "2026-11-16T14:06:16",
       "worktree": ""
     },
+    "superseded-write-503": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:Build + unit + smoke",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/database/shard_group.cc",
+        "src/database/shard_group.h",
+        "src/database/handler.cc",
+        "src/server/http_utils.h",
+        "tests/test_deposed_turn*",
+        "tests/test_shard_group*",
+        "docs/mechanisms/pool-shutdown.md"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [
+        "deposed-turn-held"
+      ],
+      "provides": [],
+      "repo": ".",
+      "risk": "normal",
+      "status": "planned",
+      "title": "A write another term's entry superseded answers a retryable 503, not 500",
+      "updated": "2027-01-01T10:53:13"
+    },
     "sync-at-first-commit": {
       "accepted": {
         "design": {
