@@ -59600,9 +59600,9 @@
       "provides": [],
       "repo": "../strata",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "A placed proposal's wait ends at its token with an unknown outcome",
-      "updated": "2027-01-01T12:30:20",
+      "updated": "2027-01-01T12:33:39",
       "worktree": "../strata-wt/xapiand/propose-wait-bounded"
     },
     "prospect-check-fields": {
