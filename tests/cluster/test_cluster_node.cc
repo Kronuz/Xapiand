@@ -28,6 +28,7 @@
 //              a node of another CA, add no member; the second is dialed and refused (`tls`)
 //   root       the root's records survive node 1's restart: the version and members it reopens
 //              with are the ones it stopped with, and the cluster forms again without a write
+//   ports      the ports the test binds are below the ephemeral range, handed out once, reserved host-wide
 //   crossed    nodes 2 and 3, each seeded with the other first and node 1 second, find each other
 //              while node 1 is down: neither knows a leader, so both go back to their seeds, and
 //              the three form once node 1 starts
@@ -71,6 +72,7 @@
 #include <climits>    // for PATH_MAX
 #include <condition_variable>  // for std::condition_variable
 #include <cmath>      // for std::floor
+#include <cerrno>     // for errno
 #include <set>        // for std::set
 #include <cstdlib>    // for std::getenv, std::exit, std::malloc, std::free
 #include <cstring>    // for std::strcmp
@@ -80,7 +82,8 @@
 #include <map>        // for std::map
 #include <mutex>      // for std::mutex
 #include <new>        // for std::align_val_t, std::nothrow_t, std::bad_alloc
-#include <random>     // for std::random_device
+#include <random>     // for std::random_device, std::mt19937
+#include <system_error>  // for std::system_error
 #include <fcntl.h>     // for fcntl, F_GETPATH
 #include <sys/stat.h>  // for stat
 #include <sys/wait.h>  // for waitpid
@@ -90,6 +93,9 @@
 #include <netinet/in.h>  // for sockaddr_in
 #include <poll.h>        // for poll
 #include <sys/socket.h>  // for socket, connect
+#ifndef __linux__
+#include <sys/sysctl.h>  // for sysctlbyname
+#endif
 
 #include <asio/ip/multicast.hpp>
 #include <asio/ip/udp.hpp>
@@ -271,11 +277,86 @@ struct Member {
 	}
 };
 
+// The lowest port the kernel gives a bind to port 0 or a connect.
+std::uint16_t ephemeral_first() {
+#ifdef __linux__
+	unsigned first = 0;
+	if (std::ifstream range("/proc/sys/net/ipv4/ip_local_port_range"); range >> first)
+		return static_cast<std::uint16_t>(first);
+#else
+	int first = 0;
+	std::size_t size = sizeof first;
+	if (::sysctlbyname("net.inet.ip.portrange.first", &first, &size, nullptr, 0) == 0)
+		return static_cast<std::uint16_t>(first);
+#endif
+	return 32768;
+}
+
+// Whether this process now holds `port` against every other harness process on the host: the port's byte of the
+// lock file the Python harness shares (test_cluster_process.py reserve()), locked until this process ends.
+bool reserve(std::uint16_t port) {
+	static const int fd = [] {
+		constexpr const char* path = "/tmp/xapiand-test-ports.lock";  // the host's ports are one space: never $TMPDIR
+		for (;;) {
+			if (const int f = ::open(path, O_RDWR | O_CLOEXEC); f >= 0 || errno != ENOENT)
+				return f;
+			if (const int f = ::open(path, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0666); f >= 0) {
+				::fchmod(f, 0666);  // past the umask, for a harness of another user
+				return f;
+			} else if (errno != EEXIST) {
+				return f;
+			}
+		}
+	}();
+	if (fd < 0)
+		throw std::system_error(errno, std::generic_category(), "the test ports' lock file");
+	struct flock byte {};
+	byte.l_type = F_WRLCK;
+	byte.l_whence = SEEK_SET;
+	byte.l_start = port;
+	byte.l_len = 1;
+	if (::fcntl(fd, F_SETLK, &byte) == 0)
+		return true;
+	if (errno == EACCES || errno == EAGAIN)
+		return false;
+	throw std::system_error(errno, std::generic_category(), "the test ports' lock");
+}
+
+// A loopback port for a node to bind, now or at a restart (docs/dev/flakes.md, "A port the test picks"): below the
+// ephemeral range, so no port-0 bind or connect on the host takes it, free now, never handed out twice here, and
+// reserved against every other harness process while this one lives.
+std::uint16_t free_port() {
+	static std::set<std::uint16_t> handed;
+	static std::mt19937 random{std::random_device{}()};
+	constexpr std::uint16_t from = 20000;
+	const std::uint16_t to = ephemeral_first();
+	if (to < from + 1000) {  // an ephemeral range reaching this low: the kernel's pick
+		asio::io_context io;
+		asio::ip::tcp::acceptor a(io, {asio::ip::make_address("127.0.0.1"), 0});
+		return a.local_endpoint().port();
+	}
+	for (;;) {
+		const auto port = static_cast<std::uint16_t>(std::uniform_int_distribution<unsigned>(from, to - 1u)(random));
+		if (handed.contains(port) || port == 18762 || port == 18763)  // 18762-3: other services' fixed ports here
+			continue;
+		asio::io_context io;
+		asio::ip::tcp::acceptor a(io);
+		asio::error_code error;
+		a.open(asio::ip::tcp::v4(), error);
+		if (!error)
+			a.bind({asio::ip::make_address("127.0.0.1"), port}, error);
+		if (error || (a.close(error), !reserve(port)))
+			continue;
+		handed.insert(port);
+		return port;
+	}
+}
+
 struct Cluster {
 	std::filesystem::path dir = std::filesystem::current_path() / ("test_server." + std::to_string(::getpid()));
 	Certificates certs{dir / "tls", 5, uri};
 	Member nodes[5];
-	std::uint16_t port1 = 0;
+	std::uint16_t port1 = free_port();  // node 1's at every start: a restart binds it again
 	bool by_multicast;
 	NodeId size;    // the nodes formed() and dump() look at
 	bool replicas;  // every node hosts groups, so the root grows; else node 1 alone hosts and leads it
@@ -431,11 +512,30 @@ void test_forged() {
 	std::printf("forged: %llu other-cluster announcements dropped\n", static_cast<unsigned long long>(other_cluster));
 }
 
-// A loopback port nothing listens on now.
-std::uint16_t free_port() {
-	asio::io_context io;
-	asio::ip::tcp::acceptor a(io, {asio::ip::make_address("127.0.0.1"), 0});
-	return a.local_endpoint().port();
+// The ports free_port hands out: below the ephemeral range, none twice, each reserved (a child process reserves none
+// of them while this one lives), and node 1's of a Cluster, which its restart binds again, is one.
+void test_ports() {
+	const auto first = ephemeral_first();
+	std::set<std::uint16_t> handed;
+	for (int i = 0; i != 300; ++i)
+		handed.insert(free_port());
+	CHECK_EQ(handed.size(), std::size_t(300));
+	CHECK(*handed.rbegin() < first);
+	std::fflush(nullptr);
+	const pid_t pid = ::fork();
+	if (pid == 0) {
+		int taken = 0;
+		for (const auto port : handed)
+			taken += reserve(port);
+		std::_Exit(taken == 0 ? 0 : 1);
+	}
+	int status = 0;
+	CHECK(pid > 0 && ::waitpid(pid, &status, 0) == pid);
+	CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+	Cluster c(false, true, 1);
+	CHECK(c.port1 < first && !handed.contains(c.port1));
+	CHECK_EQ(c[1].node->port(), c.port1);
+	std::printf("ports: 300 below %u, none twice, none reservable by a child; node 1 on %u\n", unsigned(first), unsigned(c.port1));
 }
 
 void test_crossed() {
@@ -2814,7 +2914,7 @@ int main(int argc, char** argv) {
 		const char* name;
 		void (*run)();
 	};
-	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_grow_reopened", test_root_grow_reopened}, {"root_leave", test_root_leave}, {"root_leave3", test_root_leave3}, {"root_leave_early", test_root_leave_early}, {"root_read_handoff", test_root_read_handoff}, {"root_write_handoff", test_root_write_handoff}, {"root_write_inflight", test_root_write_inflight}, {"view_lead_gain", test_view_lead_gain}, {"view_write_answer", test_view_write_answer}, {"root_read_deadline", test_root_read_deadline}, {"record_read_deadline", test_record_read_deadline}, {"paths_deadline", test_paths_deadline}, {"join_record_unread", test_join_record_unread}, {"departure_voters", test_departure_voters}, {"standing", test_standing}, {"reachable", test_reachable}, {"placement", test_placement}, {"paths", test_paths}, {"placed", test_placed}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}, {"root_id", test_root_id}, {"first_token", test_first_token}, {"stored_closed", test_stored_closed}, {"stored_set", test_stored_set}, {"state_files", test_state_files}, {"close_home_late", test_close_home_late}, {"close_loop_late", test_close_loop_late}, {"closed_unbind", test_closed_unbind}};
+	const Case cases[] = {{"multicast", test_multicast}, {"forged", test_forged}, {"ports", test_ports}, {"crossed", test_crossed}, {"root", test_root}, {"root_grow", test_root_grow}, {"root_grow_reopened", test_root_grow_reopened}, {"root_leave", test_root_leave}, {"root_leave3", test_root_leave3}, {"root_leave_early", test_root_leave_early}, {"root_read_handoff", test_root_read_handoff}, {"root_write_handoff", test_root_write_handoff}, {"root_write_inflight", test_root_write_inflight}, {"view_lead_gain", test_view_lead_gain}, {"view_write_answer", test_view_write_answer}, {"root_read_deadline", test_root_read_deadline}, {"record_read_deadline", test_record_read_deadline}, {"paths_deadline", test_paths_deadline}, {"join_record_unread", test_join_record_unread}, {"departure_voters", test_departure_voters}, {"standing", test_standing}, {"reachable", test_reachable}, {"placement", test_placement}, {"paths", test_paths}, {"placed", test_placed}, {"join", test_join}, {"clusters", test_clusters}, {"resolve", test_resolve}, {"socket", test_socket}, {"joincap", test_joincap}, {"root_id", test_root_id}, {"first_token", test_first_token}, {"stored_closed", test_stored_closed}, {"stored_set", test_stored_set}, {"state_files", test_state_files}, {"close_home_late", test_close_home_late}, {"close_loop_late", test_close_loop_late}, {"closed_unbind", test_closed_unbind}};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::strcmp(argv[1], c.name) != 0)
 			continue;
