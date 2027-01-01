@@ -1,6 +1,6 @@
 # blob-get-after-relaunch: journal
 
-State: waiting on jobs (evidence round at 2f13f196b; ids follow) 270101-025713-d99271 270101-025717-69f9c1 270101-025727-1e6943 270101-025731-8ec09a 270101-025735-f6613e 270101-025748-b8ce8a 270101-025752-f51284 270101-025756-e6825c
+State: evidence round at de6fb547d
 Quest: .campaign/xapiand/quests/blob-get-after-relaunch.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -61,11 +61,37 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   consensus 1f288fc at c4d6fab, strata b0e267e and prospect 00012a9 at 9289796. None needs a bump for the build (the
   one declared copy wins); the lead decides whether they move (message below).
 
+- Session 3 (2027-01-01, round 2, review F1 and F2 per the lead's ruling): completion pin 40da064 -> e6e2d9c
+  (CMakeLists.txt:755; on completion main; 40da064..e6e2d9c gives the moved-name give-up ESTALE and keeps ENOENT for
+  an absent or unlinked name, posix.h:518, docs/mechanisms/open-existing.md). read_stored (shard_group.cc:195-206)
+  maps only ESTALE (std::error_condition(ESTALE, generic_category); std::errc has no ESTALE) to
+  engine::Error(errc::not_available), 503 + Retry-After 1. ENOENT propagates as std::system_error to
+  catch_http_errors' std::exception branch (src/server/http_utils.h:143-146): 500 with
+  L_EXC("ERROR: Dispatching HTTP request") at LOG_CRIT, the answer before this quest. tests/test_blob_replaced.cc:
+  the missing volume now checks ENOENT by value, the 500, and exactly one logged L_EXC line (a Logger handler);
+  the seam case checks ESTALE -> not_available -> 503 after 17 opens. docs/mechanisms/blob-volume-reads.md updated.
+- Class sweep (an errno the open's give-up shares with a missing name): Xapiand's other existing-name opens:
+  read_file (shard_group.cc:751, marker: ENOENT = no marker, ESTALE now propagates as an error, no longer hidden
+  as "no marker", which closes F3's nit), pool.cc:1584 (marker sync: ENOENT = dropped, anything else including
+  ESTALE warns and keeps the entry pending; correct as is). No other open_existing caller in src/.
+- F2: probe P1 270101-030911-cea661 (reviewer's, at completion c4d6fab) done, exit 0: 1145 of 20000 reads
+  refused ("journal file requires exclusive ownership and a singly linked regular inode"), 1012 of 20000 marker
+  reads refused; test FAILs at :142 and :265. The pin bump's fails-without reproduces.
+- Local iteration (quiet light, macOS, scratch build at e6e2d9c): head 17 checks pass (20000 reads under 1501
+  renames: 0 refused, 0 retryable, 0 wrong; markers 0/0/0). Mutants on de6fb547d (local branches):
+  no-mapping Xapiand:71db040c1 (the ESTALE mapping removed) FAILs :205 (kind not not_available) and :207 (500, not
+  503); enoent-mapped Xapiand:5890debf9 (ENOENT mapped too, the round-1 answer) FAILs :231 (ENOENT by value), :234
+  (503, not 500) and :239 (no L_EXC line).
+- Round 1 jobs at 2f13f196b/3203b466b (the lead's to cancel): 270101-025713-d99271 and 270101-025717-69f9c1 already
+  cancelled; 270101-025727-1e6943 (Linux build), 270101-025731-8ec09a and 270101-025735-f6613e (VM kill9 seeds 1,
+  14) passed at the 40da064 pin; 270101-025748-b8ce8a (host build) passed; 270101-025752-f51284 running and
+  270101-025756-e6825c queued (host kill9 seeds 1, 14), superseded by this round's.
+
 ## Next
 
-1. Read the round's jobs (State); a VM kill9 failure that is the harness's (vm-faults with --tier kill9 is new) goes
-   to the lead with its log, the host runs standing for F10's own platform.
-2. Correctness review once they pass; CI on the pushed branch (A5).
+1. Read the round's jobs (State); a VM kill9 failure that is the harness's goes to the lead with its log, the host
+   runs standing for F10's own platform.
+2. The lead accepts the review (F1 fixed, F2 answered by P1); CI on the pushed branch (A5).
 - msg-1712 to the lead: the libraries' stale completion pins (One-copy rule above).
 
 ## Blocked on
@@ -84,9 +110,9 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | [artifact] journal Doing (session 1: cause, probe numbers, file:line) and docs/mechanisms/blob-volume-reads.md |
-| A2 | 270101-025713-d99271 (test_blob_replaced at the fix); 270101-025717-69f9c1 (--fails-without at mutant Xapiand:aee13a7e1, the mapping reverted) |
+| A2 | pending: test at de6fb547d; --fails-without at mutants Xapiand:71db040c1 (no ESTALE mapping) and Xapiand:5890debf9 (ENOENT mapped, F1); the pin bump's fails-without is probe P1 270101-030911-cea661 (completion c4d6fab: 1145 of 20000 reads refused, test FAILs, exit 0) |
 | A3 | kill9 seeds 1 and 14 on 3 VMs, Linux build 270101-025727-1e6943: 270101-025731-8ec09a, 270101-025735-f6613e; on host processes (F10's own run), host build 270101-025748-b8ce8a: 270101-025752-f51284, 270101-025756-e6825c |
-| A4 | [decision] msg-1770 to Detent's lead; fix in completion:40da064 (msg-1706), pinned; Xapiand maps its ENOENT to 503 (shard_group.cc read_stored), no reopen of its own |
+| A4 | [decision] msg-1770 to Detent's lead; fix in completion (reopen completion:40da064, msg-1706; ESTALE give-up completion:e6e2d9c), pinned at e6e2d9c; Xapiand maps only ESTALE to 503 (shard_group.cc read_stored), ENOENT keeps its logged 500, no reopen of its own |
 | A5 | [ci] pending: branch pushed at the round |
 
 ## Result
@@ -101,13 +127,15 @@ and what it leaves open. Results and how it works go in the docs of the reposito
   peers); completion's changes run in Detent's campaign, so msg-1770 went to `detent:`.
 - The probe builds used a scratch FETCHCONTENT_BASE_DIR (the shared .deps subbuilds are Unix Makefiles, refused
   under -G Ninja); probe patches live only there.
-- read_stored maps every ENOENT of its open, a name that kept moving past completion's 17 opens and a name that left
-  alike, to the retryable 503: completion types them as one error (open-existing.md: a caller tells moving or missing
-  from a breach, not one from the other), and a locator naming a volume the set no longer holds is a stale view a
-  retry reads fresh. Telling them apart would need matching what() text. Every other error keeps its answer.
+- ESTALE is matched as std::error_condition(ESTALE, generic_category): std::errc names no ESTALE, and completion
+  throws it in generic_category (posix.h:518).
+- The missing-volume 500's log is checked by a Logger handler counting LOG_CRIT "ERROR: Dispatching HTTP request"
+  lines (catch_http_errors' L_EXC), added in that test only; the count must rise by exactly one.
+- A second mutant (enoent-mapped) is F1's fails-without: it reverts only the F1 fix.
 - errc::not_available over busy or reopen: "the shard exists but cannot serve now" is the state; storage_get_stored
   runs no retry ladder, so read_fate's retry_close never closes the shard for it.
-- read_file (the marker) keeps ENOENT as "no marker": the marker is rewritten once per found, drop or repair
-  (pool.cc:1370, 1675, 1823), never in a stream that outlasts 65.5 ms of reopens; the marker race test shows 0 none.
-- The old-pin fails-without is not run: the seam test needs completion's replace_opened (40da064) and does not build
-  at c4d6fab. The mutant reverts the mapping; session 1's probe is the old pin's number (1287 of 20000 refused).
+- read_file (the marker) keeps ENOENT as "no marker" and lets ESTALE propagate: the marker is rewritten once per
+  found, drop or repair (pool.cc:1370, 1675, 1823), never in a stream that outlasts 65.5 ms of reopens; the marker
+  race test shows 0 none.
+- The old-pin fails-without stays probe P1's row: a mutant at c4d6fab does not build the seam test
+  (replace_opened is 40da064's), so a --fails-without there would fail on the build, not the race.
