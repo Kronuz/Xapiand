@@ -1,6 +1,6 @@
 # torn-founding: journal
 
-State: waiting on CI and put-fresh-409 (the lead): every criterion has evidence at the code (A2 75a6bf, fails-without a06b42, A4 5d43bc); harness/async_allowlist.tsv joins the file set once put-fresh-409, its holder, lands; CI at fda176918 failed only cluster_server_root_write_handoff, a known 1-in-32 flake (hunt.md).
+State: waiting on jobs (evidence round at a58edad2b; ids follow): the lead reruns A4 5d43bc after the master merge (master's allowlist rows, Xapiand:b9d3e0b5b, carry this quest's identity.cc count; the file left this quest's diff), and CI.
 Quest: .campaign/xapiand/quests/torn-founding.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
