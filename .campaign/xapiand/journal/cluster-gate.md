@@ -1,6 +1,6 @@
 # cluster-gate: journal
 
-State: waiting on jobs (evidence round at 0798ac914; ids follow): the lead reruns the VM tier after gate_linux.sh's tar -m fix (torn-founding's msg-1: git archive's commit times let the persistent VM build keep another commit's objects): Linux build 261231-182928-7201d0, partition 261231-182931-ba795c, VM checklist 261231-182936-1a80aa, power loss 261231-182940-e09c21 and 261231-182944-94121a. The host jobs of the round at 1346ff323 stand (their inputs did not change).
+State: waiting on jobs 261231-193607-a3c6e0 261231-193607-430b09 261231-193607-7e9fe1 261231-193608-9cdd21 (the lead's VM rerun at 0798ac914, gate_linux.sh unpacking with tar -m, answering torn-founding's finding): Linux build, partition, VM checklist, power loss seed 3; seed 4 94121a kept (its inputs unchanged). The host jobs of the round at 1346ff323 stand.
 Quest: .campaign/xapiand/quests/cluster-gate.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
