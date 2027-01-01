@@ -44,6 +44,7 @@
 #include <unistd.h>
 
 #include "bounds.h"   // for cluster::testing::Bounds
+#include "cluster/deadline.h"   // for cluster::request_budget
 #include "cluster/search_host.h"
 #include "cluster/search_parts.h"
 #include "database/flags.h"
@@ -234,7 +235,8 @@ void stale_relays_create_nothing() {
 	relay.incarnation = 1;
 	for (const auto* path : {"/pr/", "/pr/doc"}) {
 		relay.path = path;
-		const auto served = engine::sync_wait(XapiandManager::manager()->http_relay->serve(relay, R"({"_settings": {"number_of_shards": 3}, "x": 1})"));
+		const auto served = engine::sync_wait(XapiandManager::manager()->http_relay->serve(relay, R"({"_settings": {"number_of_shards": 3}, "x": 1})",
+			cluster::rpc::Clock::now() + cluster::request_budget));
 		CHECK_FALSE(served.failure.has_value());
 		CHECK_EQ(served.answer.status, 503);
 		CHECK_FALSE(std::filesystem::exists("pr"));
@@ -274,7 +276,7 @@ void stale_relays_write_nothing() {
 		relay.verb = w.verb;
 		relay.path = w.path;
 		relay.query = "commit";
-		const auto served = engine::sync_wait(XapiandManager::manager()->http_relay->serve(relay, w.body));
+		const auto served = engine::sync_wait(XapiandManager::manager()->http_relay->serve(relay, w.body, cluster::rpc::Clock::now() + cluster::request_budget));
 		CHECK_FALSE(served.failure.has_value());
 		if (served.answer.status != 503) {
 			std::fprintf(stderr, "  %s %s relayed to a deleted group answered %d\n", w.verb, w.path, served.answer.status);

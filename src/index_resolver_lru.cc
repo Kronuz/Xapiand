@@ -800,16 +800,24 @@ IndexResolverLRU::resolve_index_settings(std::string_view normalized_path, clust
 
 	if (!index_settings.shards.empty()) {
 		if (writable && !index_settings.saved) {
-			// The save runs to its end detached; this request waits for it by its bound, and the save stores them. The
-			// save holds the index's gate for its own life, so a delete waits for a save in flight.
-			auto gate = std::make_shared<IndexGates::hold>(co_await save_gate(unsharded_normalized_path, bound));
-			index_settings = co_await bounded(bound, unsharded_normalized_path, "settings save", [&](const task::cancel_token& token) {
-				return settings_own.join(
-					++own_,
-					[this, path = unsharded_normalized_path, unsaved = index_settings, epoch, gate] { return save_and_publish(path, unsaved, epoch, gate); },
-					[] { return std::optional<IndexSettings>(); },
-					post_detached, token);
-			});
+			// Saves of an index's settings take turns: this request joins the one in flight, or runs its own, then puts
+			// its settings over what was saved and saves again only if they change it. The save runs to its end
+			// detached, waited for by this request's bound; it holds the index's gate, so a delete waits for it.
+			while (!index_settings.saved) {
+				auto gate = std::make_shared<IndexGates::hold>(co_await save_gate(unsharded_normalized_path, bound));
+				index_settings = co_await bounded(bound, unsharded_normalized_path, "settings save", [&](const task::cancel_token& token) {
+					return settings_saves.join(
+						unsharded_normalized_path,
+						[this, path = unsharded_normalized_path, unsaved = index_settings, epoch, gate] { return save_and_publish(path, unsaved, epoch, gate); },
+						[] { return std::optional<IndexSettings>(); },
+						post_detached, token);
+				});
+				rebuild = false;
+				apply_settings(index_settings, settings, strict, writable, rebuild);
+				if (rebuild) {
+					place_shards(unsharded_normalized_path, index_settings);
+				}
+			}
 		} else if (store_lru) {
 			store_settings(unsharded_normalized_path, index_settings, epoch);
 		}

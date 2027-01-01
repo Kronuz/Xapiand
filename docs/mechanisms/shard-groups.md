@@ -259,18 +259,20 @@ and the replicas up and reachable not yet tried, at most two (with a second, the
 only replica's, takes the rest). So a hinted node whose connection never comes up (the transport holds a call to it
 until its deadline) leaves the next replica its turn, and a forward with no replica after it is never cut short. Past the deadline the write answers 503 with Retry-After when nothing was
 sent, or 504 unknown outcome when a forward was sent; a search answers its `_shards` account. A client sees an answer,
-never its own timeout. A bulk's parts each take the budget from their own start: each is a document's write arriving
+never its own timeout: a forward's serving node runs the write by the forward's call deadline less `reply_allowance`
+(250 ms), so its answer reaches the relayer inside the forward's share, and one that arrives with less left is refused
+busy, unrun. A bulk's parts each take the budget from their own start: each is a document's write arriving
 from the body, which may outlast one budget. Every cluster wait takes a required `cluster::WaitBound` (below,
 "Where a wait's bound comes from"); a local lock wait (`ShardEndpoint::take_turn`'s `busy`) is not a cluster wait.
-The in-place serve at a leader (no forward) has no request deadline: a
-cut-off leader is bounded by CheckQuorum stepping it down within `election_max`.
+The in-place serve at a leader (no forward) runs by the request's own deadline, as a forward's serving node runs by
+its call's; a cut-off leader is bounded by CheckQuorum stepping it down within `election_max`.
 
 **Where a wait's bound comes from.** `cluster::WaitBound` (src/cluster/deadline.h) has private constructors and five
 makers, so the compiler, not a grep, rejects a bound a site makes itself:
 
 | Maker | Bound | Where |
 |---|---|---|
-| `bound_of(request)` | the request's deadline, `request_budget` from its arrival | an HTTP view; a relayed part at its serving node (it is one request) |
+| `bound_of(request)` | the request's deadline: `request_budget` from its arrival, or a relayed request's relay's (`relayed_deadline`: its forward's call deadline less `reply_allowance` at a peer, the relayer's own in process) | an HTTP view; a relayed request at its serving node (it is one request, never a fresh budget) |
 | `WaitBound::rpc_entry(call)` | the caller's deadline the call carries (`ServerCall::deadline`, consensus's `Incoming::deadline`: its timeout from receipt); takes the served call, so only an RPC handler makes one | `found` served by RPC (`serve_replicas`): `found_step` -> `found_replica` -> `read_index`; a placement RPC at the root leader (`ShardMap::serve` -> `answer`'s root read) |
 | `WaitBound::control_entry()` | `request_budget` from a control request's arrival at the control socket | `ControlRequest::bound`: a control route's wait for a root leader and its mint retries (server.cc `route`) |
 | `part_of(request)` | `request_budget` from where the part starts, made once | a RESTORE's batch at its relayer: the id reads, and each shard's relay |
@@ -363,7 +365,7 @@ replica to open, so a holder serves them.
 | received it relayed | in place, never relayed again, nor placed: the relay's group must be a shard of the record here, else 503 |
 
 `LocalWrites` is `HttpRelay` (src/server/http_relay.*): it rebuilds the relayed request as an
-`http::Request` marked relayed in its user data and runs `SearchService::handle` on an HTTP reactor (the
+`http::Request` marked relayed in its user data, with the deadline it runs by, and runs `SearchService::handle` on an HTTP reactor (the
 caller's when it is one, else the next in turn), capturing the status, content type, headers and body into
 the answer. A proposal refused at a replica that does not lead raises `NotLeader` (src/database/shard_group.h)
 with the leader its driver knows; the relay answers it as `not_leader` with that hint, and an ordinary request

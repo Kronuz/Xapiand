@@ -147,7 +147,7 @@ StreamedBody::read(std::string& chunk)
 
 
 task::task<Served>
-LocalWrites::serve_stream(rpc::Relayed, std::shared_ptr<StreamedBody>)
+LocalWrites::serve_stream(rpc::Relayed, std::shared_ptr<StreamedBody>, rpc::Clock::time_point)
 {
 	Served served;
 	served.failure.emplace();
@@ -303,7 +303,7 @@ route_write(const ShardMapView& map, LeaderHints& hints, LocalWrites& local, Wri
 		}
 		Served served;
 		if (target == map.self()) {
-			served = co_await local.serve(request, body);
+			served = co_await local.serve(request, body, deadline);
 		} else {
 			request.hops = std::uint8_t(++routed.forwards);
 			served = co_await peers.forward(target, request, body, share(deadline, possible(map, hints, shard, tried, target)));
@@ -370,6 +370,25 @@ answer(const std::shared_ptr<rpc::ServerCall>& call, std::exception_ptr error, s
 	});
 }
 
+// When a forward's write must end at its serving node: its call's deadline less the reply's allowance; none (refused
+// busy, unrun) once less than that is left.
+std::optional<rpc::Clock::time_point>
+served_by(const rpc::ServerCall& call)
+{
+	const auto by = call.deadline() - reply_allowance;
+	if (rpc::Clock::now() >= by) {
+		return std::nullopt;
+	}
+	return by;
+}
+
+
+void
+refuse_late(rpc::ServerCall& call)
+{
+	call.fail(rpc::Status::unavailable, "busy: the forward's deadline leaves no time to serve it");
+}
+
 }  // namespace
 
 
@@ -383,6 +402,11 @@ serve_forward_write(task::scheduler_ref scheduler, LocalWrites& local, std::shar
 	}
 	if (request->hops > max_attempts) {
 		call->fail(rpc::Status::bad_request, "relayed past D8's bound");
+		return;
+	}
+	const auto by = served_by(*call);
+	if (!by) {
+		refuse_late(*call);
 		return;
 	}
 	if (request->streamed != 0) {
@@ -409,7 +433,7 @@ serve_forward_write(task::scheduler_ref scheduler, LocalWrites& local, std::shar
 			}
 		};
 		call->payload(*sink);
-		task::spawn(scheduler, local.serve_stream(std::move(*request), body),
+		task::spawn(scheduler, local.serve_stream(std::move(*request), body, *by),
 			[call, body](std::exception_ptr error, std::optional<Served> served) {
 				body->resume({});   // its sink holds the body's call: the cycle ends with the write
 				answer(call, error, std::move(served));
@@ -433,7 +457,12 @@ serve_forward_write(task::scheduler_ref scheduler, LocalWrites& local, std::shar
 		if (!end) {
 			return;
 		}
-		task::spawn(scheduler, local.serve(std::move(request), std::move(*body)),
+		const auto by = served_by(*call);   // the body's arrival took its time
+		if (!by) {
+			refuse_late(*call);
+			return;
+		}
+		task::spawn(scheduler, local.serve(std::move(request), std::move(*body), *by),
 			[call](std::exception_ptr error, std::optional<Served> served) {
 				answer(call, error, std::move(served));
 			});

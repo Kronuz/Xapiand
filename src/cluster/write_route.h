@@ -58,6 +58,9 @@ inline constexpr unsigned max_attempts = 2;
 inline constexpr std::chrono::seconds retry_after{1};
 // The leader hints a node keeps: D5's shard-map cache bound (RESOLVER_CACHE_SIZE's 10^4).
 inline constexpr std::size_t leader_hints_capacity = 10'000;
+// What a served forward keeps of its call's deadline for its answer: the reply's serialization and one hop back, far
+// above a LAN round trip. A forward that arrives with less left is refused busy at once.
+inline constexpr std::chrono::milliseconds reply_allowance{250};
 
 // A write's end at one node: its answer and body, or the failure.
 struct Served {
@@ -114,11 +117,13 @@ public:
 
 // The writes this node serves: proposed on its group when it leads, a not_leader failure carrying
 // its hint (0 when it knows none) when it does not. It never forwards: the receiving node does.
+// Each runs by `deadline`, the request's own (served in process) or its forward's less reply_allowance: past it, its
+// waits answer 503 busy.
 class LocalWrites {
 public:
 	virtual ~LocalWrites() = default;
-	virtual task::task<Served> serve(rpc::Relayed request, std::string body) = 0;
-	virtual task::task<Served> serve_stream(rpc::Relayed request, std::shared_ptr<StreamedBody> body);
+	virtual task::task<Served> serve(rpc::Relayed request, std::string body, rpc::Clock::time_point deadline) = 0;
+	virtual task::task<Served> serve_stream(rpc::Relayed request, std::shared_ptr<StreamedBody> body, rpc::Clock::time_point deadline);
 };
 
 // The leader each group had when this node last heard, by group and incarnation. Never written to
@@ -171,7 +176,8 @@ task::task<std::optional<Routed>> route_stream(const ShardMapView& map, LeaderHi
 
 // Serves forward_write on a node: the relayed write to `local`, its body buffered up to `body_bytes` (past it,
 // too_large) or streamed when its sender declares the length (`Relayed::streamed`, the call's own length), which the
-// view bounds. A request relayed more than max_attempts times is refused bad_request.
+// view bounds. A request relayed more than max_attempts times is refused bad_request. The write runs by the call's
+// deadline less reply_allowance; less than that left when it would start refuses it unavailable (busy), unrun.
 // Runs `local` on `scheduler`.
 void serve_forward_write(task::scheduler_ref scheduler, LocalWrites& local, std::shared_ptr<rpc::ServerCall> call,
 	std::uint64_t body_bytes = rpc::envelope_bytes);
