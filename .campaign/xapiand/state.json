@@ -76507,100 +76507,15 @@
       "worktree": ""
     },
     "token-join-multicast": {
-      "accepted": {
-        "correctness": {
-          "at": "2027-01-01T05:29:13",
-          "base": "f0a671bde90b9a2f42a9cea7859a392b613c5cad",
-          "blobs": {
-            "docs/design/cluster-membership.md": "100644:3f085ee19c92829f8f7ee48c4503ce76b44f7e24",
-            "docs/mechanisms/cluster-discovery.md": "100644:68e7ea28e37ff94bd3488082c22f3bc871530b2e",
-            "docs/mechanisms/cluster-identity.md": "100644:17a6b5c4d5d66e9d7a266b8ef90c557ca4ab3d4d",
-            "docs/mechanisms/request-deadline.md": "100644:f2a3951b6fe39886f37b8cfea9430311e52dfd61",
-            "harness/cluster/README.md": "100644:4be0fd6bf2f1331960c3e6663dcf3430cbacb487",
-            "harness/cluster/gate_vm.py": "100644:bebe37720e6a173db502a648b6c527dd01a2adb2",
-            "src/cluster/identity.cc": "100644:f8131a22d50138e9dce23d28640667aa38b4959c",
-            "src/cluster/identity.h": "100644:0f43b331a7ab8339d124ba5c8346221a99cb012f",
-            "src/cluster/seed_listen.h": "100644:70889ae277ea772f13fe3b5ef1c5753fff8c155d",
-            "src/cluster/server.cc": "100644:ae3f71ed60f38fa4b7775d30cdb7f2ca1179effc",
-            "src/cluster/server.h": "100644:5d9cd88d91993a11cba2c24331a6490f9f2a7866",
-            "tests/cluster/CMakeLists.txt": "100644:56144ee976a8c5645f4af7bc6bd7e6ddfd6ad807",
-            "tests/cluster/test_token_join_multicast.py": "100755:869bc96ed89c100e070fb560f18f9a1999114773"
-          },
-          "by": "review",
-          "commit": "9f4055fde7c20278fcd86601c4f90ec45292d593",
-          "criteria": "dadaddb0aea5a015",
-          "diffs": {
-            "docs/design/cluster-membership.md": "ed2fdc81f95422bb",
-            "docs/mechanisms/cluster-discovery.md": "d40ea9d52fd46d98",
-            "docs/mechanisms/cluster-identity.md": "f36c3f2db8810826",
-            "docs/mechanisms/request-deadline.md": "acaa9c865e29fba4",
-            "harness/cluster/README.md": "f3cdc0522d81f4fd",
-            "harness/cluster/gate_vm.py": "919c8e718c730eee",
-            "src/cluster/identity.cc": "3793f4a93eba865f",
-            "src/cluster/identity.h": "865eadf578bebffa",
-            "src/cluster/seed_listen.h": "f034504675d62e52",
-            "src/cluster/server.cc": "e4f6e0c64643744a",
-            "src/cluster/server.h": "8c8f0895487a7a58",
-            "tests/cluster/CMakeLists.txt": "221ded26859b79f8",
-            "tests/cluster/test_token_join_multicast.py": "4043df3a7096a39d"
-          },
-          "findings": {},
-          "note": "",
-          "review": "324740b6726396df5ceba49be19f5095172d99ad",
-          "reviewed": "7da2486baf8c50c79f67598b05342e044ac1353a",
-          "verdict": "APPROVE"
-        },
-        "security": {
-          "at": "2027-01-01T05:29:19",
-          "base": "f0a671bde90b9a2f42a9cea7859a392b613c5cad",
-          "blobs": {
-            "docs/design/cluster-membership.md": "100644:3f085ee19c92829f8f7ee48c4503ce76b44f7e24",
-            "docs/mechanisms/cluster-discovery.md": "100644:68e7ea28e37ff94bd3488082c22f3bc871530b2e",
-            "docs/mechanisms/cluster-identity.md": "100644:17a6b5c4d5d66e9d7a266b8ef90c557ca4ab3d4d",
-            "docs/mechanisms/request-deadline.md": "100644:f2a3951b6fe39886f37b8cfea9430311e52dfd61",
-            "harness/cluster/README.md": "100644:4be0fd6bf2f1331960c3e6663dcf3430cbacb487",
-            "harness/cluster/gate_vm.py": "100644:bebe37720e6a173db502a648b6c527dd01a2adb2",
-            "src/cluster/identity.cc": "100644:f8131a22d50138e9dce23d28640667aa38b4959c",
-            "src/cluster/identity.h": "100644:0f43b331a7ab8339d124ba5c8346221a99cb012f",
-            "src/cluster/seed_listen.h": "100644:70889ae277ea772f13fe3b5ef1c5753fff8c155d",
-            "src/cluster/server.cc": "100644:ae3f71ed60f38fa4b7775d30cdb7f2ca1179effc",
-            "src/cluster/server.h": "100644:5d9cd88d91993a11cba2c24331a6490f9f2a7866",
-            "tests/cluster/CMakeLists.txt": "100644:56144ee976a8c5645f4af7bc6bd7e6ddfd6ad807",
-            "tests/cluster/test_token_join_multicast.py": "100755:869bc96ed89c100e070fb560f18f9a1999114773"
-          },
-          "by": "review",
-          "commit": "9f4055fde7c20278fcd86601c4f90ec45292d593",
-          "criteria": "dadaddb0aea5a015",
-          "diffs": {
-            "docs/design/cluster-membership.md": "ed2fdc81f95422bb",
-            "docs/mechanisms/cluster-discovery.md": "d40ea9d52fd46d98",
-            "docs/mechanisms/cluster-identity.md": "f36c3f2db8810826",
-            "docs/mechanisms/request-deadline.md": "acaa9c865e29fba4",
-            "harness/cluster/README.md": "f3cdc0522d81f4fd",
-            "harness/cluster/gate_vm.py": "919c8e718c730eee",
-            "src/cluster/identity.cc": "3793f4a93eba865f",
-            "src/cluster/identity.h": "865eadf578bebffa",
-            "src/cluster/seed_listen.h": "f034504675d62e52",
-            "src/cluster/server.cc": "e4f6e0c64643744a",
-            "src/cluster/server.h": "8c8f0895487a7a58",
-            "tests/cluster/CMakeLists.txt": "221ded26859b79f8",
-            "tests/cluster/test_token_join_multicast.py": "4043df3a7096a39d"
-          },
-          "findings": {},
-          "note": "",
-          "review": "04bc8985450d82a58c37fee7b1b231c3c42998fb",
-          "reviewed": "7da2486baf8c50c79f67598b05342e044ac1353a",
-          "verdict": "APPROVE"
-        }
-      },
+      "accepted": {},
       "after": [],
       "base": "f0a671bde90b9a2f42a9cea7859a392b613c5cad",
       "branch": "quest/xapiand/token-join-multicast",
       "checks": [
         {
-          "cmd": "ci:CI",
+          "cmd": "ci:Build + unit + smoke",
           "level": "light",
-          "minutes": 60,
+          "minutes": 30,
           "name": "build-test"
         }
       ],
@@ -76637,6 +76552,35 @@
           "reason": "",
           "voided": [],
           "weakened": []
+        },
+        {
+          "at": "2027-01-01T10:07:00",
+          "checks": [
+            [
+              {
+                "cmd": "ci:CI",
+                "level": "light",
+                "minutes": 60,
+                "name": "build-test"
+              }
+            ],
+            [
+              {
+                "cmd": "ci:Build + unit + smoke",
+                "level": "light",
+                "minutes": 30,
+                "name": "build-test"
+              }
+            ]
+          ],
+          "reason": "corrects a check that never matched: ci:CI names no CI job (jobs are named 'Build + unit + smoke' etc.; the workflow is CI); A5 [ci] still requires every CI job green",
+          "voided": [
+            "correctness",
+            "security"
+          ],
+          "weakened": [
+            "gate check build-test changed"
+          ]
         }
       ],
       "landed": [],
@@ -76653,7 +76597,7 @@
       "risk": "high",
       "status": "review",
       "title": "A token join takes its seeds from multicast",
-      "updated": "2027-01-01T05:29:19",
+      "updated": "2027-01-01T10:07:00",
       "worktree": "../Xapiand-wt/xapiand/token-join-multicast"
     },
     "torn-founding": {
