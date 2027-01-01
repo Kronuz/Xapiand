@@ -1,6 +1,6 @@
 # blob-get-after-relaunch: journal
 
-State: waiting on jobs (evidence round at d7243013c, the master merge bringing torn-founding; ids follow)
+State: waiting on jobs (evidence round at d7243013c, the master merge bringing torn-founding; ids follow) 270101-075341-bbcec9 270101-075342-ca760b 270101-075342-8317ba 270101-075342-b293f1 270101-075343-536a1e 270101-075343-5b7561 270101-075343-2ecbd4, CI at the pushed head
 Quest: .campaign/xapiand/quests/blob-get-after-relaunch.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -110,9 +110,9 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | [artifact] journal Doing (session 1: cause, probe numbers, file:line) and docs/mechanisms/blob-volume-reads.md |
-| A2 | 270101-045940-e0bc91 (test_blob_replaced at de6fb547d); 270101-045945-c5da37 (--fails-without at mutant Xapiand:71db040c1, no ESTALE mapping); 270101-045950-ab126a (--fails-without at mutant Xapiand:5890debf9, ENOENT mapped too, F1); the pin bump's fails-without is probe P1 270101-030911-cea661 (completion c4d6fab: 1145 of 20000 reads refused, test FAILs, exit 0) |
-| A3 | kill9 seeds 1 and 14 on 3 VMs, Linux build 270101-050013-1dbb01 (JOBS=2): 270101-050014-155e9a, 270101-050015-c11804; on host processes (F10's own run), host build 270101-050016-8eb607: 270101-050017-20a0bb, 270101-050018-b70e16 |
-| A4 | 270101-045940-e0bc91 (the mapping: a moved volume answers 503) and 270101-045950-ab126a (fails without: ENOENT mapped too); msg-1770 to Detent's lead; fix in completion (reopen completion:40da064, msg-1706; ESTALE give-up completion:e6e2d9c), pinned at e6e2d9c; Xapiand maps only ESTALE to 503 (shard_group.cc read_stored), ENOENT keeps its logged 500, no reopen of its own |
+| A2 | 270101-075341-bbcec9 (test_blob_replaced at de6fb547d); 270101-045945-c5da37 (--fails-without at mutant Xapiand:71db040c1, no ESTALE mapping); 270101-045950-ab126a (--fails-without at mutant Xapiand:5890debf9, ENOENT mapped too, F1); the pin bump's fails-without is probe P1 270101-030911-cea661 (completion c4d6fab: 1145 of 20000 reads refused, test FAILs, exit 0) |
+| A3 | kill9 seeds 1 and 14 on 3 VMs, Linux build 270101-075342-ca760b (JOBS=2): 270101-075342-8317ba, 270101-075342-b293f1; on host processes (F10's own run), host build 270101-075343-536a1e: 270101-075343-5b7561, 270101-075343-2ecbd4 |
+| A4 | 270101-075341-bbcec9 (the mapping: a moved volume answers 503) and 270101-045950-ab126a (fails without: ENOENT mapped too); msg-1770 to Detent's lead; fix in completion (reopen completion:40da064, msg-1706; ESTALE give-up completion:e6e2d9c), pinned at e6e2d9c; Xapiand maps only ESTALE to 503 (shard_group.cc read_stored), ENOENT keeps its logged 500, no reopen of its own |
 | A5 | [ci] pending: branch pushed at the round |
 
 ## Result
