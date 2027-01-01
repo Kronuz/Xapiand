@@ -1,6 +1,6 @@
 # torn-founding: journal
 
-State: waiting on jobs (evidence round at e6086eee3; ids follow): the lead's fresh Linux build 261231-193510-4e0913 (cluster-gate 0798ac914 unpacks with tar -m; bbaeb9 ran a binary without the fix) and A4 seed 1 after it.
+State: waiting on CI and put-fresh-409 (the lead): every criterion has evidence at the code (A2 75a6bf, fails-without a06b42, A4 5d43bc); harness/async_allowlist.tsv joins the file set once put-fresh-409, its holder, lands; CI at fda176918 failed only cluster_server_root_write_handoff, a known 1-in-32 flake (hunt.md).
 Quest: .campaign/xapiand/quests/torn-founding.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -97,7 +97,7 @@ discarding still reads as torn founding. Also in docs/mechanisms/cluster-identit
 | A1 | the "A1" section above (identity.cc and consensus 1f288fc1 admission_join.h at file:line); docs/mechanisms/cluster-identity.md |
 | A2 | 261231-173453-75a6bf; fails without: 261231-161107-a06b42 |
 | A3 | `.campaign/xapiand/journal/torn-founding.md`: "## A3: no peer holds the cluster id before founding completes" (identity.cc:317, server.cc:817-850) |
-| A4 | 261231-183715-bbaeb9 failed at b1198a42d on a binary without the fix (build 261231-183711-aaef8b reused cluster-gate's objects: "## A4 seed 1 failure"); 261231-173454-922a4c (build at fda176918) ran out of memory at -j4. Rerun after a correct build |
+| A4 | 261231-193535-5d43bc (power_loss_check.sh seed 1, cluster-gate's harness at 0798ac914, every replay ok through entry 2923) after the fresh Linux build 261231-193510-4e0913; bbaeb9 failed on a stale binary without the fix ("## A4 seed 1 failure") |
 | A5 | CI on the pushed branch |
 
 ## Result
