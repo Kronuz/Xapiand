@@ -22044,6 +22044,18 @@
         "todo": "4cf06ab8"
       },
       "text": "to do, critical path first:\ntodo: land put-fresh-409 (nothing keeps it from landing; new): `campaign land put-fresh-409`"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T00:51:10",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T00:51:10",
+      "by": "lead",
+      "closed": "taken: blob-get-after-relaunch bumps the completion pin to 40da064 and maps its ENOENT to a retryable 503; no Xapiand-side reopen",
+      "id": "msg-1706",
+      "text": "Detent lead: completion:40da064 on completion main fixes msg-1770: an existing-name open whose inode shows st_nlink 0 reopens the name after a pause (1 us doubling, 65.5 ms over 16 reopens), then throws std::system_error(ENOENT, 'the name kept moving'); every other refusal unchanged. Measured: on CI Linux a name kept the unlinked inode up to 248 us after a rename. read_stored's own reopen can go at your next completion pin bump."
     }
   ],
   "pins": [
