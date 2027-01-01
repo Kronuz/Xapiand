@@ -1,26 +1,19 @@
 # token-join-multicast: journal
 
-State: waiting on jobs (evidence round at 7da2486ba; ids follow) 270101-051159-7cf532 270101-051204-4afe61 (A2), 270101-052129-8c0bbc (A3), 270101-063408-0a2f27 (A2 rerun), 270101-063423-f2d9f1 then 270101-063426-73c85b (A4), CI at the pushed head (A5)
+State: evidence round at 86a51cdea (fix round 1: CI's cluster_server bind flakes)
 Quest: .campaign/xapiand/quests/token-join-multicast.md (the lead's; never edit it)
 
 ## Doing
 
-- Round 1 at 6de57bc84 (code): local runs under quiet light passed: test_token_join_multicast `off`, `join`,
-  `forged`; test_cluster_process `three`, `multicast_two`, `tokens` (the --seed path, R2);
-  ctest cluster_server_{join,resolve,clusters,state_files,multicast,forged}; async_check --strict clean.
-- Mutant branch `mutant/token-join-multicast/ignore-announcements` (Xapiand:e656890d6): the round's
-  listen drops what it heard (`heard->listen(due);`).
-- Round 2 at 7da2486ba (no src change, so A2's jobs at 18eed49f1 still count: their inputs are src/**
-  and the tests they run): ctest registers `cluster_token_join_multicast_{join,off,forged}` (180 s, skip 77);
-  request-deadline.md's identity.cc rows are `steady_clock::now() +` x1 and `sleep_until(due)` (the listen's
-  `listen(due)` named on that row); `tests/test_request_deadline_waits.py` 0 failures, its selftest 24 cases 0
-  failures, `harness/async_check.py --strict` 0 unclassified (allowlist counts unchanged: sleep 1, file 39/5);
-  gate_vm.py's multicast row: with 3+ nodes node N joins with the token and no `--seed` (README tier 2).
+- Rounds 1-2 (6de57bc84, 7da2486ba): A1-A4 passed (Evidence); both reviews accepted at 9f4055fde.
+- Fix round 1 (86a51cdea): branch CI 53131340664 at 9f4055fde failed cluster_server_crossed (Build + unit +
+  smoke, serial ctest), cluster_server_placement (ASan, -j4): "the cluster port 127.0.0.1:N: bind: Address
+  already in use", and cluster_server_departure_voters (TSan, :767 passed != 2). See "Fix round 1" below.
 
 ## Next
 
-1. Read the jobs' results and CI (which runs the new ctest rows); a failure is the next round.
-2. Reviews (correctness, security) are the lead's to launch once A2-A4 pass.
+1. Read the round's jobs (ids in State); push once they pass, then CI at the head is A5.
+2. departure_voters: pre-existing (hunt.md:751, :787); the lead's, not this quest's. A CI rerun of the TSan row.
 
 ## Blocked on
 
@@ -45,6 +38,35 @@ None. msg-1723 answered by the lead (file set widened).
   cluster port, which would have to be open: it breaks the order, so it is out.
 - How-it-works note: docs/mechanisms/cluster-discovery.md.
 
+## Fix round 1: the cluster_server bind flakes (not F6's)
+
+- Not on F6's path: crossed, placement and departure_voters build `cluster::Node` directly
+  (tests/cluster/test_cluster_node.cc `Cluster`/`Member`); none calls `Server::Server` or `resolve_identity`,
+  so server.cc:187 and :817 (the lead's hypothesis) never run in them, and no multicast group is joined
+  (`by_multicast` false). crossed failed in a serial ctest (Build + unit + smoke), so no other test ran beside it.
+- Cause (crossed, placement): the test's ports came from the kernel's ephemeral range. `free_port()` bound port 0
+  and closed it (crossed's p1-p3, bound 0-2 s later); `Cluster`'s node 1 bound port 0 and rebound that port at
+  each restart (placement's `stop(1)`/`start(1)`, 44747). Any TCP bind to port 0 on the host in that window takes
+  it (Linux hands port-0 binds the odd ports, both failed ports are odd; connects take the even ones). In ASan's
+  -j4 run, cluster_cert_renewal_retired started 0.5 s before placement's rebind failed. docs/dev/flakes.md's
+  Python class, never fixed at the C++ harness.
+- Probe (~/.scratch/xapiand/token-join-multicast/port_hog.py: 4000 TCP sockets bound to 127.0.0.1:0, rolling,
+  beside the case), local macOS under quiet light: crossed before the fix 1 of 10 rounds "bind: Address already
+  in use" (127.0.0.1:59749, 705k binds); at 86a51cdea 0 of 10 (1.38M binds). Jobs below repeat it at master.
+- Invariant: a port a test hands a node (now or for a restart) is one no port-0 bind or connect on the host can
+  take and no other harness process holds. Sites in test_cluster_node.cc: `free_port()` (crossed); `Cluster::port1`
+  (node 1's start and every restart: placement, root*, standing, placed, first_token's closed-then-open node);
+  no other case rebinds a port (the rest bind 0 once and only dial `node->port()`). Outside the file set, checked:
+  test_cert_renewal.cc, test_node.cc, test_route.cc only dial `one->port()`, never rebind it.
+- Fix (86a51cdea): `free_port()` as the Python harness's: random below `ephemeral_first()`, bind-checked, never
+  twice in the process, reserved by its byte of /tmp/xapiand-test-ports.lock (the same file and lock the Python
+  harness takes, so both share one reservation); `Cluster::port1 = free_port()`. Case `ports` (ctest
+  cluster_server_ports) checks all four; mutant Xapiand:2b1205054 (branch
+  mutant/token-join-multicast/ephemeral-ports) restores the port-0 pick.
+- departure_voters (TSan): round 18 "a record refused ... a later term", then 22 rounds passed != 2 with no
+  refusal logged: the class hunt.md:787 records at master aa42f704a (8 of 20), and :751 at 50788814b. No port
+  involved; not changed here.
+
 ## Rulings I made
 
 - R1: a heard seed's failure ends the join only for an answer from a member that proved the token's CA
@@ -62,6 +84,8 @@ None. msg-1723 answered by the lead (file set widened).
   `XAPIAND_CLUSTER_JOIN_LIMIT_MS`, in identity.cc (the library built with XAPIAND_CLUSTER_TEST_SWITCHES);
   a malformed value throws. The test binds loopback only; a loopback without multicast skips (77),
   a failure under CI.
+- R6: the C++ port class is fixed here though pre-existing: test_cluster_node.cc is in the file set and A5
+  needs a green CI. departure_voters' flake is left to hunt.md (another class, not in the file set's scope).
 
 ## Evidence
 
