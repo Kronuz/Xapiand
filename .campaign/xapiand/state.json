@@ -77083,19 +77083,51 @@
         ".campaign/xapiand/journal/tsan-unit-races.md",
         "src/database/shard_group.cc"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2027-01-01T02:23:57",
+          "ci": {
+            "carried": true,
+            "commit": "0704edb16ee70916eb149034c6e98549925a48a9",
+            "runs": [
+              53095500320
+            ]
+          },
+          "commit": "abfdcaa8662f1b16f283bf99ef971f19490b187c",
+          "criteria": {
+            "A1": "[artifact] `.campaign/xapiand/journal/tsan-unit-races.md` Doing and `.campaign/xapiand/journal/tsan-unit-races-history.md` (cause 1): 1 at shard_group.cc:804-822 (CI 52944193108 stack; not reproducible on macOS libc++: 075454-a4aa24, 082035-80f0d9); 2 at index_delete.cc:770 vs :774-779 (083521-1b1bf5 fails 4/4 at master's leave, 083522-ef98ea passes 8/8 acking under the gate); 3 moved to hunt.md by the lead (075504-7e2acd 0/20, 082337-266fae rules out a commit flight)",
+            "A2": "261231-233755-0e79db, 261231-233756-b78aef, 261231-233756-d3666b, 261231-233757-338294, 261231-233757-68f116",
+            "A3": "261231-233755-0e79db, 261231-233756-b78aef; fails without: 261231-091529-559044, 261231-203328-4cba63",
+            "A4": "[artifact] `.campaign/xapiand/journal/tsan-unit-races.md` Blocked on 1: the shard_group.cc diff",
+            "A5": "CI green at 0704edb16ee7 (carried to abfdcaa8662f across clean merges)"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:Build + unit + smoke",
+              "commit": "0704edb16ee70916eb149034c6e98549925a48a9",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "3b20f299624a5a49e846ecdd3b555e2d02137116",
+          "reason": "",
+          "tested": "abfdcaa8662f1b16f283bf99ef971f19490b187c"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "master's TSan unit job green: the three recurring races named and fixed",
-      "updated": "2026-12-31T16:23:30",
-      "worktree": "../Xapiand-wt/xapiand/tsan-unit-races"
+      "updated": "2027-01-01T02:24:09",
+      "worktree": ""
     },
     "tuple-buffer-restructure": {
       "accepted": {},
