@@ -21916,6 +21916,33 @@
         "todo": "9ba6bf87"
       },
       "text": "to do, critical path first:\ntodo: review cluster-gate (its journal says waiting on jobs 261231-193607-a3c6e0 261231-193607-430b09 261231-193607-7e9fe1 261231-193608-9cdd21 (the lead's VM rerun at 0798ac914, gate_linux.sh unpacking with tar -m, answering torn-founding's finding): Linux build, partition, VM checklist, power loss seed 3; seed 4 94121a kept (its inputs unchanged). The host jobs of the round at 1346ff323 stand.; then launch its correctness and design review; required probes, the last round's Not run: correctness: - The partition tier and the VM checklist at any commit (VM jobs); C1's partition half rests on `file:line`. - The power-loss tier beyond reading its logs and code; C6 was not probed. - Probe 261231-172712-241890 and acceptance 261231-172714-3bd683 (both at Xapiand:a93e42475683, 60 minutes) were queued behind 15 jobs at 17:49 when this was written: their results are the next round's required evidence. C2's (a) to (c) rest on `file:line` until the probe reports; a probe that passes what it must fail confirms them. - The round at the head (ddee24d72: host build done, the rest queued) and CI at the head (running).; design: - No probe job for G1 (a VM partition job with pinned minority clients) or G2 (a 200-seed run); G2 rests on the sample's seed times. G3 to G8 are design gaps, unprobed. - The `--later` tiers at any commit.; new): `campaign set cluster-gate status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T21:00:24",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T21:00:24",
+      "by": "campaign",
+      "closed": "architect review running (fresh Opus, max); the converge ruling cites it when committed",
+      "id": "msg-1699",
+      "settles": {
+        "todo": "999c12d4"
+      },
+      "text": "to do, critical path first:\ntodo: converge cluster-gate (a blocking correctness finding of class 'check fails closed' again, after an earlier round's. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge cluster-gate --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/cluster-gate-architecture.md (templates/architecture.md), which the decision cites; listed 21 min): `campaign converge cluster-gate --ruling TEXT`"
+    },
+    {
+      "at": "2026-12-31T20:39:58",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1697"
+    },
+    {
+      "at": "2026-12-31T20:55:58",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1698"
     }
   ],
   "pins": [
