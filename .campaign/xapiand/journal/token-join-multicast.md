@@ -1,6 +1,6 @@
 # token-join-multicast: journal
 
-State: evidence round at 6de57bc84 (A2; A3's wait-gate rows and A4 wait on msg-1723)
+State: waiting on jobs 270101-051159-7cf532 270101-051204-4afe61 (evidence round at 6de57bc84, A2); blocked on lead: msg-1723 (files for A3's wait-gate rows, the ctest registration, A4)
 Quest: .campaign/xapiand/quests/token-join-multicast.md (the lead's; never edit it)
 
 ## Doing
@@ -15,10 +15,12 @@ Quest: .campaign/xapiand/quests/token-join-multicast.md (the lead's; never edit 
 
 ## Next
 
-1. Build `xapiand` and run the three cases locally under `quiet light`; fix; commit.
-2. Evidence round: A2 job (3 cases), A2 fails-without at a mutant branch (join ignores announcements),
-   A3 async_check + the wait gate, once the lead extends the file set (msg-1723).
-3. A4 once harness/cluster/gate_vm.py is in the set.
+1. When msg-1723 is answered: rows for identity.cc in docs/mechanisms/request-deadline.md (`now() +` x1,
+   `sleep_until(due)`), the ctest registration (cases join off forged), then push; A3 job: async_check
+   --strict and tests/test_request_deadline_waits.py (`--for A3`).
+2. A4: gate_vm.py, the last guest joins with the token and no --seed; jobs: `gate.sh linux` (--env JOBS=2,
+   --inputs $(gate.sh inputs)), then `gate.sh vm-check 3` --after it, --for A4, inputs with gate_vm.py.
+3. Reviews (correctness, security) are the lead's to launch once A2-A4 pass.
 
 ## Blocked on
 
@@ -74,7 +76,7 @@ Optional: `docs/mechanisms/cluster-membership.md` "A join" bullet could link clu
 | Criterion | Evidence |
 |---|---|
 | A1 | this journal's "A1" section; docs/mechanisms/cluster-discovery.md |
-| A2 | <no evidence yet> |
+| A2 | 270101-051159-7cf532 (join, off, forged at 18eed49f1); fails without: 270101-051204-4afe61 (mutant Xapiand:e656890d6) |
 | A3 | <no evidence yet> |
 | A4 | <blocked: harness/cluster outside the file set> |
 | A5 | CI green at 0704edb16ee7 (carried) |
