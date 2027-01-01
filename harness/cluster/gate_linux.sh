@@ -38,7 +38,8 @@ mem=$($V ssh "awk '/MemTotal/ {print int(\$2 / 1024)}' /proc/meminfo")
 jobs=${JOBS:-$((mem > 9000 ? 4 : 2))}   # one heavy translation unit takes about 2 GiB
 $V ssh 'uname -srm; nproc; df -h ~ | tail -1'; echo "gate_linux: ${mem} MiB, -j$jobs"
 $V ssh 'sudo apt-get update -q >/dev/null && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends g++-13 cmake ninja-build pkg-config ccache libzstd-dev uuid-dev zlib1g-dev libcap-dev libssl-dev python3 git >/dev/null'
-git -C "$REPO" archive --prefix=gate-tree/ HEAD | $V ssh 'mkdir -p ~/cg && rm -rf ~/cg/gate-tree && tar -xf - -C ~/cg'
+# tar -m stamps the tree with the unpack time: git archive's commit time would let ninja keep objects of another commit built later.
+git -C "$REPO" archive --prefix=gate-tree/ HEAD | $V ssh 'mkdir -p ~/cg && rm -rf ~/cg/gate-tree && tar -xmf - -C ~/cg'
 $V ssh "cd ~/cg/gate-tree && export CC=gcc-13 CXX=g++-13 CCACHE_DIR=~/wsl/.ccache && cmake -G Ninja -B ~/cg/build -DFETCHCONTENT_BASE_DIR=\$HOME/wsl/.deps -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DLTO=OFF -DCMAKE_EXE_LINKER_FLAGS='-static-libstdc++ -static-libgcc' >/dev/null && rm -f ~/cg/build/bin/xapiand && ninja -C ~/cg/build -j$jobs xapiand > ~/cg/build.log 2>&1 || { grep -E -A6 'error:|Killed' ~/cg/build.log | head -40; exit 3; }"
 $V ssh 'sync; head -c4 ~/cg/build/bin/xapiand | grep -q ELF' || { echo "gate_linux: no ELF binary" >&2; exit 3; }
 mkdir -p "$(dirname "$OUT")"
