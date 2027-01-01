@@ -174,8 +174,8 @@ of work, at the run's end, or after its first object that changes the schema, so
 the prepared objects in input order up to the first one that changed the schema and offers that change
 (`SchemasLRU::set`): changes commit in input order. Every later object was prepared on the old snapshot and is
 prepared again in the next round, against the new one (D2); completion order never shows, since the loop reads the
-round only after all its chores end. A refused offer prepares the object again from a fresh snapshot, at most
-`SCHEMA_RETRIES` times, as today. A change wastes at most the objects the other chores had pulled, about one per
+round only after all its chores end. A refused offer prepares the object again from a fresh snapshot, until the
+request's deadline, then the object answers busy (503): each refusal is another change saved. A change wastes at most the objects the other chores had pulled, about one per
 worker, so a new index (whose first objects change the schema) costs about one round per change.
 
 **Apply.** The loop applies the accepted objects in input order, one per shard turn (`replace_document_term`,

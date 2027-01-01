@@ -727,7 +727,7 @@ shard_keys(const std::string& path, const strata::placement::namespace_record& r
 // This node's leave of `path`'s tombstone: its replicas of the record's groups, then its ack, which erases the record
 // when it is the last. Its drop runs under its own remove gate, at the record read under it: while that tombstone names
 // this node nothing erases it, so the path is not created again, and a second leave here reads it without this node.
-// The ack and the erase are replaces at the stamp read, with no gate held; an ack answered unknown is read back: a
+// The ack and the erase are replaces at the stamp read, under that gate; an ack answered unknown is read back: a
 // tombstone no longer naming this node (or no record) is the ack made, else it is sent once more. False when the
 // tombstone does not name this node (left already, or no delete).
 task::task<bool>
@@ -741,6 +741,7 @@ leave(DatabasePool& pool, cluster::Server& server, const std::string& path, clus
 		cluster::membership::RootRead read;
 		std::vector<NodeId> holders;
 		bool mine = false;
+		cluster::membership::AttributesAnswer acked;
 		{
 			auto gate = co_await pool.gates().remove(path, bound, {});
 			read = co_await server.read(path, bound);
@@ -770,12 +771,13 @@ leave(DatabasePool& pool, cluster::Server& server, const std::string& path, clus
 				co_await drop_holding(pool, path, shard_keys(path, *read.record), std::move(groups), {}, bound);
 				holders.erase(std::find(holders.begin(), holders.end(), self));
 			}
+			co_await at("acking");
+			// The holders less this node; none left: the replace is the erase (the root stores no empty tombstone).
+			// Under the gate: a writer it holds back meets no tombstone that still names this node.
+			const auto deadline = bound.deadline();
+			acked = co_await index_delete::send_root_write<cluster::membership::AttributesAnswer>("ack", path, sends++, deadline,
+				[&] { return server.replace_attributes(path, read.stamp(), cluster::tombstone(std::move(holders)), deadline); });
 		}
-		co_await at("acking");
-		// The holders less this node; none left: the replace is the erase (the root stores no empty tombstone).
-		const auto deadline = bound.deadline();
-		auto acked = co_await index_delete::send_root_write<cluster::membership::AttributesAnswer>("ack", path, sends++, deadline,
-			[&] { return server.replace_attributes(path, read.stamp(), cluster::tombstone(std::move(holders)), deadline); });
 		if (acked.outcome == cluster::membership::AttributesAnswer::Outcome::unknown) {
 			++unknowns;
 			left = mine;
@@ -889,7 +891,7 @@ index_delete::run(DatabasePool& pool, const std::string& path, cluster::WaitBoun
 				unanswered(path, sends != 0 ? unknown_outcome : "the delete: nothing is deleted");   // the first: before any step
 			}
 			if (!coordinator) {
-				co_return co_await leave(pool, *server, path, bound);   // a peer's ask: its own leave, the stamp orders the two (R6)
+				co_return co_await leave(pool, *server, path, bound);   // a peer's ask: its own leave, ordered by the gate (R6)
 			}
 			if (read.outcome == Outcome::absent) {
 				co_await at("absent");

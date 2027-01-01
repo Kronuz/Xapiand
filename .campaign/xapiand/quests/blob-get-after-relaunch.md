@@ -39,6 +39,13 @@ None changed. Consumes completion's journal files (posix.h `validate_file`).
 - File set: the lead's guess before the root cause. The contributor names any file outside it under "Blocked
   on"; the lead widens the set.
 
+- Lead, on the cause (journal A1: install activation renames ia.vol-1 over app.vol-1 between completion's
+  openat and validate_file's fstat; nlink 0 on the old inode): one mechanism, in completion. completion:40da064
+  (Detent, msg-1706) reopens a name whose opened inode shows nlink 0 (16 reopens, 65.5 ms) and then throws
+  std::system_error(ENOENT, "the name kept moving"). Xapiand bumps its completion pin to it and maps that error
+  to a retryable 503 at the read; no reopen of its own. The file set gains CMakeLists.txt (the pin) and
+  src/database/shard_group.cc/.h once their holders land.
+
 ## May land early
 
 None.

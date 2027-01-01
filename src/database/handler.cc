@@ -102,7 +102,6 @@
 // #define L_INDEX L_CHOCOLATE
 
 
-constexpr int SCHEMA_RETRIES   = 10;   // Number of tries for schema operations
 constexpr int CONFLICT_RETRIES = 10;   // Number of tries for resolving version conflicts
 
 constexpr size_t NON_STORED_SIZE_LIMIT = 1024 * 1024;
@@ -351,6 +350,17 @@ offer_schema(DatabaseHandler* db_handler, std::shared_ptr<const MsgPack> old_sch
 }
 
 
+// After an offer another schema change came first to: this change is made again over it until `until`, the write's
+// deadline. Each refusal is another change saved, so the writes go on; past the deadline the write is busy (503).
+static void
+offer_refused(std::chrono::steady_clock::time_point until, const Endpoints& endpoints)
+{
+	if (std::chrono::steady_clock::now() >= until) {
+		throw engine::Error(engine::errc::busy, strings::format("The schema of {} kept changing under this write until its deadline", repr(unsharded_path(endpoints[0].path).first)));
+	}
+}
+
+
 /*
  *  ____        _        _                    _   _                 _ _
  * |  _ \  __ _| |_ __ _| |__   __ _ ___  ___| | | | __ _ _ __   __| | | ___ _ __
@@ -548,16 +558,15 @@ DatabaseHandler::prepare(const MsgPack& document_id, engine::rev document_ver, c
 		}
 	}
 
-	for (int t = SCHEMA_RETRIES; t >= 0; --t) {
+	const auto until = bound_.deadline();
+	for (;;) {
 		schema = co_await get_schema(&obj);
 		L_INDEX("Prepare {}: {} using schema {}", repr(document_id.to_string()), obj.to_string(), schema->to_string());
 		prepared = co_await schema->index(obj, document_id, *this, data, mint_seq(seq));
 		if (co_await update_schema()) {
 			break;
 		}
-		if (t == 0) {
-			THROW(Error, "Cannot update schema while preparing: Too many retries");
-		}
+		offer_refused(until, endpoints);
 	}
 
 	finish_prepared(prepared, data, document_ver);
@@ -926,33 +935,30 @@ DatabaseHandler::update_schema(const MsgPack& obj)
 {
 	L_CALL("DatabaseHandler::update_schema({}, {})", repr(obj.to_string()));
 
+	const auto until = bound_.deadline();
 	bool was_foreign_obj;
-	for (int t = SCHEMA_RETRIES; t >= 0; --t) {
+	for (;;) {
 		schema = co_await get_schema();
 		was_foreign_obj = schema->update(obj);
 		L_INDEX("Schema to update: {} {}", repr(schema->to_string()), was_foreign_obj ? "(foreign)" : "(local)");
 		if (co_await update_schema()) {
 			break;
 		}
-		if (t == 0) {
-			THROW(Error, "Cannot update schema: Too many retries");
-		}
+		offer_refused(until, endpoints);
 	}
 
 	if (was_foreign_obj) {
 		MsgPack o = obj;
 		o[RESERVED_TYPE] = "object";
 		o.erase(RESERVED_FOREIGN);
-		for (int t = SCHEMA_RETRIES; t >= 0; --t) {
+		for (;;) {
 			schema = co_await get_schema();
 			was_foreign_obj = schema->update(o);
 			L_INDEX("Schema to update: {} (local)", repr(schema->to_string()));
 			if (co_await update_schema()) {
 				break;
 			}
-			if (t == 0) {
-				THROW(Error, "Cannot update foreign schema: Too many retries");
-			}
+			offer_refused(until, endpoints);
 		}
 	}
 }
@@ -963,33 +969,30 @@ DatabaseHandler::write_schema(const MsgPack& obj)
 {
 	L_CALL("DatabaseHandler::write_schema({}, {})", repr(obj.to_string()));
 
+	const auto until = bound_.deadline();
 	bool was_foreign_obj;
-	for (int t = SCHEMA_RETRIES; t >= 0; --t) {
+	for (;;) {
 		schema = co_await get_schema();
 		was_foreign_obj = schema->write(obj);
 		L_INDEX("Schema to write: {} {}", repr(schema->to_string()), was_foreign_obj ? "(foreign)" : "(local)");
 		if (co_await update_schema()) {
 			break;
 		}
-		if (t == 0) {
-			THROW(Error, "Cannot write schema: Too many retries");
-		}
+		offer_refused(until, endpoints);
 	}
 
 	if (was_foreign_obj) {
 		MsgPack o = obj;
 		o[RESERVED_TYPE] = "object";
 		o.erase(RESERVED_FOREIGN);
-		for (int t = SCHEMA_RETRIES; t >= 0; --t) {
+		for (;;) {
 			schema = co_await get_schema();
 			was_foreign_obj = schema->write(o);
 			L_INDEX("Schema to write: {} (local)", repr(schema->to_string()));
 			if (co_await update_schema()) {
 				break;
 			}
-			if (t == 0) {
-				THROW(Error, "Cannot write foreign schema: Too many retries");
-			}
+			offer_refused(until, endpoints);
 		}
 	}
 }
@@ -2920,7 +2923,7 @@ struct DocIndexer::Admitted {
 	std::optional<std::tuple<std::string, engine::Document, MsgPack>> prepared;
 	std::exception_ptr error;                      // the prepare's failure: the object's result
 	std::shared_ptr<const MsgPack> changed;        // the schema its prepare left, when it changed the schema
-	int offers = 0;                                // its schema changes refused so far
+	std::optional<std::chrono::steady_clock::time_point> offered_until;   // from its first refused schema change: offer_refused
 	std::uint64_t id_floor = 0;                    // a new numeric id's: the largest explicit numeric id after it
 	std::size_t error_bytes = 0;                   // what `error` holds, measured by `fail` (Limits)
 
@@ -3785,7 +3788,7 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 			assert(key == term || term == NEW_NUMERIC_KEY);
 			_pending_terms.insert(term == NEW_NUMERIC_KEY ? NEW_NUMERIC_KEY : key);
 		}
-		_pending.push_back(Admitted{one.idx, std::nullopt, std::move(one.prepared), one.error, std::move(one.changed), one.offers, 0, one.error_bytes});
+		_pending.push_back(Admitted{one.idx, std::nullopt, std::move(one.prepared), one.error, std::move(one.changed), one.offered_until, 0, one.error_bytes});
 		return _pending_bytes >= pending_bound;
 	};
 
@@ -3902,14 +3905,14 @@ DocIndexer::take(std::vector<MsgPack>& batch, bool close)
 				offered = true;
 			}
 			if (!offered) {
-				if (++one.offers <= SCHEMA_RETRIES) {
+				if (!one.offered_until) {
+					one.offered_until = db_handler.bound().deadline();
+				}
+				try {
+					offer_refused(*one.offered_until, endpoints);
 					stop = first_change;   // prepared again, on the schema that came first
-				} else {
-					try {
-						THROW(Error, "Cannot update schema while preparing: Too many retries");
-					} catch (...) {
-						one.fail(std::current_exception());
-					}
+				} catch (...) {
+					one.fail(std::current_exception());
 				}
 			}
 		}

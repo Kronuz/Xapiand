@@ -857,7 +857,8 @@ read_refusal(kronuz::consensus::RejectReason reason, std::uint64_t leader)
 
 namespace {
 
-// Runs `work` on `scheduler` and blocks the calling thread until it ends, rethrowing its error.
+// Runs `work` on `scheduler` and blocks the calling thread until it ends, rethrowing its error. The loop drops
+// `work`'s frame and every reference to the error before it signals: the caller wakes as the error's only owner.
 void
 run_blocking(task::scheduler_ref scheduler, task::task<void> work)
 {
@@ -865,12 +866,19 @@ run_blocking(task::scheduler_ref scheduler, task::task<void> work)
 	std::condition_variable cv;
 	bool done = false;
 	std::exception_ptr error;
-	task::spawn(scheduler, std::move(work), [&](std::exception_ptr e) {
+	task::spawn(scheduler, [](task::task<void> work, std::mutex& mtx, std::condition_variable& cv, bool& done, std::exception_ptr& error) -> task::task<void> {
+		std::exception_ptr failed;
+		try {
+			auto running = std::move(work);
+			co_await std::move(running);   // its frame, whose promise keeps the error, ends with this block
+		} catch (...) {
+			failed = std::current_exception();
+		}
 		std::lock_guard<std::mutex> lk(mtx);
-		error = e;
+		error = std::move(failed);
 		done = true;
 		cv.notify_one();   // under the lock: the waiter's frame outlives it
-	});
+	}(std::move(work), mtx, cv, done, error));
 	std::unique_lock<std::mutex> lk(mtx);
 	cv.wait(lk, [&] { return done; });
 	if (error) {

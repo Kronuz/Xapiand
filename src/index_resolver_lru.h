@@ -126,10 +126,12 @@ private:
 	// Concurrent first uses of an index await one read of its settings, which puts them in the cache before it ends; the
 	// read runs detached, each use awaiting it by its bound.
 	SingleFlight<std::string, IndexSettings> settings_loads;
-	// A request's own reload or save of an index's settings, detached and awaited by its bound: a flight of its own,
-	// by number.
+	// A request's own reload of an index's settings, detached and awaited by its bound: a flight of its own, by number.
 	SingleFlight<std::uint64_t, IndexSettings> settings_own;
 	std::atomic<std::uint64_t> own_{0};
+	// Saves of an index's settings, one at a time by index: a request joins the save in flight, then saves its own
+	// settings over the saved ones only where they differ.
+	SingleFlight<std::string, IndexSettings> settings_saves;
 
 	task::task<IndexSettings> load_and_publish(const std::string& unsharded_normalized_path);
 	// Saves `index_settings` and puts them in the cache (refused once an invalidation ran after `epoch`), holding the
