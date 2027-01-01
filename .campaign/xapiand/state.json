@@ -67377,6 +67377,43 @@
       "updated": "2026-11-22T00:14:32",
       "worktree": "../Xapiand-wt/xapiand/single-flight-budget"
     },
+    "snapshot-begin-resend": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:CI",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "include/consensus/snapshot_channel.h",
+        "include/consensus/snapshot_transfer.h",
+        "include/consensus/transport/snapshot_write.h",
+        "test/snapshot*",
+        "test/consensus_test_snapshot*",
+        "test/worker_test_transfer*",
+        "test/driver_install*",
+        "CMakeLists.txt",
+        "docs/mechanisms/snapshot-channel.md",
+        "docs/mechanisms/install-request.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": "../consensus",
+      "risk": "high",
+      "status": "planned",
+      "title": "A snapshot flight resends its Begin until Accepted",
+      "updated": "2027-01-01T15:39:30"
+    },
     "sort-cast-not-wrap": {
       "accepted": {},
       "after": [],
