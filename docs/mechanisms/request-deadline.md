@@ -231,8 +231,8 @@ a library's own wait, ended by that library's mechanism, which the row names.
 | src/cluster/membership_node.cc | `recheck_.expires_after(` | a keepalive when a `duplicate` retry ends (M7) | not a request's: the membership's retry |
 | src/cluster/membership_node.cc | `sweeper_.expires_after(` | the membership's sweep | not a request's: the sweep period |
 | src/cluster/identity.cc | `certificate_lifetime()` | a certificate's expiry | no wait: a validity time |
-| src/cluster/identity.cc | `steady_clock::now() +` ×2 | `join_cluster`'s retries | not a request's: the command line's join, its own limit |
-| src/cluster/identity.cc | `sleep_for(pause)` | `join_cluster`'s retries | not a request's: the command line's join, its own limit |
+| src/cluster/identity.cc | `steady_clock::now() +` | `join_cluster`'s limit | not a request's: the command line's join, its own limit |
+| src/cluster/identity.cc | `sleep_until(due)` | `join_cluster`'s rounds with multicast off (with it on, the SeedListener's `listen(due)`, to the same `due`) | not a request's: the command line's join, each round ending at `due`, never past its limit |
 | src/cluster/server.cc | `admission_changed.wait_for(` | a start waiting for admission | not a request's: the start's, 100 ms slices until it stops |
 | src/cluster/server.cc | `map.paths("", 0, unrequested)` | the closed node's schema move, its index list (`move_schemas`) | not a request's: the closed node's own work, 30 s per lookup |
 | src/cluster/server.cc | `unrequested.deadline())` ×3 | the schema move's record reads and attributes replace (`move_schema`) | not a request's: the closed node's own work, 30 s per lookup |

@@ -146,3 +146,9 @@ at `linearizable` and pass at `prefix`, and `--mutant CHECK` shows each check is
 `-netdev socket,mcast=...` L2, with SSH on 18780 and up and a `dm-log-writes` device under each
 data directory for power loss. It parks every VM on every exit and runs under quiet holds. It is
 not built yet (quest `cluster-harness` A3).
+
+On the VMs (`gate.sh vm-check N`, gate_vm.py) every node announces on the L2 at multicast's
+defaults, and nodes 2 to N join with node 1's token and `--seed`, except one row: with 3 or more
+nodes, node N joins with the token and no `--seed`, its seeds what multicast hears
+(docs/mechanisms/cluster-discovery.md). A checklist that forms the cluster so proves the
+zero-flag LAN join beside the `--seed` joins.

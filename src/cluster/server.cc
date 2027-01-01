@@ -184,7 +184,7 @@ struct Server::Impl {
 		for (const auto& s : options.seeds)
 			n.seeds.push_back(seed_address(s));
 		if (options.multicast)
-			n.multicast = SeedOptions{};  // announced once the port serves
+			n.multicast = multicast_options();  // announced once the port serves
 		n.root = options.root;  // a replica while the root names this node (A10)
 		n.founding = founder_record(state, options.cluster);
 		n.found_root = n.founding.has_value();  // the founder's start: ca.key is its until the root holds the CA
@@ -814,7 +814,12 @@ Server::Server(ServerOptions o) : impl_(std::make_unique<Impl>()) {
 			throw std::runtime_error("cluster: stopped while joining");
 		i.log(ServerOptions::Level::warning, line);
 	};
-	auto resolved = resolve_identity(i.state, i.options.token, seeds, i.options.name, i.options.cluster, i.options.join_limit, waiting, i.options.rename);
+	// A token join also asks the members multicast hears (D141); the listener closes before make_node binds the port.
+	std::optional<JoinMulticast> multicast;
+	if (i.options.multicast)
+		multicast = JoinMulticast{multicast_options(), seed_service};
+	auto resolved = resolve_identity(i.state, i.options.token, seeds, i.options.name, i.options.cluster, join_limit(i.options.join_limit),
+									 waiting, i.options.rename, multicast);
 	i.identity = std::move(resolved.identity);
 	if (resolved.joined)
 		i.options.name = std::move(resolved.name);

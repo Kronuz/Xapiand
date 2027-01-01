@@ -39,6 +39,7 @@
 #include <consensus/transport/founding.h>  // for found_ca, found_node, node_prefix, publish
 
 #include "cluster/ca_replace.h"  // for split_bundle, bundle_pins, bundle_text, ca_wait
+#include "cluster/seed_listen.h" // for SeedListener
 
 #include "completion/posix.h"  // for kronuz::journal::PosixIO
 #include "crc32c/crc32c.hh"     // for kronuz::crc32c::crc32c
@@ -344,6 +345,35 @@ std::chrono::seconds certificate_lifetime() {
 	return std::chrono::hours(24 * 365);
 }
 
+ct::SeedOptions multicast_options() {
+	ct::SeedOptions o;
+#ifdef XAPIAND_CLUSTER_TEST_SWITCHES
+	if (const char* text = std::getenv("XAPIAND_CLUSTER_MULTICAST"); text && *text) {
+		const std::string_view v(text);
+		const auto colon = v.rfind(':');
+		const auto port = colon == std::string_view::npos ? std::nullopt : whole_number(v.substr(colon + 1));
+		if (!port || !*port || *port > 65535 || !colon)
+			throw std::invalid_argument("cluster: XAPIAND_CLUSTER_MULTICAST is not ADDRESS:PORT");
+		o.interface = std::string(v.substr(0, colon));
+		o.port = static_cast<std::uint16_t>(*port);
+		o.ttl = 0;
+	}
+#endif
+	return o;
+}
+
+std::chrono::milliseconds join_limit(std::chrono::milliseconds limit) {
+#ifdef XAPIAND_CLUSTER_TEST_SWITCHES
+	if (const char* text = std::getenv("XAPIAND_CLUSTER_JOIN_LIMIT_MS"); text && *text) {
+		const auto n = whole_number(text);
+		if (!n || !*n || *n > std::uint64_t(limit.count()))
+			throw std::invalid_argument("cluster: XAPIAND_CLUSTER_JOIN_LIMIT_MS is not 1 to the join's limit");
+		return std::chrono::milliseconds(*n);
+	}
+#endif
+	return limit;
+}
+
 std::chrono::seconds issuer_retry(std::chrono::seconds lifetime) {
 	return std::min<std::chrono::seconds>(std::chrono::minutes(10), lifetime / 12);
 }
@@ -511,12 +541,24 @@ std::optional<ClusterRecord> founder_record(const std::filesystem::path& dir, st
 	return r;
 }
 
+namespace {
+
+// How consensus's join words a member's refusal: the member proved the token's CA before the request went out.
+constexpr std::string_view member_refusal = "join: refused by the member: ";
+
+// A join's limit as a message says it: whole seconds, else milliseconds.
+std::string limit_text(std::chrono::milliseconds limit) {
+	return limit.count() % 1000 ? std::to_string(limit.count()) + " ms" : std::to_string(limit.count() / 1000) + " s";
+}
+
+} // namespace
+
 NodeIdentity join_cluster(const std::filesystem::path& dir, const std::string& text, const std::vector<PeerAddress>& seeds,
 						  std::string detail, std::chrono::milliseconds limit, std::function<void(const std::string&)> waiting,
-						  std::function<std::string()> rename, std::string* named) {
+						  std::function<std::string()> rename, std::string* named, const std::optional<JoinMulticast>& multicast) {
 	const auto token = ct::decode_join_token(text);  // malformed or another version: refused at once
-	if (seeds.empty())
-		throw std::runtime_error("cluster: joining " + hex(token.cluster) + ": no seed to ask");
+	if (seeds.empty() && !multicast)
+		throw std::runtime_error("cluster: joining " + hex(token.cluster) + ": no seed to ask (no --seed, and multicast is off)");
 	std::string key;
 	if (std::filesystem::exists(dir / "node.key"))
 		key = read_file(dir / "node.key");  // a retry after a crash: the same key, the same node
@@ -525,54 +567,113 @@ NodeIdentity join_cluster(const std::filesystem::path& dir, const std::string& t
 		ct::save_join_key(io, key = ct::fresh_join_key());
 	}
 	const auto until = std::chrono::steady_clock::now() + limit;
+	// The members' announcements, heard from now until the join returns; each heard seed is asked as a --seed is.
+	std::optional<SeedListener> heard;
+	if (multicast)
+		heard.emplace(token.cluster, multicast->service, multicast->options);
+	std::vector<SeedListener::Seed> offered;
+	std::optional<NodeIdentity> id;
+	std::string last;    // the latest failure, for the next waiting line and the limit's message
+	bool asked = false;  // a seed was asked: past the limit no member answered, else there was no seed to ask
 	auto pause = std::chrono::milliseconds(100);
 	unsigned renames = 0;
-	for (;;) {
-		std::string last;
-		bool renamed = false;
-		for (const auto& seed : seeds) {
-			try {
-				std::vector<asio::ip::address> addresses = ct::system_resolver(seed.host);
-				if (addresses.empty()) {
-					last = seed.host + " does not resolve";
-					continue;
-				}
-				const asio::ip::tcp::endpoint at(addresses.front(), seed.port);
-				const auto joined = run<ct::Joined>([&](asio::any_io_executor executor, task::scheduler_ref loop) {
-					return join_exchange(executor, loop, at, token.cluster, {token.ca}, token.secret, key, detail);
-				});
-				// A join has no saved bundle: the offer's CAs, the issuing one first (ca-replace.md D7 row 3).
-				auto id = save_joined(dir, joined, token.cluster, 0, split_bundle(joined.ca, "the member's offer"));
-				if (named)
-					*named = detail;
-				return id;
-			} catch (const JoinRefused& e) {
-				if (e.fault == ct::JoinFault::refused && e.reason == join_name_taken && rename && renames++ < 16) {
-					detail = rename();  // the generated name is another node's: draw again
-					renamed = true;
-					break;
-				}
-				if (e.fault != ct::JoinFault::refused || !e.reason.starts_with(join_unavailable))
-					throw;
-				last = seed.host + ":" + std::to_string(seed.port) + ": " + e.reason;
-			} catch (const std::exception& e) {
-				last = seed.host + ":" + std::to_string(seed.port) + ": " + e.what();
+	enum class Asked { joined, renamed, failed };
+	// One request to the member at host:port; a heard seed's (`hint`) failures end the join only in the answer of a
+	// member that proved the token's CA, as a --seed's do: anyone can announce.
+	const auto ask = [&](const std::string& host, std::uint16_t port, bool hint) {
+		asked = true;
+		const auto at_text = host + ":" + std::to_string(port);
+		try {
+			std::vector<asio::ip::address> addresses = ct::system_resolver(host);
+			if (addresses.empty()) {
+				last = host + " does not resolve";
+				return Asked::failed;
 			}
+			const asio::ip::tcp::endpoint at(addresses.front(), port);
+			const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(until - std::chrono::steady_clock::now());
+			const auto bound = std::clamp(left, std::chrono::milliseconds(1), std::chrono::milliseconds(10000));
+			const auto joined = run<ct::Joined>([&](asio::any_io_executor executor, task::scheduler_ref loop) {
+				return join_exchange(executor, loop, at, token.cluster, {token.ca}, token.secret, key, detail, 0, bound);
+			});
+			// A join has no saved bundle: the offer's CAs, the issuing one first (ca-replace.md D7 row 3).
+			id = save_joined(dir, joined, token.cluster, 0, split_bundle(joined.ca, "the member's offer"));
+			return Asked::joined;
+		} catch (const JoinRefused& e) {
+			if (hint && e.fault != ct::JoinFault::issued && !std::string_view(e.what()).starts_with(member_refusal)) {
+				last = at_text + ": " + e.what();  // no member of the token's cluster: skipped
+				return Asked::failed;
+			}
+			if (e.fault == ct::JoinFault::refused && e.reason == join_name_taken && rename && renames++ < 16) {
+				detail = rename();  // the generated name is another node's: draw again
+				return Asked::renamed;
+			}
+			if (e.fault != ct::JoinFault::refused || !e.reason.starts_with(join_unavailable))
+				throw;
+			last = at_text + ": " + e.reason;
+		} catch (const std::exception& e) {
+			last = at_text + ": " + e.what();
 		}
-		if (renamed)
+		return Asked::failed;
+	};
+	const auto joined = [&] {
+		if (named)
+			*named = detail;
+		return std::move(*id);
+	};
+	// When the --seeds are asked again and the next waiting line is due: 100 ms doubling to 5 s. A heard seed is asked
+	// as it comes, between them, and asked again only after Seeds' backoff.
+	auto due = std::chrono::steady_clock::time_point::min();
+	for (;;) {
+		bool renamed = false;
+		const bool round = std::chrono::steady_clock::now() >= due;
+		for (std::size_t i = 0; round && !renamed && i != seeds.size(); ++i) {
+			const auto a = ask(seeds[i].host, seeds[i].port, false);
+			if (a == Asked::joined)
+				return joined();
+			renamed = a == Asked::renamed;
+		}
+		while (!renamed && !offered.empty()) {
+			const auto& seed = offered.front();
+			const auto a = ask(seed.address.to_string(), heard->port(seed), true);
+			if (a == Asked::joined)
+				return joined();
+			if ((renamed = a == Asked::renamed))
+				break;  // asked again, with the new name, at once
+			heard->failed(seed.id);
+			if (waiting)
+				waiting("cluster: joining " + hex(token.cluster) + ": multicast seed skipped: " + last);
+			offered.erase(offered.begin());
+		}
+		if (renamed) {
+			due = std::chrono::steady_clock::time_point::min();
 			continue;
-		if (std::chrono::steady_clock::now() + pause > until)
-			throw std::runtime_error("cluster: no member of " + hex(token.cluster) + " answered: " + last);
-		if (waiting)
-			waiting("cluster: waiting on cluster " + hex(token.cluster) + ": " + last);
-		std::this_thread::sleep_for(pause);
-		pause = std::min(pause * 2, std::chrono::milliseconds(5000));
+		}
+		const auto now = std::chrono::steady_clock::now();
+		const auto unavailable = heard && !heard->unavailable().empty() ? " (multicast unavailable: " + heard->unavailable() + ")" : std::string();
+		if (now >= until && !asked)
+			throw std::runtime_error("cluster: joining " + hex(token.cluster) + ": no seed to ask: multicast heard no member within " +
+									 limit_text(limit) + unavailable);
+		if (now >= until)
+			throw std::runtime_error("cluster: no member of " + hex(token.cluster) + " answered: " + last + unavailable);
+		if (round) {
+			if (waiting)
+				waiting("cluster: waiting on cluster " + hex(token.cluster) + ": " + (last.empty() ? "multicast heard no member yet" : last) +
+						unavailable);
+			due = std::min(until, now + pause);
+			pause = std::min(pause * 2, std::chrono::milliseconds(5000));
+		}
+		// The wait ends at `due`, never past the limit; with multicast it listens, and ends at a seed heard.
+		if (heard)
+			offered = heard->listen(due);
+		else
+			std::this_thread::sleep_until(due);
 	}
 }
 
 Resolved resolve_identity(const std::filesystem::path& dir, const std::string& token, const std::vector<PeerAddress>& seeds,
 						  const std::string& node, const std::string& cluster, std::chrono::milliseconds limit,
-						  std::function<void(const std::string&)> waiting, std::function<std::string()> rename) {
+						  std::function<void(const std::string&)> waiting, std::function<std::string()> rename,
+						  const std::optional<JoinMulticast>& multicast) {
 	if (is_retired(dir))
 		throw std::runtime_error("cluster: refused: retired: this directory's node left its cluster (" + dir.string() +
 								 "/retired); empty the data directory by hand to join as a new node");
@@ -602,7 +703,7 @@ Resolved resolve_identity(const std::filesystem::path& dir, const std::string& t
 		return r;
 	}
 	try {
-		r.identity = join_cluster(dir, token, seeds, node, limit, std::move(waiting), std::move(rename), &r.name);
+		r.identity = join_cluster(dir, token, seeds, node, limit, std::move(waiting), std::move(rename), &r.name, multicast);
 		r.joined = true;
 	} catch (const JoinRefused& e) {
 		if (e.fault == ct::JoinFault::refused && e.reason == join_name_taken)

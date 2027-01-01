@@ -47,7 +47,9 @@ a torn founding.
 
 Founding again discards nothing another node can hold: the cluster id is first written in
 `ca.pem` and `node.pem`, and the server binds no cluster port and serves no local socket, where
-tokens are made, until `resolve_identity` returns (`src/cluster/server.cc`, `Server::Server`).
+tokens are made, until `resolve_identity` returns (`src/cluster/server.cc`, `Server::Server`). A
+token join's multicast listener, which runs inside `resolve_identity`, announces nothing and opens no
+TCP port (`docs/mechanisms/cluster-discovery.md`).
 
 The tests are `resolve_torn` in `tests/cluster/test_cluster_node.cc` (case `resolve`): each
 founding prefix above, with and without staged `.new` files, founds a fresh cluster and loads as it

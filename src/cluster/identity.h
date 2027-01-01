@@ -39,6 +39,7 @@
 #include <asio/ssl/context.hpp>
 #include <consensus/transport/admission_join.h>  // for JoinToken, JoinRefused
 #include <consensus/transport/resolve.h>         // for PeerAddress
+#include <consensus/transport/seeds.h>           // for SeedOptions
 
 #include "cluster/tokens.h"  // for ClusterRecord
 
@@ -173,22 +174,38 @@ kronuz::consensus::transport::Joined sign_renewal(const ClusterRecord& record, c
 // leader, or the leader did not answer or issue. The joiner waits and asks again.
 inline constexpr std::string_view join_unavailable = "unavailable: ";
 
-// Joins with `token` (its text) through the first of `seeds` that answers, saving the key before
-// the first request so a retry is the same node; waits between rounds, 100 ms doubling to 5 s,
-// telling `waiting` the cluster id it waits on, until `limit`, also after a `join_unavailable`
-// refusal. A refusal of the name draws another with `rename` (a generated name) and asks again, up
-// to 16 times; `named`, when given, holds the name the join used. Throws JoinRefused for any other
-// refusal (malformed or another version's token included, the name when `rename` is empty or its
-// draws are all taken), std::runtime_error past `limit`.
+// A token join's multicast seeds (docs/mechanisms/cluster-discovery.md): the members' announcements of `service`,
+// heard with `options`.
+struct JoinMulticast {
+	kronuz::consensus::transport::SeedOptions options;
+	std::string service;
+};
+// SeedOptions' defaults (D141's group and port); in a test build, XAPIAND_CLUSTER_MULTICAST=ADDRESS:PORT puts the
+// group's port at PORT and the interface at ADDRESS, TTL 0, so a test's announcements stay on that interface.
+kronuz::consensus::transport::SeedOptions multicast_options();
+// `limit`; in a test build, XAPIAND_CLUSTER_JOIN_LIMIT_MS milliseconds when set.
+std::chrono::milliseconds join_limit(std::chrono::milliseconds limit);
+
+// Joins with `token` (its text) through the first of `seeds` that answers, or of the members
+// `multicast` hears, saving the key before the first request so a retry is the same node; waits
+// between rounds, 100 ms doubling to 5 s (listening, with `multicast`), telling `waiting` the
+// cluster id it waits on, until `limit`, also after a `join_unavailable` refusal. A heard seed is a
+// hint: any failure there but a member's answer after it proved the token's CA is skipped, told to
+// `waiting`, and asked again after Seeds' backoff. A refusal of the name draws another with
+// `rename` (a generated name) and asks again, up to 16 times; `named`, when given, holds the name
+// the join used. Throws JoinRefused for any other refusal (malformed or another version's token
+// included, the name when `rename` is empty or its draws are all taken), std::runtime_error with no
+// seed to ask or past `limit`.
 NodeIdentity join_cluster(const std::filesystem::path& dir, const std::string& token, const std::vector<PeerAddress>& seeds,
 						  std::string detail, std::chrono::milliseconds limit,
 						  std::function<void(const std::string&)> waiting = {},
-						  std::function<std::string()> rename = {}, std::string* named = nullptr);
+						  std::function<std::string()> rename = {}, std::string* named = nullptr,
+						  const std::optional<JoinMulticast>& multicast = std::nullopt);
 
 // The identity a run starts as, by its state directory and `token` (empty: none), as the table in
 // docs/design/cluster-membership.md ("Commands and directory states") reads: a saved identity runs,
-// ignoring a token of its own cluster; nothing founds without a token and joins with one; a saved
-// key alone needs the token; a retired marker refuses either way (`retired`). A torn founding
+// ignoring a token of its own cluster; nothing founds without a token and joins with one (through
+// `seeds` and the members `multicast` hears: join_cluster); a saved key alone needs the token; a retired marker refuses either way (`retired`). A torn founding
 // (ca.key and no node.pem) is discarded first, ca.key last (docs/mechanisms/cluster-identity.md). Throws
 // std::runtime_error naming the refusal, in `name (detail)` form:
 // `cluster` (another cluster's token), `token` (a key and no token), or the join's (`malformed`,
@@ -201,6 +218,7 @@ struct Resolved {
 };
 Resolved resolve_identity(const std::filesystem::path& dir, const std::string& token, const std::vector<PeerAddress>& seeds,
 						  const std::string& node, const std::string& cluster, std::chrono::milliseconds limit,
-						  std::function<void(const std::string&)> waiting = {}, std::function<std::string()> rename = {});
+						  std::function<void(const std::string&)> waiting = {}, std::function<std::string()> rename = {},
+						  const std::optional<JoinMulticast>& multicast = std::nullopt);
 
 } // namespace cluster

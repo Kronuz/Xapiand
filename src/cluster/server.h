@@ -91,7 +91,7 @@ struct ServerOptions {
 	std::string bind;                         // the cluster port's address, as others dial it
 	std::uint16_t port = default_cluster_port;
 	std::vector<std::string> seeds;           // --seed HOST[:PORT], the port defaulting to 9880
-	bool multicast = true;                    // announcements, and the announced ports as seeds
+	bool multicast = true;                    // announcements, and the announced ports as seeds, a token join's too
 	std::string name, http;                   // as this node's keepalive reports them
 	// A generated name another node of the cluster holds draws another here (the name returned, which the
 	// caller keeps); none for a name the user gave, which a join refuses with NameTaken.

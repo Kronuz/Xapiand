@@ -22,8 +22,10 @@
 
 Node i runs on guest i as `~/xapiand`, bound to its L2 address 10.87.0.i (HTTP 8880, cluster port 9880), its data
 in ~/node. The host reaches each HTTP port through an SSH forward, so the checklist's requests are unchanged. Nodes 2
-to N run the command node 1's `xapiand token create` prints, its token and `--seed` (a token join asks only its
-seeds, src/cluster/identity.cc join_cluster). Faults signal the guest's process by the pid it wrote.
+to N run the command node 1's `xapiand token create` prints, its token and `--seed`, except the multicast row: with 3
+or more nodes, node N joins with the token and no `--seed`, its seeds the members' announcements on the guests' L2
+(src/cluster/identity.cc join_cluster, docs/mechanisms/cluster-discovery.md). Faults signal the guest's process by
+the pid it wrote.
 
 gate_vm.py check --nodes N --bin LINUX_XAPIAND [checklist options]   section 1's checklist (checklist.py)
 """
@@ -59,6 +61,7 @@ class GuestCluster(cluster.Cluster):
         self.run = Path(os.environ["CLUSTER_VM_RUN"])
         self.forwards: list[subprocess.Popen[bytes]] = []
         self.seed = ""
+        self.multicast = count if count >= 3 else 0  # the node that joins from multicast, no --seed (0: none)
 
     def ssh(self, index: int, command: str, stdin: bytes | None = None, timeout: float = 120) -> str:
         return vm.ssh(self.run, index, command, stdin, timeout)
@@ -66,7 +69,7 @@ class GuestCluster(cluster.Cluster):
     def arguments(self, node: cluster.Node) -> list[str]:
         fields = {"index": str(node.index), "name": node.name, "http": str(HTTP), "peer": str(PEER), "data": DATA}
         formation = f"--bind-address {vm.L2}.{node.index} --cluster-port {PEER}"
-        if node.index != 1 and self.seed:
+        if node.index not in (1, self.multicast) and self.seed:
             formation += f" --seed {self.seed}"
         template = " ".join((formation, self.node_args, self.join_args if node.index != 1 else ""))
         extra = [part.format_map(fields) for part in shlex.split(template)]

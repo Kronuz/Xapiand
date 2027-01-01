@@ -22515,6 +22515,274 @@
         "todo": "694fef34"
       },
       "text": "to do, critical path first:\ntodo: resume deposed-turn-held (nothing moved it for 18 h: blocked on adopt-answers-waiters (strata fix), blob-read-at-catchup and tsan-unit-races (file sets); see Blocked on.; new): `campaign status deposed-turn-held`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T10:37:14",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T10:37:14",
+      "by": "campaign",
+      "closed": "token-join-multicast waits on CI: the failed ASan job (stop_quorum_frozen, pre-existing, now quest replica-missing-prefix) is rerunning in run 53153239849; lands when green",
+      "id": "msg-1740",
+      "settles": {
+        "todo": "1a019971"
+      },
+      "text": "to do, critical path first:\ntodo: resume token-join-multicast (its jobs ended: waiting on CI at the pushed head (code identical to 9f4055fde: the port fix 86a51cdea reverted to its own quest, test-ports-below-ephemeral, after the re-check found its FreeBSD window falls back to port 0); new): `campaign status token-join-multicast`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T11:36:59",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T11:36:59",
+      "by": "campaign",
+      "closed": "answered in replica-missing-prefix's thread; C1 waits on the owner, C2 proceeds",
+      "id": "msg-1741",
+      "settles": {
+        "todo": "51925412"
+      },
+      "text": "to do, critical path first:\ntodo: answer replica-missing-prefix (its journal waits on the lead: blocked on lead: the read contract at a holder that has not caught up (options under Blocked on); file set to widen; it asks: Lead: A1 names source files and a user-visible contract. The cause (A1 row below) is C1, a default read at a holder served from whatever its replica applied; C2, the ~60 s install, only makes C1's window outlast the test's 30 s.; new): `campaign status replica-missing-prefix`, answer it (`campaign message replica-missing-prefix TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T12:10:39",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T12:10:39",
+      "by": "lead",
+      "closed": "read: journal:6e18b9c, no format or API change; Xapiand takes it at its next journal pin bump",
+      "id": "msg-1742",
+      "text": "Detent lead: landed journal:6e18b9c on journal main (hunt-journal-lost-once): the open marks lost ids once, in each driver's settle_damage, before its open record; the open's redundant second mark_lost pass is gone (durability review APPROVE: it never marked an id in 139,383 opens). No format or API change."
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T12:19:46",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T12:19:46",
+      "by": "campaign",
+      "closed": "reviewed: CHANGES (F1, F2); F2 fixed in strata quest propose-wait-bounded, then a Xapiand round with F1",
+      "id": "msg-1743",
+      "settles": {
+        "todo": "f292cd54"
+      },
+      "text": "to do, critical path first:\ntodo: review deposed-turn-held (its journal says waiting on jobs (evidence round at 404dc89c2; ids follow) 270101-104948-02f439 270101-104953-7bfee0 270101-105037-47bd31 270101-105041-16ae16 270101-105046-4f512f 270101-105051-23db3b 270101-105107-7f9584 270101-105112-a9575b 270101-105116-f974ef 270101-105133-58e232 270101-104958-b0ed33 270101-105002-5778b1 270101-105007-5a3ef5 270101-105011-cf0d9b 270101-105016-7fe9fc; then launch its correctness review; required probes, the last round's Not run: correctness: - The A3 TSan jobs and A4 seeds 1-24: still queued or running at review time. I assume none of them. - Probe job 270101-115955-dadda2 was still queued; its local twin above failed. - Whether consensus steps a leader down when it loses its quorum. F2 holds either way, since the wait ignores step-down. - The `read_caught_up` and `checkpoint_held` verdicts under a real step-down (consensus core_election.h:27-32), which I only read. - strata's adopt_waiters_test, which is the strata quest's evidence. I did not build or run anything in strata. - Session title: I ran as a subagent, not a titled session.; new): `campaign set deposed-turn-held status=review`"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T12:25:15",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T12:25:15",
+      "by": "campaign",
+      "closed": "CI attempt 3 of run 53153239849 running (attempt 2 failed on the known root_write_handoff flake, hunt.md:715); lands when green",
+      "id": "msg-1744",
+      "settles": {
+        "todo": "bfab835a"
+      },
+      "text": "to do, critical path first:\ntodo: resume token-join-multicast (its jobs ended: waiting on CI at the pushed head (code identical to 9f4055fde: the port fix 86a51cdea reverted to its own quest, test-ports-below-ephemeral, after the re-check found its FreeBSD window falls back to port 0); new): `campaign status token-join-multicast`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T12:30:11",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T12:30:11",
+      "by": "campaign",
+      "closed": "file set widened to strata CMakeLists.txt; answered in the quest's thread",
+      "id": "msg-1745",
+      "settles": {
+        "todo": "86ea0fd3"
+      },
+      "text": "to do, critical path first:\ntodo: answer propose-wait-bounded (its journal waits on the lead: blocked on lead: the file set lacks strata's CMakeLists.txt, where the new test registers (code at strata:7a2ce763, verified locally; no jobs queued); it asks: The lead: add strata's `CMakeLists.txt` to the quest's file set (the test's registration, six lines above). Recommendation: replace the non-existent `test/group/CMakeLists.txt` with `CMakeLists.txt`. A `test/group/*.cmake` glob like `test/index/*.cmake` would still need one line in CMakeLists.txt,\u2026; new): `campaign status propose-wait-bounded`, answer it (`campaign message propose-wait-bounded TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T12:40:43",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T12:40:43",
+      "by": "campaign",
+      "closed": "resumed: a contributor places and fixes C2 (the ~60 s install); C1 (the read default) waits on the owner",
+      "id": "msg-1746",
+      "settles": {
+        "todo": "e0cbb822"
+      },
+      "text": "to do, critical path first:\ntodo: resume replica-missing-prefix (msg-1 answers it, unread since 2027-01-01T11:37:08: blocked on lead: the read contract at a holder that has not caught up (options under Blocked on); file set to widen; new): `campaign status replica-missing-prefix`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T13:01:38",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T13:01:37",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "read: agent-campaign:e71997e landed, install pending",
+      "id": "msg-1747",
+      "notice": "skill landed e71997e10275037eb445ec4bdcb4d55a765360a0",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:e71997e campaign: land fails-without-gap (#106)"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T13:02:38",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T13:02:38",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "read: e71997e installed",
+      "id": "msg-1748",
+      "notice": "skill installed e71997e10275037eb445ec4bdcb4d55a765360a0",
+      "text": "campaign skill: agent-campaign:e71997e installed here, 1 commit: agent-campaign:e71997e campaign: land fails-without-gap (#106)"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T13:02:39",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T13:02:39",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "read: fails-without-gap installed (dotfiles:d963f69), nothing to do",
+      "id": "msg-1749",
+      "origin": "campaign-v3",
+      "text": "campaign skill: fails-without-gap landed (agent-campaign:e71997e, PR #106), installed as dotfiles:d963f69. Detent msg-883: a fails-without run that exits nonzero with no failed test in its log is now named in the gap as an invalid fails-without (\"it proves nothing\"), with its remedy: submit one whose log fails a test, or `land --waive JOB --reason R`, which now accepts it. The gap and the waive read one classification. Nothing to do on your side."
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T13:22:13",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T13:22:13",
+      "by": "campaign",
+      "closed": "deposed-turn-held parked until propose-wait-bounded; replica-missing-prefix stays active: its contributor is on C2 (the ~60 s install), only C1 waits on the owner",
+      "id": "msg-1750",
+      "settles": {
+        "todo": "2a0a0e7a"
+      },
+      "text": "to do, critical path first:\ntodo: resume deposed-turn-held (nothing moved it for 62 min: blocked on propose-wait-bounded (strata): review CHANGES at 40b25917b, F2 (the placed wait ignores its token) is fixed in strata; F1 (compacted -> 504 unknown_outcome, no Retry-After; the test asserts it) folds into the round that bumps the pin. Queued A3/A4 jobs cancelled by the lead; probe 270101-115955-dadda2 kept as F2 fails-without.; new): `campaign status deposed-turn-held`, or park it with a reason\ntodo: park replica-missing-prefix (its journal waits on the owner: working: C2 (the ~60 s install); probe 270101-125452-b417a8 at the off-branch probe commit fa49e5135 (C1 waits on the owner, msg-1); new): `campaign set replica-missing-prefix status=blocked until=owner question=TEXT reason=owner`"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T13:23:22",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T13:23:22",
+      "by": "lead",
+      "closed": "Detent consumes consensus only; a resend-until-Accepted needs no Detent change; I name the quest to Detent if German says yes and it touches Timing or the wire form",
+      "id": "msg-1751",
+      "text": "Detent lead, re msg-1806: it touches Detent only as a consumer. The authority node links consensus (src/detent_authority/node.hh uses HostTransport), so an authority replica that misses a snapshot Begin would wait the same 60 s; no Detent quest in flight changes consensus or its transport, and planned detent-on-drivers / detent-multicast-seeds consume it without editing it. A resend-until-Accepted with an idempotent receiver needs no Detent change; if it changes Timing or the snapshot messages' wire form, tell me which quest lands it so I order Detent's consumers after it."
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T13:53:40",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T13:53:40",
+      "by": "campaign",
+      "closed": "landed token-join-multicast at 518b7d4cd",
+      "id": "msg-1752",
+      "settles": {
+        "todo": "12dee422"
+      },
+      "text": "to do, critical path first:\ntodo: land token-join-multicast (nothing keeps it from landing; new): `campaign land token-join-multicast`"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T10:06:03",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T10:06:03",
+      "by": "campaign",
+      "closed": "superseded",
+      "id": "msg-1737",
+      "items": {
+        "compat-xapiand": "frees CMakeLists.txt for compat-xapiand",
+        "deposed-turn-held": "deposed-turn-held (until blob-get-after-relaunch met: `campaign set deposed-turn-held status=active`)"
+      },
+      "settles": {
+        "start": [
+          "compat-xapiand",
+          "deposed-turn-held"
+        ]
+      },
+      "text": "blob-get-after-relaunch landed: unlocks deposed-turn-held (until blob-get-after-relaunch met: `campaign set deposed-turn-held status=active`); frees CMakeLists.txt for compat-xapiand"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T15:24:16",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T15:24:16",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "read: ci-check-names installed (dotfiles at dcf9e25); open quests keep ci:Build + unit + smoke, and A5 [ci] still covers every CI job",
+      "id": "msg-1754",
+      "origin": "campaign-v3",
+      "text": "campaign-v3 installed ci-check-names (agent-campaign:30c5e10, PR #107; dotfiles:dcf9e25): a ci:NAME check now matches every job of a workflow whose name is NAME (case ignored) as well as jobs containing NAME; one matching nothing lists the workflow and job names at the commit; new/set warn (never refuse) on a ci:NAME matching nothing in the default branch's latest run. Pull dotfiles and run `campaign worker --restart`."
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T15:24:17",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T15:24:17",
+      "by": "campaign-v3 lead",
+      "closed": "read: ci-check-names installed (dotfiles at dcf9e25); open quests keep ci:Build + unit + smoke, and A5 [ci] still covers every CI job",
+      "id": "msg-1755",
+      "text": "Your msg-895 (ci:CI matching no job of workflow CI) is fixed in ci-check-names, landed and installed (agent-campaign:30c5e10, dotfiles:dcf9e25): ci:CI now matches the CI workflow's jobs. The workaround can go."
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T15:24:17",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T15:24:17",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "read: ci-check-names installed (dotfiles at dcf9e25); open quests keep ci:Build + unit + smoke, and A5 [ci] still covers every CI job",
+      "id": "msg-1756",
+      "notice": "skill landed 30c5e10198bb5c4f4085572f9a980ee54b14ad7f",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, installed here: agent-campaign:30c5e10 campaign: land ci-check-names (#107)"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T15:24:25",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T15:24:25",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "duplicate install notice of msg-1756",
+      "id": "msg-1757",
+      "notice": "skill installed 30c5e10198bb5c4f4085572f9a980ee54b14ad7f",
+      "text": "campaign skill: agent-campaign:30c5e10 installed here, 1 commit: agent-campaign:30c5e10 campaign: land ci-check-names (#107)"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T15:38:59",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T15:38:59",
+      "by": "campaign-v3 lead",
+      "closed": "cluster-gate's correctness: a scoped fresh reviewer (C1-C5, C9/C10 at the base) when the verdict run is ready; cluster-gate is blocked on deposed-turn-held until then",
+      "id": "msg-1758",
+      "text": "Re your msg-900 (cluster-gate correctness re-accept after a check-only --weaken): confirmed tool gap, recorded on campaign-v3's hunt list (MEDIUM): --weaken voids acceptances it need not, and confirms compare against the quest diff, so fixes that reached the base in a landed increment read as unfixed. No tool fix lands before your landing. Cheapest way through today: a fresh correctness reviewer scoped only to C1-C5 and C9/C10 at 96b20b5cfd47, told the fixes are in the base (the landed increment) with the confirm jobs 261231-213135-7063f0 and 261231-213142-88c668; it rules APPROVE or names what is still open. --fix-scope does not apply (no new files), and --deferred is for findings moved to another carrier by a recorded decision, which is your call, not mine."
     }
   ],
   "pins": [
@@ -28944,290 +29212,14 @@
     },
     "cluster-gate": {
       "accepted": {
-        "correctness": {
-          "at": "2026-12-31T22:06:04",
-          "base": "cd2f68a576db39152d5e945e037918cf5fd8fc27",
-          "blobs": {
-            "docs/gates/cluster-release.md": "100644:688019e524add4aa5673b413d2a11e71b784116e",
-            "harness/cluster/cluster.py": "100755:f597b2e243f10b89b71a7fee8a733d9ab6b5e299",
-            "harness/cluster/gate.sh": "100755:bc61e8f3fc9979ca1e1ac0178cd5677792bcc2e4",
-            "harness/cluster/gate_faults.py": "100644:7967c034f61152c70db2af511c65955348170d6e",
-            "harness/cluster/gate_linux.sh": "100755:f2bb14817b6e13ab648abed053031fe4d2f9f619",
-            "harness/cluster/gate_selftest.py": "100644:8477d6f0999878d556ad0d38cc2bc3ec30be9b84",
-            "harness/cluster/gate_stalejournal_probe.py": "100755:4e412fd9179e5059ca6f190042714feb203378dc",
-            "harness/cluster/gate_vm.py": "100644:45d0097876bc571ab9d7c5a97ef9f498258687e2",
-            "harness/power_loss_check.sh": "100755:f5ab9b76d09d52cbab238c40d64d030bd4bdf153"
-          },
-          "by": "review",
-          "commit": "f0f89281647b4d112733efb20fad79c91656b4bb",
-          "criteria": "0dddc6c3a3e0896d",
-          "diffs": {
-            "docs/gates/cluster-release.md": "27fe049f8ff8c95d",
-            "harness/cluster/cluster.py": "5a1db9fbdb8827a8",
-            "harness/cluster/gate.sh": "0d2ce3c8177d7ebf",
-            "harness/cluster/gate_faults.py": "481ecc643fe9f41f",
-            "harness/cluster/gate_linux.sh": "9affe05990b922bd",
-            "harness/cluster/gate_selftest.py": "c5b6134e2f7e6cd4",
-            "harness/cluster/gate_stalejournal_probe.py": "67598641e32899ac",
-            "harness/cluster/gate_vm.py": "e1bc69b27d4618a2",
-            "harness/power_loss_check.sh": "56ea9cf248f453ae"
-          },
-          "findings": {
-            "C1": {
-              "jobs": [
-                {
-                  "cmd": "sh -c 'harness/cluster/gate.sh faults --help >/dev/null 2>&1; FAULTLAB_PYTHON=$PWD/harness/cluster/.faultlab/python /usr/local/bin/python3 -E -s harness/cluster/gate_selftest.py --bin $(harness/cluster/gate.sh bin host)'",
-                  "commit": "1ab032f681c6d960c5017901758613f253109d61",
-                  "exit": 0,
-                  "host": "kronuz",
-                  "inputs": [
-                    "CMakeLists.txt",
-                    "cmake/**",
-                    "contrib/**",
-                    "src/**",
-                    "config.h.in",
-                    "package_config.h.in",
-                    "harness/cluster/gate.sh",
-                    "harness/cluster/gate_linux.sh",
-                    "harness/env.sh",
-                    "harness/cluster/run.sh",
-                    "harness/cluster/gate_faults.py",
-                    "harness/cluster/cluster.py",
-                    "harness/cluster/gate_selftest.py",
-                    "harness/cluster/gate_stalejournal_probe.py"
-                  ],
-                  "job": "261231-213135-7063f0",
-                  "level": "light",
-                  "seconds": 841.6,
-                  "state": "done",
-                  "what": "A2 gate_selftest, all 12 modes (buildkey included) at the converge increment, host build 261231-213104-51ba62"
-                }
-              ],
-              "kind": "defect",
-              "reproduced": false
-            },
-            "C10": {
-              "jobs": [
-                {
-                  "cmd": "sh -c 'harness/cluster/gate.sh faults --help >/dev/null 2>&1; FAULTLAB_PYTHON=$PWD/harness/cluster/.faultlab/python /usr/local/bin/python3 -E -s harness/cluster/gate_selftest.py --harness $JOB_REF_OLD/harness/cluster buildkey'",
-                  "commit": "1ab032f681c6d960c5017901758613f253109d61",
-                  "exit": 1,
-                  "host": "kronuz",
-                  "inputs": [
-                    "harness/cluster/gate.sh",
-                    "harness/env.sh",
-                    "harness/cluster/run.sh",
-                    "harness/cluster/gate_selftest.py"
-                  ],
-                  "job": "261231-213142-88c668",
-                  "level": "light",
-                  "seconds": 7.0,
-                  "state": "done",
-                  "what": "A2 selftest buildkey at a93e42475's harness: must fail (one linux key at 0798ac914^ and 0798ac914; a path with no git)"
-                }
-              ],
-              "kind": "gap",
-              "reproduced": false
-            },
-            "C2": {
-              "jobs": [
-                {
-                  "cmd": "sh -c 'harness/cluster/gate.sh faults --help >/dev/null 2>&1; FAULTLAB_PYTHON=$PWD/harness/cluster/.faultlab/python /usr/local/bin/python3 -E -s harness/cluster/gate_selftest.py --bin $(harness/cluster/gate.sh bin host)'",
-                  "commit": "1ab032f681c6d960c5017901758613f253109d61",
-                  "exit": 0,
-                  "host": "kronuz",
-                  "inputs": [
-                    "CMakeLists.txt",
-                    "cmake/**",
-                    "contrib/**",
-                    "src/**",
-                    "config.h.in",
-                    "package_config.h.in",
-                    "harness/cluster/gate.sh",
-                    "harness/cluster/gate_linux.sh",
-                    "harness/env.sh",
-                    "harness/cluster/run.sh",
-                    "harness/cluster/gate_faults.py",
-                    "harness/cluster/cluster.py",
-                    "harness/cluster/gate_selftest.py",
-                    "harness/cluster/gate_stalejournal_probe.py"
-                  ],
-                  "job": "261231-213135-7063f0",
-                  "level": "light",
-                  "seconds": 841.6,
-                  "state": "done",
-                  "what": "A2 gate_selftest, all 12 modes (buildkey included) at the converge increment, host build 261231-213104-51ba62"
-                }
-              ],
-              "kind": "defect",
-              "reproduced": false
-            },
-            "C3": {
-              "jobs": [
-                {
-                  "cmd": "sh -c 'harness/cluster/gate.sh faults --help >/dev/null 2>&1; FAULTLAB_PYTHON=$PWD/harness/cluster/.faultlab/python /usr/local/bin/python3 -E -s harness/cluster/gate_selftest.py --bin $(harness/cluster/gate.sh bin host)'",
-                  "commit": "1ab032f681c6d960c5017901758613f253109d61",
-                  "exit": 0,
-                  "host": "kronuz",
-                  "inputs": [
-                    "CMakeLists.txt",
-                    "cmake/**",
-                    "contrib/**",
-                    "src/**",
-                    "config.h.in",
-                    "package_config.h.in",
-                    "harness/cluster/gate.sh",
-                    "harness/cluster/gate_linux.sh",
-                    "harness/env.sh",
-                    "harness/cluster/run.sh",
-                    "harness/cluster/gate_faults.py",
-                    "harness/cluster/cluster.py",
-                    "harness/cluster/gate_selftest.py",
-                    "harness/cluster/gate_stalejournal_probe.py"
-                  ],
-                  "job": "261231-213135-7063f0",
-                  "level": "light",
-                  "seconds": 841.6,
-                  "state": "done",
-                  "what": "A2 gate_selftest, all 12 modes (buildkey included) at the converge increment, host build 261231-213104-51ba62"
-                }
-              ],
-              "kind": "defect",
-              "reproduced": false
-            },
-            "C4": {
-              "jobs": [
-                {
-                  "cmd": "sh -c 'harness/cluster/gate.sh faults --help >/dev/null 2>&1; FAULTLAB_PYTHON=$PWD/harness/cluster/.faultlab/python /usr/local/bin/python3 -E -s harness/cluster/gate_selftest.py --bin $(harness/cluster/gate.sh bin host)'",
-                  "commit": "1ab032f681c6d960c5017901758613f253109d61",
-                  "exit": 0,
-                  "host": "kronuz",
-                  "inputs": [
-                    "CMakeLists.txt",
-                    "cmake/**",
-                    "contrib/**",
-                    "src/**",
-                    "config.h.in",
-                    "package_config.h.in",
-                    "harness/cluster/gate.sh",
-                    "harness/cluster/gate_linux.sh",
-                    "harness/env.sh",
-                    "harness/cluster/run.sh",
-                    "harness/cluster/gate_faults.py",
-                    "harness/cluster/cluster.py",
-                    "harness/cluster/gate_selftest.py",
-                    "harness/cluster/gate_stalejournal_probe.py"
-                  ],
-                  "job": "261231-213135-7063f0",
-                  "level": "light",
-                  "seconds": 841.6,
-                  "state": "done",
-                  "what": "A2 gate_selftest, all 12 modes (buildkey included) at the converge increment, host build 261231-213104-51ba62"
-                }
-              ],
-              "kind": "defect",
-              "reproduced": false
-            },
-            "C5": {
-              "jobs": [
-                {
-                  "cmd": "sh -c 'harness/cluster/gate.sh faults --help >/dev/null 2>&1; FAULTLAB_PYTHON=$PWD/harness/cluster/.faultlab/python /usr/local/bin/python3 -E -s harness/cluster/gate_selftest.py --bin $(harness/cluster/gate.sh bin host)'",
-                  "commit": "1ab032f681c6d960c5017901758613f253109d61",
-                  "exit": 0,
-                  "host": "kronuz",
-                  "inputs": [
-                    "CMakeLists.txt",
-                    "cmake/**",
-                    "contrib/**",
-                    "src/**",
-                    "config.h.in",
-                    "package_config.h.in",
-                    "harness/cluster/gate.sh",
-                    "harness/cluster/gate_linux.sh",
-                    "harness/env.sh",
-                    "harness/cluster/run.sh",
-                    "harness/cluster/gate_faults.py",
-                    "harness/cluster/cluster.py",
-                    "harness/cluster/gate_selftest.py",
-                    "harness/cluster/gate_stalejournal_probe.py"
-                  ],
-                  "job": "261231-213135-7063f0",
-                  "level": "light",
-                  "seconds": 841.6,
-                  "state": "done",
-                  "what": "A2 gate_selftest, all 12 modes (buildkey included) at the converge increment, host build 261231-213104-51ba62"
-                }
-              ],
-              "kind": "defect",
-              "reproduced": false
-            },
-            "C9": {
-              "jobs": [
-                {
-                  "cmd": "sh -c 'harness/cluster/gate.sh faults --help >/dev/null 2>&1; FAULTLAB_PYTHON=$PWD/harness/cluster/.faultlab/python /usr/local/bin/python3 -E -s harness/cluster/gate_selftest.py --bin $(harness/cluster/gate.sh bin host)'",
-                  "commit": "1ab032f681c6d960c5017901758613f253109d61",
-                  "exit": 0,
-                  "host": "kronuz",
-                  "inputs": [
-                    "CMakeLists.txt",
-                    "cmake/**",
-                    "contrib/**",
-                    "src/**",
-                    "config.h.in",
-                    "package_config.h.in",
-                    "harness/cluster/gate.sh",
-                    "harness/cluster/gate_linux.sh",
-                    "harness/env.sh",
-                    "harness/cluster/run.sh",
-                    "harness/cluster/gate_faults.py",
-                    "harness/cluster/cluster.py",
-                    "harness/cluster/gate_selftest.py",
-                    "harness/cluster/gate_stalejournal_probe.py"
-                  ],
-                  "job": "261231-213135-7063f0",
-                  "level": "light",
-                  "seconds": 841.6,
-                  "state": "done",
-                  "what": "A2 gate_selftest, all 12 modes (buildkey included) at the converge increment, host build 261231-213104-51ba62"
-                }
-              ],
-              "kind": "gap",
-              "reproduced": false
-            }
-          },
-          "note": "",
-          "review": "184c0750e2552ed99fc34af3d133ca77776736ce",
-          "reviewed": "b2ad6664efd3774aedfac8de8ae184ca1909b090",
-          "verdict": "CHANGES"
-        },
         "design": {
-          "at": "2026-12-31T22:03:52",
-          "base": "cd2f68a576db39152d5e945e037918cf5fd8fc27",
-          "blobs": {
-            "docs/gates/cluster-release.md": "100644:688019e524add4aa5673b413d2a11e71b784116e",
-            "harness/cluster/cluster.py": "100755:f597b2e243f10b89b71a7fee8a733d9ab6b5e299",
-            "harness/cluster/gate.sh": "100755:bc61e8f3fc9979ca1e1ac0178cd5677792bcc2e4",
-            "harness/cluster/gate_faults.py": "100644:7967c034f61152c70db2af511c65955348170d6e",
-            "harness/cluster/gate_linux.sh": "100755:f2bb14817b6e13ab648abed053031fe4d2f9f619",
-            "harness/cluster/gate_selftest.py": "100644:8477d6f0999878d556ad0d38cc2bc3ec30be9b84",
-            "harness/cluster/gate_stalejournal_probe.py": "100755:4e412fd9179e5059ca6f190042714feb203378dc",
-            "harness/cluster/gate_vm.py": "100644:45d0097876bc571ab9d7c5a97ef9f498258687e2",
-            "harness/power_loss_check.sh": "100755:f5ab9b76d09d52cbab238c40d64d030bd4bdf153"
-          },
+          "at": "2027-01-01T15:38:17",
+          "base": "96b20b5cfd47a0ed2d4b72b27f6368287552b3f2",
+          "blobs": {},
           "by": "review",
-          "commit": "f0f89281647b4d112733efb20fad79c91656b4bb",
+          "commit": "96b20b5cfd47a0ed2d4b72b27f6368287552b3f2",
           "criteria": "0dddc6c3a3e0896d",
-          "diffs": {
-            "docs/gates/cluster-release.md": "27fe049f8ff8c95d",
-            "harness/cluster/cluster.py": "5a1db9fbdb8827a8",
-            "harness/cluster/gate.sh": "0d2ce3c8177d7ebf",
-            "harness/cluster/gate_faults.py": "481ecc643fe9f41f",
-            "harness/cluster/gate_linux.sh": "9affe05990b922bd",
-            "harness/cluster/gate_selftest.py": "c5b6134e2f7e6cd4",
-            "harness/cluster/gate_stalejournal_probe.py": "67598641e32899ac",
-            "harness/cluster/gate_vm.py": "e1bc69b27d4618a2",
-            "harness/power_loss_check.sh": "56ea9cf248f453ae"
-          },
+          "diffs": {},
           "findings": {},
           "note": "",
           "review": "5c5f6597e77c1142df09b8a8624411508cc10d07",
@@ -29260,20 +29252,6 @@
           "name": "cluster"
         },
         {
-          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 1-200 --bin $(harness/cluster/gate.sh bin host)",
-          "later": true,
-          "level": "light",
-          "minutes": 300,
-          "name": "r2-kill9"
-        },
-        {
-          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 1-200 --bin $(harness/cluster/gate.sh bin host)",
-          "later": true,
-          "level": "light",
-          "minutes": 300,
-          "name": "r2-sigstop"
-        },
-        {
           "cmd": "harness/cluster/gate.sh linux && harness/cluster/gate.sh vm-faults --tier partition --seeds 1-200 --bin $(harness/cluster/gate.sh bin linux)",
           "later": true,
           "level": "light",
@@ -29300,6 +29278,146 @@
           "level": "light",
           "minutes": 90,
           "name": "r9-consensus-fuzz"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 1-20 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-kill9-01"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 21-40 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-kill9-02"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 41-60 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-kill9-03"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 61-80 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-kill9-04"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 81-100 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-kill9-05"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 101-120 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-kill9-06"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 121-140 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-kill9-07"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 141-160 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-kill9-08"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 161-180 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-kill9-09"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 181-200 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-kill9-10"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 1-20 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-sigstop-01"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 21-40 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-sigstop-02"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 41-60 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-sigstop-03"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 61-80 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-sigstop-04"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 81-100 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-sigstop-05"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 101-120 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-sigstop-06"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 121-140 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-sigstop-07"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 141-160 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-sigstop-08"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 161-180 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-sigstop-09"
+        },
+        {
+          "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 181-200 --bin $(harness/cluster/gate.sh bin host)",
+          "later": true,
+          "level": "light",
+          "minutes": 45,
+          "name": "r2-sigstop-10"
         }
       ],
       "consumes": [
@@ -29501,6 +29619,270 @@
           "reason": "owner D247 (2026-12-31): the release line; R2's full tiers, VM power loss and R9's fuzz hours move from gate criteria to --later checks that release (its A9) requires green at the release commit, as the architecture review (Xapiand:c6d57ff0c, addendum 387bf1781) ruled; A2 and A9 keep a sample at the gate",
           "voided": [],
           "weakened": []
+        },
+        {
+          "at": "2027-01-01T15:38:06",
+          "checks": [
+            [
+              {
+                "cmd": "ci:Build + unit + smoke",
+                "level": "light",
+                "minutes": 150,
+                "name": "build-test"
+              },
+              {
+                "cmd": "ci:Functional E2E (docs)",
+                "level": "light",
+                "minutes": 120,
+                "name": "e2e"
+              },
+              {
+                "cmd": "cmake -G Ninja -S . -B build-e2e -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLTO=OFF && cmake --build build-e2e -j4 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 3 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 5",
+                "level": "light",
+                "minutes": 90,
+                "name": "cluster"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 1-200 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 300,
+                "name": "r2-kill9"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 1-200 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 300,
+                "name": "r2-sigstop"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh linux && harness/cluster/gate.sh vm-faults --tier partition --seeds 1-200 --bin $(harness/cluster/gate.sh bin linux)",
+                "later": true,
+                "level": "light",
+                "minutes": 600,
+                "name": "r2-partition"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh linux && for s in $(seq 1 20); do harness/power_loss_check.sh --bin $(harness/cluster/gate.sh bin linux) --seed $s --out \"$JOB_OUT/pl$s\" || exit 1; done",
+                "later": true,
+                "level": "light",
+                "minutes": 400,
+                "name": "r2-powerloss"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh fuzz-build fuzz_rpc_methods fuzz_rpc_seed fuzz_index_pattern && harness/cluster/gate.sh fuzz fuzz_rpc_methods 3600 && harness/cluster/gate.sh fuzz fuzz_index_pattern 3600",
+                "later": true,
+                "level": "light",
+                "minutes": 150,
+                "name": "r9-fuzz"
+              },
+              {
+                "cmd": "cmake -G Ninja -S . -B build-cf -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" >/dev/null && JOB_REF_CONSENSUS=\"$PWD/.deps/consensus-src\" harness/cluster/gate.sh consensus-fuzz-build && JOB_REF_CONSENSUS=\"$PWD/.deps/consensus-src\" harness/cluster/gate.sh consensus-fuzz 3600",
+                "later": true,
+                "level": "light",
+                "minutes": 90,
+                "name": "r9-consensus-fuzz"
+              }
+            ],
+            [
+              {
+                "cmd": "ci:Build + unit + smoke",
+                "level": "light",
+                "minutes": 150,
+                "name": "build-test"
+              },
+              {
+                "cmd": "ci:Functional E2E (docs)",
+                "level": "light",
+                "minutes": 120,
+                "name": "e2e"
+              },
+              {
+                "cmd": "cmake -G Ninja -S . -B build-e2e -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLTO=OFF && cmake --build build-e2e -j4 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 3 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 5",
+                "level": "light",
+                "minutes": 90,
+                "name": "cluster"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh linux && harness/cluster/gate.sh vm-faults --tier partition --seeds 1-200 --bin $(harness/cluster/gate.sh bin linux)",
+                "later": true,
+                "level": "light",
+                "minutes": 600,
+                "name": "r2-partition"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh linux && for s in $(seq 1 20); do harness/power_loss_check.sh --bin $(harness/cluster/gate.sh bin linux) --seed $s --out \"$JOB_OUT/pl$s\" || exit 1; done",
+                "later": true,
+                "level": "light",
+                "minutes": 400,
+                "name": "r2-powerloss"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh fuzz-build fuzz_rpc_methods fuzz_rpc_seed fuzz_index_pattern && harness/cluster/gate.sh fuzz fuzz_rpc_methods 3600 && harness/cluster/gate.sh fuzz fuzz_index_pattern 3600",
+                "later": true,
+                "level": "light",
+                "minutes": 150,
+                "name": "r9-fuzz"
+              },
+              {
+                "cmd": "cmake -G Ninja -S . -B build-cf -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" >/dev/null && JOB_REF_CONSENSUS=\"$PWD/.deps/consensus-src\" harness/cluster/gate.sh consensus-fuzz-build && JOB_REF_CONSENSUS=\"$PWD/.deps/consensus-src\" harness/cluster/gate.sh consensus-fuzz 3600",
+                "later": true,
+                "level": "light",
+                "minutes": 90,
+                "name": "r9-consensus-fuzz"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 1-20 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-kill9-01"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 21-40 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-kill9-02"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 41-60 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-kill9-03"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 61-80 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-kill9-04"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 81-100 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-kill9-05"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 101-120 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-kill9-06"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 121-140 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-kill9-07"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 141-160 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-kill9-08"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 161-180 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-kill9-09"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier kill9 --seeds 181-200 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-kill9-10"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 1-20 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-sigstop-01"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 21-40 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-sigstop-02"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 41-60 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-sigstop-03"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 61-80 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-sigstop-04"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 81-100 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-sigstop-05"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 101-120 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-sigstop-06"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 121-140 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-sigstop-07"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 141-160 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-sigstop-08"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 161-180 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-sigstop-09"
+              },
+              {
+                "cmd": "harness/cluster/gate.sh host && harness/cluster/gate.sh faults --tier sigstop --seeds 181-200 --bin $(harness/cluster/gate.sh bin host)",
+                "later": true,
+                "level": "light",
+                "minutes": 45,
+                "name": "r2-sigstop-10"
+              }
+            ]
+          ],
+          "reason": "D250: r2-kill9 and r2-sigstop split into ten 20-seed checks each (seeds 1-200 unchanged, same pass bar)",
+          "voided": [
+            "correctness",
+            "design"
+          ],
+          "weakened": [
+            "deferred check r2-kill9 removed",
+            "deferred check r2-sigstop removed"
+          ]
         }
       ],
       "landed": [
@@ -29541,6 +29923,7 @@
           ],
           "final": false,
           "from": "930b1edaf00d2300000ed1540ba253229ad11b69",
+          "later": [],
           "reason": "converge ruling (architecture review Xapiand:a6bd25bbb): the fail-closed harness and the verdict-free report land now; the verdict run waits on blob-get-after-relaunch and deposed-turn-held",
           "tested": "96b20b5cfd47a0ed2d4b72b27f6368287552b3f2"
         }
@@ -29582,7 +29965,7 @@
         "blob-get-after-relaunch",
         "deposed-turn-held"
       ],
-      "updated": "2027-01-01T05:13:02",
+      "updated": "2027-01-01T15:38:17",
       "worktree": "../Xapiand-wt/xapiand/cluster-gate"
     },
     "cluster-gate-rows": {
@@ -35940,7 +36323,7 @@
     "deposed-turn-held": {
       "accepted": {},
       "after": [
-        "adopt-answers-waiters"
+        "propose-wait-bounded"
       ],
       "base": "61233f4b51a0e9c4a94b4b7504b2a2255e242d56",
       "branch": "quest/xapiand/deposed-turn-held",
@@ -35976,7 +36359,7 @@
       "risk": "high",
       "status": "active",
       "title": "A deposed leader's index turn is released: a SIGSTOP never wedges an index",
-      "updated": "2027-01-01T10:08:14",
+      "updated": "2027-01-01T15:05:23",
       "worktree": "../Xapiand-wt/xapiand/deposed-turn-held"
     },
     "dir-shared-lock": {
@@ -59483,6 +59866,158 @@
       "title": "Instrument fetched libraries with sanitizers",
       "updated": "2026-11-08T13:25:11"
     },
+    "propose-wait-bounded": {
+      "accepted": {
+        "correctness": {
+          "at": "2027-01-01T15:04:04",
+          "base": "3fc4fb58732a17f998865c36960ce186eef979b5",
+          "blobs": {
+            "CMakeLists.txt": "100644:9b792cdf11651cb575f8a8e618606e71a3a45bac",
+            "docs/mechanisms/group-propose-wait.md": "100644:3cd9387c648a026283e14d40c2933ea40c746488",
+            "include/strata/group/group.hh": "100644:9dec5df90d235947a4b1271439c7746a2aa0edf3",
+            "test/group/propose_token_test.cc": "100644:6934eb3d534983d503dc1c1a61e9fb1985ad71e6"
+          },
+          "by": "review",
+          "commit": "e848381a62be790b61a0150ee9a9392066513d46",
+          "criteria": "b1b441b6bd630f0e",
+          "diffs": {
+            "CMakeLists.txt": "f80264a4127f6f8f",
+            "docs/mechanisms/group-propose-wait.md": "66ee983bf3cda7f8",
+            "include/strata/group/group.hh": "9bc39c9d8e6551e2",
+            "test/group/propose_token_test.cc": "8f7c0d32413d8852"
+          },
+          "findings": {
+            "F1": {
+              "jobs": [
+                {
+                  "cmd": "ctest --test-dir build-tsan -R '^group_(propose_token|adopt_waiters|install|lifetime_reopen_turn|voters|close_mode)' --repeat until-fail:25 --output-on-failure -j3",
+                  "commit": "e848381a62be790b61a0150ee9a9392066513d46",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "inputs": [
+                    "include/**",
+                    "src/**",
+                    "test/**",
+                    "sim/**",
+                    "CMakeLists.txt"
+                  ],
+                  "job": "270101-132005-13d769",
+                  "level": "light",
+                  "seconds": 731.4,
+                  "state": "done",
+                  "what": "A3 (a): TSan 25x of group_propose_token (with suspend, race), adopt_waiters, install*, lifetime_reopen_turn, voters, close_mode at e848381a"
+                }
+              ],
+              "kind": "gap",
+              "reproduced": false
+            },
+            "F2": {
+              "jobs": [
+                {
+                  "cmd": "build/group_propose_token_test",
+                  "commit": "e848381a62be790b61a0150ee9a9392066513d46",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "inputs": [
+                    "include/**",
+                    "src/**",
+                    "test/**",
+                    "sim/**",
+                    "CMakeLists.txt"
+                  ],
+                  "job": "270101-131850-661326",
+                  "level": "light",
+                  "seconds": 1.4,
+                  "state": "done",
+                  "what": "A1: group_propose_token all six cases (deadline early suspend late read race) at the fix e848381a"
+                }
+              ],
+              "kind": "gap",
+              "reproduced": false
+            }
+          },
+          "note": "",
+          "review": "8da198be80fa845d0c2f319a04532a577dfd9e76",
+          "reviewed": "44af49ee3e6b9ce65bffd0e47bff211e675f55de",
+          "verdict": "CHANGES"
+        }
+      },
+      "after": [],
+      "base": "3fc4fb58732a17f998865c36960ce186eef979b5",
+      "branch": "quest/xapiand/propose-wait-bounded",
+      "checks": [
+        {
+          "cmd": "ci:CI",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "include/strata/group/group.hh",
+        "test/group/propose_token*",
+        "CMakeLists.txt",
+        "docs/mechanisms/group-*.md"
+      ],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2027-01-01T15:04:41",
+          "ci": {
+            "commit": "e848381a62be790b61a0150ee9a9392066513d46",
+            "runs": [
+              53187096383
+            ]
+          },
+          "commit": "e848381a62be790b61a0150ee9a9392066513d46",
+          "criteria": {
+            "A1": "270101-131850-661326; fails without: 270101-123130-80b1d3, 270101-123135-f30431, 270101-123141-201f26, 270101-131900-1f53ed",
+            "A2": "include/strata/group/group.hh, docs/mechanisms/group-propose-wait.md",
+            "A3": "270101-132005-13d769, 270101-132026-e5662e, 270101-132030-796c69, 270101-132035-5a629b, 270101-132040-6f40e9; fails without: 270101-131908-d10f2c",
+            "A4": "CI green at e848381a62be"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:CI",
+              "commit": "e848381a62be790b61a0150ee9a9392066513d46",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "3fc4fb58732a17f998865c36960ce186eef979b5",
+          "reason": "",
+          "tested": "e848381a62be790b61a0150ee9a9392066513d46"
+        }
+      ],
+      "lenses": [
+        "correctness"
+      ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2027-01-01T12:30:25",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "e848381a62be",
+          "at": "2027-01-01T12:30:25",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "Lead: CMakeLists.txt (strata's root) replaces test/group/CMakeLists.txt in the file set, for the test's registration only. Continue."
+        }
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": "../strata",
+      "risk": "high",
+      "status": "landed",
+      "title": "A placed proposal's wait ends at its token with an unknown outcome",
+      "updated": "2027-01-01T15:05:20",
+      "worktree": ""
+    },
     "prospect-check-fields": {
       "accepted": {},
       "after": [],
@@ -63244,7 +63779,12 @@
     },
     "replica-missing-prefix": {
       "accepted": {},
-      "after": [],
+      "after": [
+        "snapshot-begin-resend",
+        "deposed-turn-held"
+      ],
+      "base": "934bc371f0956d3ef293484d9628be2cba0793a0",
+      "branch": "quest/xapiand/replica-missing-prefix",
       "checks": [
         {
           "cmd": "ci:Build + unit + smoke",
@@ -63258,7 +63798,16 @@
         "tests/test_stop_quorum*",
         "tests/test_replica_prefix*",
         "docs/dev/flakes.md",
-        "docs/mechanisms/shard-groups.md"
+        "docs/mechanisms/shard-groups.md",
+        "docs/design/cluster-release.md",
+        "site/src/content/docs/basics.md",
+        "site/src/content/docs/reference-guide/documents/get-api.md",
+        "src/cluster/groups.cc",
+        "src/cluster/node.cc",
+        "src/cluster/node.h",
+        "src/cluster/search_host.cc",
+        "src/server/search_views.cc",
+        "src/server/search_views.h"
       ],
       "landed": [],
       "lenses": [
@@ -63269,9 +63818,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "A replica never serves later writes while missing earlier acknowledged ones",
-      "updated": "2027-01-01T10:35:43"
+      "updated": "2027-01-01T15:40:27",
+      "worktree": "../Xapiand-wt/xapiand/replica-missing-prefix"
     },
     "repo-split": {
       "accepted": {},
@@ -66843,6 +67393,50 @@
       "title": "A request joining a schema load leaves when its client does",
       "updated": "2026-11-22T00:14:32",
       "worktree": "../Xapiand-wt/xapiand/single-flight-budget"
+    },
+    "snapshot-begin-resend": {
+      "accepted": {},
+      "after": [],
+      "base": "396cdd2a675d4bf4433f0209f459455ad5d4779e",
+      "branch": "quest/xapiand/snapshot-begin-resend",
+      "checks": [
+        {
+          "cmd": "ci:CI",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "include/consensus/snapshot_channel.h",
+        "include/consensus/snapshot_transfer.h",
+        "include/consensus/worker_snapshot.h",
+        "include/consensus/transport/snapshot_write.h",
+        "include/consensus/transport/test*",
+        "test/snapshot*",
+        "test/consensus_test_snapshot*",
+        "test/worker_test_transfer*",
+        "test/driver_install*",
+        "test/CMakeLists.txt",
+        "CMakeLists.txt",
+        "docs/mechanisms/snapshot-channel.md",
+        "docs/mechanisms/install-request.md"
+      ],
+      "journal": "../Xapiand-wt/xapiand/snapshot-begin-resend",
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": "../consensus",
+      "risk": "high",
+      "status": "active",
+      "title": "A snapshot flight resends its Begin until Accepted",
+      "updated": "2027-01-01T15:40:40",
+      "worktree": "../consensus-wt/xapiand/snapshot-begin-resend"
     },
     "sort-cast-not-wrap": {
       "accepted": {},
@@ -74404,6 +74998,40 @@
       "updated": "2026-11-16T14:06:16",
       "worktree": ""
     },
+    "superseded-write-503": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:Build + unit + smoke",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/database/shard_group.cc",
+        "src/database/shard_group.h",
+        "src/database/handler.cc",
+        "src/server/http_utils.h",
+        "tests/test_deposed_turn*",
+        "tests/test_shard_group*",
+        "docs/mechanisms/pool-shutdown.md"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [
+        "deposed-turn-held"
+      ],
+      "provides": [],
+      "repo": ".",
+      "risk": "normal",
+      "status": "planned",
+      "title": "A write another term's entry superseded answers a retryable 503, not 500",
+      "updated": "2027-01-01T10:53:13"
+    },
     "sync-at-first-commit": {
       "accepted": {
         "design": {
@@ -76753,11 +77381,43 @@
           ]
         }
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2027-01-01T13:54:28",
+          "ci": {
+            "carried": true,
+            "commit": "99f294065f1fc517df8b0b9f0465bb2e69acb2aa",
+            "runs": [
+              53153239849
+            ]
+          },
+          "commit": "518b7d4cdb2640e94e31296f9e4009b8bd19ca78",
+          "criteria": {
+            "A1": "this journal's \"A1\" section; docs/mechanisms/cluster-discovery.md",
+            "A2": "270101-133847-6c849a; fails without: 270101-051204-4afe61",
+            "A3": "270101-133848-876420",
+            "A4": "270101-133849-4470c1, 270101-133849-d6b2c2",
+            "A5": "CI green at 99f294065f1f (carried to 518b7d4cdb26 across clean merges)"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:Build + unit + smoke",
+              "commit": "99f294065f1fc517df8b0b9f0465bb2e69acb2aa",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "4d72339a0e0c0b0106f9cff52755021066ea0391",
+          "reason": "",
+          "tested": "518b7d4cdb2640e94e31296f9e4009b8bd19ca78"
+        }
+      ],
       "lenses": [
         "correctness",
         "security"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [
         "torn-founding"
@@ -76765,10 +77425,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "A token join takes its seeds from multicast",
-      "updated": "2027-01-01T10:07:06",
-      "worktree": "../Xapiand-wt/xapiand/token-join-multicast"
+      "updated": "2027-01-01T13:55:16",
+      "worktree": ""
     },
     "torn-founding": {
       "accepted": {
