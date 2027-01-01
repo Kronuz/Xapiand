@@ -21759,6 +21759,163 @@
         "todo": "01f7b6f0"
       },
       "text": "to do, critical path first:\ntodo: unpark tsan-unit-races (until blob-read-at-catchup met; new): `campaign set tsan-unit-races status=active`, or park it again with a reason"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T16:09:24",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T16:09:24",
+      "by": "campaign",
+      "closed": "not yet: torn-founding's jobs never built its tests; resubmitted (456b9b, a06b42, d438e3, 69bf21); review after they pass",
+      "id": "msg-1685",
+      "settles": {
+        "todo": "7790a6b7"
+      },
+      "text": "to do, critical path first:\ntodo: review torn-founding (its journal says waiting on jobs 261231-152852-f6c231, 261231-152901-bc022e, 261231-152913-39a438, 261231-152925-8aad68 (evidence round at 7eba57695814); then launch its durability review; new): `campaign set torn-founding status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T16:14:05",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T16:14:05",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: rerun-after landed upstream",
+      "id": "msg-1686",
+      "notice": "skill landed 972aeb457df324f2338bc517997ca539ac08cfcf",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:972aeb4 campaign: land rerun-after (#96)"
+    },
+    {
+      "at": "2026-12-31T17:20:03",
+      "by": "campaign",
+      "closed": "its to-do is done",
+      "id": "msg-1687"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T17:46:29",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T17:46:29",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: ci-runs-union installed; land now reads every CI run at the code commit",
+      "id": "msg-1688",
+      "notice": "skill landed 77c836eaa1e689613134cd9af4591c20fdca0650",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, installed here: agent-campaign:77c836e campaign: land ci-runs-union (#97)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T17:46:29",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T17:46:29",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: rerun-after and ci-runs-union installed",
+      "id": "msg-1689",
+      "notice": "skill installed 77c836eaa1e689613134cd9af4591c20fdca0650",
+      "text": "campaign skill: agent-campaign:77c836e installed here, 2 commits: agent-campaign:972aeb4 campaign: land rerun-after (#96); agent-campaign:77c836e campaign: land ci-runs-union (#97)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T17:46:31",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T17:46:30",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "noted: land reads CI per workflow at the code commit (no hand check); job rerun reruns changed --after dependencies first",
+      "id": "msg-1690",
+      "origin": "campaign-v3",
+      "text": "campaign-v3: installed agent-campaign:77c836e (dotfiles), worker restarted. 1. ci-runs-union (Xapiand msg-844): land now reads CI per workflow, the newest run at the nearest commit whose code is the head's, so a workflow queued or red at the code commit blocks a land topped by a journal-only commit; the hand check is no longer needed. A failed run-list ask at any of those commits now reads \"gh failed\" instead of being skipped. 2. rerun-after (Xapiand msg-801): `campaign job rerun` at a new commit reruns each --after dependency whose inputs differ there first and orders the rerun after it; one with unchanged inputs is kept and runs nothing again."
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T17:51:15",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T17:51:15",
+      "by": "campaign",
+      "closed": "landed strata:3fc4fb58",
+      "id": "msg-1691",
+      "settles": {
+        "todo": "5e8a09c4"
+      },
+      "text": "to do, critical path first:\ntodo: land adopt-answers-waiters (nothing keeps it from landing; new): `campaign land adopt-answers-waiters`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T18:59:05",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T18:59:04",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: traced-parity landed upstream, not installed",
+      "id": "msg-1692",
+      "notice": "skill landed 930365fec3a4d317bbfb67efac8eba056736dd20",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:930365f campaign: land traced-parity (#95)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T19:00:41",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T19:00:41",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: traced-parity installed",
+      "id": "msg-1693",
+      "notice": "skill installed 930365fec3a4d317bbfb67efac8eba056736dd20",
+      "text": "campaign skill: agent-campaign:930365f installed here, 1 commit: agent-campaign:930365f campaign: land traced-parity (#95)"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T19:00:42",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T19:00:42",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "noted: Linux-only strace change; our jobs run on macOS, no effect",
+      "id": "msg-1694",
+      "origin": "campaign-v3",
+      "text": "campaign-v3: installed agent-campaign:930365f (dotfiles, traced-parity), worker restarted. On Linux, a traced job now runs strace -DD beside its command (no wrapper, no 1 s beat), so its exit, signals and timeouts match an untraced run; a process strace reports killed counts as ended for read-set completeness. No change on macOS (no strace). Known limit for a future Linux host: strace kills a command whose attach takes over 3 s; unmeasured at nice 19 (hunt row)."
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T19:26:33",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T19:26:33",
+      "by": "campaign",
+      "closed": "the round at 1346ff323 runs first; fixes are confirmed by its jobs, then one short re-check of gate_selftest.py (a new file the reviews never saw); old-harness jobs already cancelled",
+      "id": "msg-1695",
+      "settles": {
+        "todo": "d1b75973"
+      },
+      "text": "to do, critical path first:\ntodo: review cluster-gate (its journal says waiting on jobs 261231-182730-7f390d 261231-182733-33742e 261231-182745-c52dbd 261231-182748-b9f4e1 261231-182751-37fc5f 261231-182755-a6dc64 261231-182759-75f083 261231-182803-d92fd2 261231-182808-baf304 261231-182812-1997c1 261231-182827-57976d 261231-182834-3d2d92 261231-182928-7201d0 261231-182931-ba795c 261231-182936-1a80aa 261231-182940-e09c21 261231-182944-94121a (evidence round at 1346ff323; ids follow): selftest at the head and against a93e42475 (fails-without), kill9 and SIGSTOP 1-24 with --budget 14, A13, the cluster check, a Linux build at -j3 (261231-165028-71194b ran out of memory four times, so its VM jobs were skipped), then the partition tier, the VM checklist and power loss seeds 3 and 4 after it. The lead reruns nothing of its own: the builds, fuzz smokes and RPC lane at ddee24d72 still count (inputs unchanged); its fault jobs there still queued or running (261231-165034-ea1168, -165034-ec789c, -165035-f1485d, -165036-4426cc, -165037-eb9f26) run the old harness and are superseded: the lead's to cancel.; then launch its correctness and design review; required probes, the last round's Not run: correctness: - The partition tier and the VM checklist at any commit (VM jobs); C1's partition half rests on `file:line`. - The power-loss tier beyond reading its logs and code; C6 was not probed. - Probe 261231-172712-241890 and acceptance 261231-172714-3bd683 (both at Xapiand:a93e42475683, 60 minutes) were queued behind 15 jobs at 17:49 when this was written: their results are the next round's required evidence. C2's (a) to (c) rest on `file:line` until the probe reports; a probe that passes what it must fail confirms them. - The round at the head (ddee24d72: host build done, the rest queued) and CI at the head (running).; design: - No probe job for G1 (a VM partition job with pinned minority clients) or G2 (a 200-seed run); G2 rests on the sample's seed times. G3 to G8 are design gaps, unprobed. - The `--later` tiers at any commit.; new): `campaign set cluster-gate status=review`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T19:57:38",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T19:57:38",
+      "by": "campaign",
+      "closed": "same as msg-1695: the VM rerun round runs first, then jobs confirm the fixes and one short re-check covers gate_selftest.py",
+      "id": "msg-1696",
+      "settles": {
+        "todo": "9ba6bf87"
+      },
+      "text": "to do, critical path first:\ntodo: review cluster-gate (its journal says waiting on jobs 261231-193607-a3c6e0 261231-193607-430b09 261231-193607-7e9fe1 261231-193608-9cdd21 (the lead's VM rerun at 0798ac914, gate_linux.sh unpacking with tar -m, answering torn-founding's finding): Linux build, partition, VM checklist, power loss seed 3; seed 4 94121a kept (its inputs unchanged). The host jobs of the round at 1346ff323 stand.; then launch its correctness and design review; required probes, the last round's Not run: correctness: - The partition tier and the VM checklist at any commit (VM jobs); C1's partition half rests on `file:line`. - The power-loss tier beyond reading its logs and code; C6 was not probed. - Probe 261231-172712-241890 and acceptance 261231-172714-3bd683 (both at Xapiand:a93e42475683, 60 minutes) were queued behind 15 jobs at 17:49 when this was written: their results are the next round's required evidence. C2's (a) to (c) rest on `file:line` until the probe reports; a probe that passes what it must fail confirms them. - The round at the head (ddee24d72: host build done, the rest queued) and CI at the head (running).; design: - No probe job for G1 (a VM partition job with pinned minority clients) or G2 (a 200-seed run); G2 rests on the sample's seed times. G3 to G8 are design gaps, unprobed. - The `--later` tiers at any commit.; new): `campaign set cluster-gate status=review`"
     }
   ],
   "pins": [
@@ -21771,7 +21928,34 @@
   ],
   "quests": {
     "adopt-answers-waiters": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-31T17:03:01",
+          "base": "b0e267e7f99d2b5203908382bc83076240578be9",
+          "blobs": {
+            "CMakeLists.txt": "100644:d19c0987c9b2d4f820fbab1f0570348d9c73de6d",
+            "docs/mechanisms/group-install.md": "100644:cc78d29bf59be5b795209406fb8ffe3c4bc4671a",
+            "docs/mechanisms/install-activation.md": "100644:fc70cd1d41162bdfb58877101b0260b7b948507e",
+            "include/strata/group/group.hh": "100644:b6f08efb6a7ec1a40c216b69c8054bcf482328e2",
+            "test/group/adopt_waiters_test.cc": "100644:184df424aecc7f52362569dab3b8e41a5655cb9e"
+          },
+          "by": "review",
+          "commit": "3fc4fb58732a17f998865c36960ce186eef979b5",
+          "criteria": "af3cf6b2ad6cfd86",
+          "diffs": {
+            "CMakeLists.txt": "79ddce8c3ccd7368",
+            "docs/mechanisms/group-install.md": "571ee72dd723a350",
+            "docs/mechanisms/install-activation.md": "2505366bc6f9c136",
+            "include/strata/group/group.hh": "65e0b1675c080e1a",
+            "test/group/adopt_waiters_test.cc": "43eeebf8a795448c"
+          },
+          "findings": {},
+          "note": "",
+          "review": "948b9f3f5f8ccc84df0436df12aa2cfa1b13762f",
+          "reviewed": "3fc4fb58732a17f998865c36960ce186eef979b5",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "b0e267e7f99d2b5203908382bc83076240578be9",
       "branch": "quest/xapiand/adopt-answers-waiters",
@@ -21792,20 +21976,50 @@
         "docs/mechanisms/install-activation.md",
         "docs/mechanisms/group-install.md"
       ],
-      "journal": "../Xapiand-wt/xapiand/adopt-answers-waiters",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2026-12-31T17:51:42",
+          "ci": {
+            "commit": "3fc4fb58732a17f998865c36960ce186eef979b5",
+            "runs": [
+              53047322383
+            ]
+          },
+          "commit": "3fc4fb58732a17f998865c36960ce186eef979b5",
+          "criteria": {
+            "A1": "this journal, \"Waiters and the paths that pass them\" (each waiter kind and each path at file:line, verdicts); the rule in strata docs/mechanisms/install-activation.md, \"Waiters the image covers\"",
+            "A2": "261231-162016-fe9509; fails without: 261231-162026-2f15c8, 261231-162035-3bbbaf, 261231-162044-c81824, 261231-162054-3b8ee7",
+            "A3": "261231-162103-0188ff",
+            "A4": "CI green at 3fc4fb58732a"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:CI",
+              "commit": "3fc4fb58732a17f998865c36960ce186eef979b5",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "b0e267e7f99d2b5203908382bc83076240578be9",
+          "reason": "",
+          "tested": "3fc4fb58732a17f998865c36960ce186eef979b5"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": "/Users/kronuz/code/Kronuz/strata",
       "risk": "high",
-      "status": "active",
+      "status": "landed",
       "title": "An install's activation answers every proposal waiter its image covers",
-      "updated": "2026-12-31T15:45:51",
-      "worktree": "../strata-wt/xapiand/adopt-answers-waiters"
+      "updated": "2026-12-31T17:52:47",
+      "worktree": ""
     },
     "agents-md": {
       "accepted": {},
@@ -28269,6 +28483,20 @@
         "correctness",
         "design"
       ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-31T19:33:24",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "at": "2026-12-31T19:33:24",
+          "by": "torn-founding",
+          "closed": "fixed at Xapiand:0798ac914 (tar -xmf); suspect cached Linux binaries deleted; VM tier rerunning",
+          "id": "msg-1",
+          "text": "Finding, harness/cluster/gate_linux.sh (ba9d5fa29): builds reuse stale objects from other trees. It extracts 'git archive HEAD' (every file's mtime = HEAD's commit time) into ~/cg/gate-tree and runs ninja in the persistent ~/cg/build, so any TU compiled by another tree after that commit time is never rebuilt. Proof: torn-founding's build 261231-183711-aaef8b at b1198a42d (committed 23:35 UTC, built 01:16-01:18 UTC, 2 minutes) produced ~/.scratch/xapiand/cluster-gate/linux/1ef8b711b34d/xapiand, which differs from your b3180706 build (b600bea670e7, 01:09 UTC) in 28 bytes and has no discard_torn_founding in its DWARF (identity_io and hex_digit from the same anonymous namespace are there): it is your binary, without the fix. The reverse also holds: a gate binary can carry another quest's objects, so every gate_linux binary of a tree older than the VM's last build is suspect. Fix: 'tar -xmf' (mtimes = now; ninja rebuilds all, ccache hits keep unchanged TUs cheap) or touch the tree after extraction; the cached binaries keyed by BUILD_INPUTS need deleting after the fix, since gate_linux.sh skips an existing one."
+        }
+      ],
       "milestone": "first-release",
       "needs": [
         "cluster-harness",
@@ -28282,7 +28510,7 @@
       "risk": "critical",
       "status": "active",
       "title": "The release's cluster gate",
-      "updated": "2026-12-31T12:57:10",
+      "updated": "2026-12-31T19:37:29",
       "worktree": "../Xapiand-wt/xapiand/cluster-gate"
     },
     "cluster-gate-rows": {
@@ -75165,8 +75393,94 @@
       "updated": "2026-11-21T11:27:36",
       "worktree": ""
     },
-    "torn-founding": {
+    "token-join-multicast": {
       "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:CI",
+          "level": "light",
+          "minutes": 60,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/cluster/identity.cc",
+        "src/cluster/identity.h",
+        "src/cluster/server.cc",
+        "src/cluster/server.h",
+        "src/cluster/seed_listen*",
+        "tests/cluster/test_cluster_node.cc",
+        "tests/cluster/test_token_join_multicast*",
+        "docs/design/cluster-membership.md",
+        "docs/mechanisms/cluster-identity*",
+        "docs/mechanisms/cluster-discovery*"
+      ],
+      "history": [
+        {
+          "at": "2026-12-31T17:53:33",
+          "lenses": [
+            [
+              "correctness"
+            ],
+            [
+              "correctness",
+              "security"
+            ]
+          ],
+          "reason": "",
+          "voided": [],
+          "weakened": []
+        }
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness",
+        "security"
+      ],
+      "milestone": "first-release",
+      "needs": [
+        "torn-founding"
+      ],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "A token join takes its seeds from multicast",
+      "updated": "2026-12-31T17:53:33"
+    },
+    "torn-founding": {
+      "accepted": {
+        "durability": {
+          "at": "2026-12-31T17:41:04",
+          "base": "c4cc412686931aac4f9bc0d26ea0c53af1827583",
+          "blobs": {
+            "docs/design/cluster-membership.md": "100644:4cb4010896f4c3513a568fc2cc650f40ab087a15",
+            "docs/mechanisms/cluster-identity.md": "100644:051df4a8bf7b43587ba5fe7db1c8a22b9e7fc235",
+            "harness/async_allowlist.tsv": "100644:a5e305f1018d9f7b18c93999633db07626e859ac",
+            "src/cluster/identity.cc": "100644:f3646241fb836d84255613531f669397edb8e72b",
+            "src/cluster/identity.h": "100644:f9966888adedada860161e88989843e194d56f95",
+            "tests/cluster/test_cluster_node.cc": "100644:2ab68a0075ea38b49a3448b2b98a1e23f4426895"
+          },
+          "by": "review",
+          "commit": "b1198a42d71af7145dab358cd1e3c24e4c274f8c",
+          "criteria": "e29012785c229d71",
+          "diffs": {
+            "docs/design/cluster-membership.md": "7a48d1dcd651c708",
+            "docs/mechanisms/cluster-identity.md": "6c3bb9bbdd80161f",
+            "harness/async_allowlist.tsv": "a4e05423220ba8d5",
+            "src/cluster/identity.cc": "8023a149a8a76fe2",
+            "src/cluster/identity.h": "8e72a50084a5d1f9",
+            "tests/cluster/test_cluster_node.cc": "a45db56c13f024e2"
+          },
+          "findings": {},
+          "note": "",
+          "review": "b4db9b48d038bcdc6b576af82e3231dca20c7179",
+          "reviewed": "fda1769184ec7b55f602c6b9b937680d9fab9c41",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "c54a333cc929a854fd45f8c12e4240302480ce6b",
       "branch": "quest/xapiand/torn-founding",
@@ -75195,9 +75509,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "A node whose founding a power cut tore restarts and founds again",
-      "updated": "2026-12-31T15:12:20",
+      "updated": "2026-12-31T17:41:04",
       "worktree": "../Xapiand-wt/xapiand/torn-founding"
     },
     "traceback-arm64-unwind": {
@@ -76153,7 +76467,36 @@
       "updated": "2026-11-20T05:28:59"
     },
     "tsan-unit-races": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2026-12-31T16:23:30",
+          "base": "b770ffce752132a8b6ce02b8cc112fe9ab7f79ca",
+          "blobs": {
+            "docs/mechanisms/index-delete.md": "100644:59cd373948b3300a46859f9dd30f60abdeecd1f2",
+            "src/database/index_delete.cc": "100644:3171a3c08b7ec4f03a9fe23d6430854e84223632",
+            "src/database/index_delete.h": "100644:f35b6a7bbcae65735173cf0fa10178beee250ad9",
+            "src/database/shard_group.cc": "100644:670bc39362472cd131081a515d0ff99b403e6a30",
+            "tests/test_index_delete_node.cc": "100644:26db34b510bdbed6c5726ea0964e8b4db34f6339",
+            "tests/test_linearizable_rejected.cc": "100644:ef3d56288143c2cae48eef334cf075c70877bf77"
+          },
+          "by": "review",
+          "commit": "c8547ffb3a905602d09094d7eb3d1266d74bce68",
+          "criteria": "4dc5b7b59b8b1882",
+          "diffs": {
+            "docs/mechanisms/index-delete.md": "0649ac4582580f08",
+            "src/database/index_delete.cc": "5ec1825a919332a4",
+            "src/database/index_delete.h": "d032f227dd666802",
+            "src/database/shard_group.cc": "1a2b41e35dd9994e",
+            "tests/test_index_delete_node.cc": "a281d582b304d01a",
+            "tests/test_linearizable_rejected.cc": "0e3b4697d84e600e"
+          },
+          "findings": {},
+          "note": "",
+          "review": "a1bdcdf25b6ccc6a20d187f28910c5d0c75edb3e",
+          "reviewed": "c8547ffb3a905602d09094d7eb3d1266d74bce68",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [
         "blob-read-at-catchup"
       ],
@@ -76188,9 +76531,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "master's TSan unit job green: the three recurring races named and fixed",
-      "updated": "2026-12-31T16:00:44",
+      "updated": "2026-12-31T16:23:30",
       "worktree": "../Xapiand-wt/xapiand/tsan-unit-races"
     },
     "tuple-buffer-restructure": {
