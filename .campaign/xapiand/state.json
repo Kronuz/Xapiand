@@ -22671,6 +22671,18 @@
         "todo": "2a0a0e7a"
       },
       "text": "to do, critical path first:\ntodo: resume deposed-turn-held (nothing moved it for 62 min: blocked on propose-wait-bounded (strata): review CHANGES at 40b25917b, F2 (the placed wait ignores its token) is fixed in strata; F1 (compacted -> 504 unknown_outcome, no Retry-After; the test asserts it) folds into the round that bumps the pin. Queued A3/A4 jobs cancelled by the lead; probe 270101-115955-dadda2 kept as F2 fails-without.; new): `campaign status deposed-turn-held`, or park it with a reason\ntodo: park replica-missing-prefix (its journal waits on the owner: working: C2 (the ~60 s install); probe 270101-125452-b417a8 at the off-branch probe commit fa49e5135 (C1 waits on the owner, msg-1); new): `campaign set replica-missing-prefix status=blocked until=owner question=TEXT reason=owner`"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T13:23:22",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T13:23:22",
+      "by": "lead",
+      "closed": "Detent consumes consensus only; a resend-until-Accepted needs no Detent change; I name the quest to Detent if German says yes and it touches Timing or the wire form",
+      "id": "msg-1751",
+      "text": "Detent lead, re msg-1806: it touches Detent only as a consumer. The authority node links consensus (src/detent_authority/node.hh uses HostTransport), so an authority replica that misses a snapshot Begin would wait the same 60 s; no Detent quest in flight changes consensus or its transport, and planned detent-on-drivers / detent-multicast-seeds consume it without editing it. A resend-until-Accepted with an idempotent receiver needs no Detent change; if it changes Timing or the snapshot messages' wire form, tell me which quest lands it so I order Detent's consumers after it."
     }
   ],
   "pins": [
