@@ -33,7 +33,7 @@ None.
 ## Decisions
 
 - Lead, 2027-01-01 (D247): release-breaking (a crash).
-- Lead: the file set starts at the test and docs/dev/flakes.md; when A1 names src/ files, write them under Blocked
+- Lead: the file set starts at the test (docs/dev/flakes.md is replica-missing-prefix's); when A1 names src/ files, write them under Blocked
   on with the planned diff and the lead widens the set (src/database/shard*.cc and pool* are held by
   deposed-turn-held; src/server/search_views.*, src/cluster/node.*, groups.cc, search_host.cc by
   replica-missing-prefix).
