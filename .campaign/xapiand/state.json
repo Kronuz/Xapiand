@@ -76086,6 +76086,45 @@
       "updated": "2026-11-18T05:35:51",
       "worktree": ""
     },
+    "test-ports-below-ephemeral": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:CI",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "tests/cluster/test_cluster_node.cc",
+        "tests/cluster/CMakeLists.txt",
+        "tests/cluster/test_cluster_process.py",
+        "tests/utils_node.h",
+        "tests/test_restore_stream.cc",
+        "tests/test_indexing_restructure_turn.cc",
+        "tests/test_index_delete_node.cc",
+        "tests/test_reactor_requests.cc",
+        "tests/test_clean_close_*.py",
+        "tests/test_indexing_restructure_live.py",
+        "tests/CMakeLists.txt",
+        "docs/dev/flakes.md"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "",
+      "needs": [
+        "token-join-multicast"
+      ],
+      "provides": [],
+      "repo": ".",
+      "risk": "low",
+      "status": "planned",
+      "title": "Test harnesses pick ports no port-0 bind takes, on every platform",
+      "updated": "2027-01-01T08:41:02"
+    },
     "threadpool-phase7c-l2": {
       "accepted": {},
       "after": [],
