@@ -92,12 +92,18 @@ def http(method, path, body=None):
         return error.code
 
 
+def node_log_tail():
+    with open(os.path.expanduser("~/node.log"), "rb") as log:
+        print(b"".join(log.readlines()[-60:]).decode(errors="replace"), file=sys.stderr, flush=True)
+
+
 def start(data):
     node = subprocess.Popen([BIN, "--port", str(PORT), "--name", "powerloss", "--verbosity", "3", "-D", data],
                             stdout=subprocess.DEVNULL, stderr=open(os.path.expanduser("~/node.log"), "ab"))
     deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
         if node.poll() is not None:
+            node_log_tail()
             raise RuntimeError(f"the node exited {node.returncode} at start on {data}")
         try:
             http("GET", "/")
@@ -124,19 +130,26 @@ for i in range(1, args.writes + 1):
     time.sleep(rng.choice((0, 0, 0.05, 1.5)))  # 1.5 s lets the autocommit's checkpoint run
 kill(node)
 stopped = ask("stop")
-marks = {}
+marks, mkfs = {}, -1
 for point in ask("points")["points"]:
     found = re.match(r"#(\d+) mark ([ab])(\d+)$", point)
     if found:
         marks[(found[2], int(found[3]))] = int(found[1])
+    found = re.match(r"#(\d+) mark mkfs$", point)
+    if found:
+        mkfs = int(found[1])
 targets = [(f"{kind}{i}", i - 1 if kind == "b" else i) for i in range(1, args.writes + 1) for kind in "ba"]
-for entry in sorted(rng.sample(range(stopped["entries"]), min(args.entries, stopped["entries"]))):
+after = range(mkfs + 1, stopped["entries"])  # an entry before the mkfs mark replays a disk with no filesystem
+for entry in sorted(rng.sample(after, min(args.entries, len(after)))):
     targets.append((entry, sum(1 for (kind, i), at in marks.items() if kind == "a" and at <= entry)))
 
 copy, results, lost = os.path.expanduser("~/replayed"), [], 0
 for to, acknowledged in targets:
     started = time.monotonic()
-    replay = ask("replay", str(to))["replay"]
+    try:
+        replay = ask("replay", str(to))["replay"]
+    except RuntimeError as error:
+        raise SystemExit(f"replay to {to}: {error}") from error
     shutil.rmtree(copy, ignore_errors=True)
     subprocess.run(["sudo", "cp", "-a", replay, copy], check=True)
     subprocess.run(["sudo", "chown", "-R", f"{os.getuid()}:{os.getgid()}", copy], check=True)
@@ -148,6 +161,8 @@ for to, acknowledged in targets:
     prefix = present == list(range(1, len(present) + 1))
     passed = prefix and len(present) >= acknowledged
     lost += not passed
+    if not passed:
+        node_log_tail()
     results.append({"to": to, "acknowledged": acknowledged, "present": present, "passed": passed,
                     "seconds": round(time.monotonic() - started, 3)})
     print(f"replay {to}: acknowledged {acknowledged}, present {present}, {'ok' if passed else 'LOST'}",
