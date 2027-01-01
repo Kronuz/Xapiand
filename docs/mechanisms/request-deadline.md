@@ -8,7 +8,7 @@ starts and lists every wait on a request's path with the source of its time.
 ## When the deadline starts
 
 `deadline_of(request)` (src/server/search_views.cc) is `max(Request::begins, Request::received) +
-request_budget`. `received` is set when the request's body is complete:
+request_budget`, and a relayed request's is its relay's (below). `received` is set when the request's body is complete:
 
 | Body | `received` | So the deadline is |
 |---|---|---|
@@ -28,8 +28,12 @@ bounds the waits before it, and one taken after bounds the rest:
 - `index_streamed_blob` re-bounds its handler after `upload_stored` returns
   (`db_handler.part(bound_of(request))`): the record read and the indexing of the uploaded blob
   take the deadline from the body's end.
-- A relayed stream's serving node builds its own Request when the relay arrives; its `read_chunk`
-  meets the end of the relayed body, so its work after the body has the same budget.
+- A relayed request's serving node builds its own Request when the relay arrives and runs it by the relay's
+  deadline (`relayed_deadline`, src/server/http_relay.h), never a fresh budget: at a peer, the forward's call
+  deadline less `reply_allowance` (250 ms, src/cluster/write_route.h: the reply's serialization and one hop back);
+  in process, the relayer's own. Every wait at the serving node so ends before its relayer stops waiting, and its
+  answer, 2xx or 503 busy, reaches the relayer within the forward's share. A forward that arrives, or whose body
+  ends, with less than the allowance left is refused busy (`unavailable`) before it runs (`serve_forward_write`).
 - The forwarder's call that carries a stream (`RpcWritePeers::forward_stream`,
   src/cluster/write_route.cc) has the request's deadline plus 1 s per MiB, fixed when the call
   starts: the transport sends a call's deadline in its first frame. A relayed stream that arrives
@@ -39,6 +43,11 @@ bounds the waits before it, and one taken after bounds the rest:
 Tests: tests/cluster/test_request_deadline.py streams a blob over 11 s while a document with a new
 field changes the index's record 3 s in, at the copy's node (served in place) and at a node with
 no copy (relayed); both answer 2xx within the budget of the body's end.
+
+tests/test_relay_deadline_http.py: three nodes, one shard at three copies; a relayed write whose serving node waits
+past its forward's share (XAPIAND_RELAYED_WRITE_DELAY) answers 2xx with the document stored, or 503 busy inside the
+share with it absent, never 504; a forward routed 100 ms before its deadline (XAPIAND_ROUTED_WRITE_LEFT) is refused
+busy at once, its document absent.
 
 ## Who states a bound
 
@@ -119,20 +128,24 @@ the work goes on to its end and publishes into the cache. Three flights take thi
 
 - `settings_loads`, keyed by the index: a first use's read, shared by every use that misses the cache
   meanwhile (D11's one read).
-- `settings_own`, keyed by a number per flight: a request's own reload (after a version conflict) and
-  its own save (`save_and_publish`: `save_settings` with its `save_shards`, then the cache). A save is
-  per request content, so no other request joins it.
+- `settings_saves`, keyed by the index: a save (`save_and_publish`: `save_settings` with its
+  `save_shards`, then the cache). Saves of one index take turns: a requester joins the save in flight,
+  then puts its own settings over the ones that save stored and saves again only if they change them.
+  Concurrent first writes of a new index so make one save, not one each: their saves never race in
+  the settings document's read-merge-write (put-fresh-409: that race's conflict escaped as a 409).
+- `settings_own`, keyed by a number per flight: a request's own reload (after a version conflict). A
+  reload is per request, so no other request joins it.
 
 A requester answered 503 may still see its save land: the save runs to its end, stores the settings
 in the cache (unless an invalidation ran after the request's read), and a retry finds them saved.
 A token ends only its own requester's wait, never the shared work.
 
 A save holds the index's gate for its own life (`save_gate`: an `enter`, taken by the requester before
-it posts the save and passed into the save's frame), as the request's own write held it before the save
-was detached. So a delete waits for a save already in flight, by its own bound (G1, busy past it), and
-runs after it: a request answered 503 never leaves a save that lands after a delete of its index. The
-requester holds the path's write gate already, so its `enter` is taken at once; a caller holding none
-waits only while a delete holds the path.
+it joins or posts the save and passed into the save's frame), as the request's own write held it before
+the save was detached. So a delete waits for a save already in flight, by its own bound (G1, busy past
+it), and runs after it: a request answered 503 never leaves a save that lands after a delete of its
+index. The requester holds the path's write gate already, so its `enter` is taken at once; a caller
+holding none waits only while a delete holds the path.
 
 SingleFlight has two shapes. `join` (above) detaches the work because a settings read or save is no one
 request's: a requester that leaves by its bound must not end it. `run` keeps the work inline under its
@@ -141,8 +154,8 @@ and handler, which a detached frame would outlive; a joiner there still leaves b
 
 | State \ event | a requester arrives | the work ends (value or error) | a requester's bound or token ends | the pool stops |
 |---|---|---|---|---|
-| none | `settings_loads`: the probe's cached value as the work's, else flying(1), the work posted detached (`unrequested`); `settings_own`: always flying(1) | (none) | (none) | (none) |
-| flying(k) | `settings_loads` only: joins, flying(k+1) | the value published to the cache first, then every waiter wakes with it or its error; the flight is erased: none | that requester leaves with 503 (past its deadline) or cancelled: flying(k-1); the work goes on, and at 0 it still ends and publishes | the work's frame ends (run, or destroyed unrun): its `Lead`, the work's parameter, ends the flight as abandoned and every waiter runs it again, inline once no loop takes it |
+| none | `settings_loads`: the probe's cached value as the work's, else flying(1), the work posted detached (`unrequested`); `settings_saves`, `settings_own`: flying(1) | (none) | (none) | (none) |
+| flying(k) | `settings_loads`, `settings_saves`: joins, flying(k+1) (a joined save's requester then saves its own settings over it if they differ) | the value published to the cache first, then every waiter wakes with it or its error; the flight is erased: none | that requester leaves with 503 (past its deadline) or cancelled: flying(k-1); the work goes on, and at 0 it still ends and publishes | the work's frame ends (run, or destroyed unrun): its `Lead`, the work's parameter, ends the flight as abandoned and every waiter runs it again, inline once no loop takes it |
 
 What is watched: each waiter's own wake, set by the work's end or its token's callback. What a
 lookup answers: the probe the cache; `flights_` the running work. With no control loop (the
@@ -195,6 +208,8 @@ a library's own wait, ended by that library's mechanism, which the row names.
 | src/cluster/deadline.h | `const WaitBound& unrequested =` | `cluster::unrequested`, its name | no wait: a name |
 | src/server/search_views.cc | `now() + cluster::request_budget` | `part_of`, a relayed part's bound | request_budget from where the part starts |
 | src/server/search_views.cc | `engine::sleep_for(delay.second)` | a test's switch (XAPIAND_PART_VIEW_DELAY) | no wait unset: a test's delay |
+| src/server/search_views.cc | `engine::sleep_for(wait)` | a test's switch (XAPIAND_ROUTED_WRITE_LEFT) | no wait unset: a test's delay, to a given time before the request's deadline |
+| src/server/search_views.cc | `engine::sleep_for(until - now)` | a test's switch (XAPIAND_RELAYED_WRITE_DELAY) | no wait unset: a test's delay, to the request's deadline at most (busy past it) |
 | src/cluster/departure.cc | `rpc::Method::departure` | a departure notice | not a request's: the membership's, 4 intervals |
 | src/cluster/departure.cc | `timer.expires_after(delay)` | the departures' driver and sweep steps | not a request's: the membership's departures |
 | src/cluster/joins.cc | `rpc::Method::join` | a join's ask | not a request's: a joining node's, 10 s |
@@ -315,6 +330,9 @@ a library's own wait, ended by that library's mechanism, which the row names.
 | src/database/shard_group.cc | `group.read_applied([&]` | an open's catch-up and ready point | not a request's: the catalog's open (D208), each requester's pin waits by its token |
 | src/database/shard_group.cc | `read_applied([](prospect::index&)` | `caught_up` (W1) | the request's token into the probe; the apply after it never parks (below) |
 | src/database/shard_group.cc | `sleep_for(delay)` | a test's switch (XAPIAND_GROUP_APPLY_DELAY_US) | not a request's: the group's chore |
+| src/database/shard_group.cc | `now() + apply_hold()` | a test's switch (XAPIAND_GROUP_APPLY_HOLD) | not a request's: the group's apply, held for a bound until a read meets the replay; no wait unset |
+| src/database/shard_group.cc | `sleep_for(std::chrono::milliseconds(1))` | `hold_apply`'s poll under the same switch | not a request's: the group's apply, one atomic load a millisecond within the hold |
+| src/database/shard_group.cc | `engine::sleep_for(poll)` | `readable()`'s wait while a reopen replays (blob reads) | the request's deadline and token: throws `not_available` at the deadline, `cancelled` on the token |
 | src/database/shard_group.cc | `encode_entry(CommandFinal{id, Command{}})` | an open's abort of uploads left open | not a request's: the catalog's open (D208), answered at placement (ack=none) |
 | src/database/shard_group.cc | `group.propose(entry, level, cancel)` | a proposal's placement and quorum wait (R5, N9) | the placement: exclusion, a local append on the leader's loop. The proposer's token (the turn holder's, empty on a document write; a pinned proposer's request's) may end it (task::cancelled; the entry may still land, so the turn's next holder catches up). The quorum wait after it: a library's own wait, strata's, with no token; it ends when the replica applies the entry or the group closes |
 | src/database/replica_list.cc | `cv_.wait(` ×4 | the replica list's writer and checkpoint | exclusion: bounded local I/O (reviews' W4 list) |
@@ -330,7 +348,8 @@ a library's own wait, ended by that library's mechanism, which the row names.
 | src/engine/strata/shard.cc | `now() + core.drain_timeout` | a close's drain of reader views | exclusion: bounded local work, the drain timeout |
 | src/engine/strata/shard.cc | `engine::sleep_for(pause)` | a close's drain of reader views, paced | exclusion: bounded local work, the drain timeout |
 | src/index_resolver_lru.cc | `settings_loads.join(` | the shared settings load (W2) | detached `unrequested` work; each requester its own bound, as a token |
-| src/index_resolver_lru.cc | `settings_own.join(` ×2 | a request's own settings reload or save (W2) | detached `unrequested` work; the requester its bound, as a token. A save holds the index's gate to its end |
+| src/index_resolver_lru.cc | `settings_saves.join(` | the shared settings save, by index (W2) | detached `unrequested` work; each requester its own bound, as a token. A save holds the index's gate to its end |
+| src/index_resolver_lru.cc | `settings_own.join(` | a request's own settings reload (W2) | detached `unrequested` work; the requester its bound, as a token |
 | src/index_resolver_lru.cc | `resolve_index_endpoints(endpoint, cluster::unrequested, true)` ×3 | `.xapiand/indexes`' resolve (`save_shards`, `save_settings`, `load_settings`) | not a request's: detached settings work (W2); `.xapiand/indexes` is node-local and asks no root |
 | src/index_resolver_lru.cc | `db_handler(endpoints, cluster::unrequested, DB_CREATE_OR_OPEN` ×3 | their handler | not a request's: detached settings work (W2) |
 | src/lua/processor.cc | `resident_lock.lock(token)` | a script's cached state | exclusion: its holder is a script under its instruction limit. The token is the turn's (`turn_token()`), and on every document write it is empty: the write views arm `script_budget` with `{}` (search_views.cc `task::budget script_budget(REQUEST_SLICE, {}`), so the holder's end ends the wait |

@@ -61,6 +61,8 @@ Lead, 2026-12-30 (converge): split A4 into cluster-gate-sim.
 
 Lead, 2026-12-31: A5 (R5 failover), A8 (R8 against the Xapian-era cluster) and A10 (R10 scale statement) move to quest cluster-gate-rows, as the architecture review's addendum (Xapiand:387bf1781) prescribes; the tool recorded only the first split (one per converge item), so this one is by hand. Their text is there unchanged.
 
+Lead, 2026-12-31 (converge): ruling: Per the architecture review at Xapiand:a6bd25bbb (.campaign/xapiand/reviews/cluster-gate-architecture.md): delete the report's hand-written verdict (the Rows table's State column, Gate sample, Jobs, Verdict); add no generator. The tool's fail-closed criteria are the gate's only verdict: each sample tier is one job whose exit is the tier's verdict (kill9 and SIGSTOP seeds 1-20 each as one job, partition seeds 1-5, power loss seeds 3 and 4 in one job); a failure clears only by a code change or a recorded land --waive. C10's class ends by keying gate builds by their builder: the build key covers gate.sh and gate_linux.sh, key() fails when git fails, every job that runs a gate-built binary declares that list in --inputs; selftest mode buildkey proves both. The harness and the verdict-free report land now as an increment (land --upto) after a master merge, CI and the cluster check; F10 splits to its own release quest, root cause first; the verdict run waits on F10's quest and deposed-turn-held; G2 (tier bounds) is the owner's.; the count resets after a design-lens APPROVE reviewed after it.
+
 ## When done
 
 The gate is the milestone's review and measurement, so it is itself "when done": one reviewer, lens
