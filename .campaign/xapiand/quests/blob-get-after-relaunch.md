@@ -39,6 +39,13 @@ None changed. Consumes completion's journal files (posix.h `validate_file`).
 - File set: the lead's guess before the root cause. The contributor names any file outside it under "Blocked
   on"; the lead widens the set.
 
+- Lead, on the cause (journal A1: install activation renames ia.vol-1 over app.vol-1 between completion's
+  openat and validate_file's fstat; nlink 0 on the old inode): the read reopens by name while the opened inode
+  has no name left, bounded by the request's deadline (a retryable 503 at it), never by a count; one helper in
+  shard_group.cc serves read_stored and read_file. Completion's side (a typed, retryable error for nlink 0) is
+  Detent's (msg-1770); Xapiand does not wait on it. The file set gains src/database/shard_group.cc and
+  src/database/shard_group.h once tsan-unit-races, their holder, lands.
+
 ## May land early
 
 None.
