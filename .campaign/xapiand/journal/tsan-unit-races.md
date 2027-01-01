@@ -1,6 +1,6 @@
 # tsan-unit-races: journal
 
-State: waiting on jobs 261231-161334-ae003f, 261231-161341-50215a, 261231-161345-9706b6, 261231-161350-7e3b1c, 261231-161355-f9aaec, 261231-161402-ff23ff, 261231-161409-7633f5 (evidence round at 65ae73537, fix 1 at ccec0e249)
+State: waiting on jobs 261231-183435-ea82df 261231-183438-665a03 and CI (the lead's): A3 cause 1's mutant 50215a passed 2 of 2 runs (no race seen, so it proves nothing); ea82df runs the mutant 24 times, 4 at once, stalled (must FAIL), 665a03 the same at the control (must pass). If the mutant still passes, A3 cause 1 needs another mutant shape (the lead decides). The other round jobs passed: ae003f, 7e3b1c, f9aaec, ff23ff, 7633f5, control 9706b6.
 Quest: .campaign/xapiand/quests/tsan-unit-races.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
