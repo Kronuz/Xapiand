@@ -63829,6 +63829,20 @@
       "lenses": [
         "correctness"
       ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2027-01-01T15:45:25",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "at": "2027-01-01T15:45:24",
+          "by": "lead",
+          "closed": "the journal's questions answered: tests/cluster/CMakeLists.txt added; read=linearizable is the default's synonym (quest Decisions); pool.cc/.h and shard.cc after deposed-turn-held lands",
+          "id": "msg-2",
+          "text": "Lead: the owner ruled. C1: option 2 (D248), the follower read barrier by default with a forward to the leader at half the bound; read=prefix opt-in; cost measured against D198 (A5). C2: consensus quest snapshot-begin-resend (D249), started; this quest bumps the consensus pin (A4). The quest file is rewritten and the file set widened (views, search host, node route, groups.cc, docs); shard*.cc and CMakeLists.txt after deposed-turn-held lands. A contributor is on it."
+        }
+      ],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
@@ -63836,7 +63850,7 @@
       "risk": "high",
       "status": "active",
       "title": "A replica never serves later writes while missing earlier acknowledged ones",
-      "updated": "2027-01-01T16:11:52",
+      "updated": "2027-01-01T16:12:06",
       "worktree": "../Xapiand-wt/xapiand/replica-missing-prefix"
     },
     "repo-split": {
