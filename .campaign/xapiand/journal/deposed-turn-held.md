@@ -1,6 +1,6 @@
 # deposed-turn-held: journal
 
-State: fixing F1, F2 (round 3: strata e848381a, the holder's deadline, 504 unknown outcome)
+State: evidence round at 7c186c90d
 Quest: .campaign/xapiand/quests/deposed-turn-held.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -76,6 +76,13 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   either. Test: CASE install asserts 504/no Retry-After/the unknown text (its deadline passes while the node is
   stopped, or the install comes first: either text); new CASE lost_quorum (the reviewer's probe). Doc:
   pool-shutdown.md "A deposed turn holder" (the four ends of the wait, the stop, the other waits).
+- Local, at 7c186c90d (quiet light, not evidence; .scratch/xapiand/deposed-turn-held/lq1.txt, in1.txt): CASE
+  lost_quorum OK (the held write 504 "its deadline passed" at 8.0 s, the node serves in 7.0 s, stops in 1.2 s);
+  CASE install OK (504 "its deadline passed" at 26.6 s: the deadline fires at the resume, before the install).
+  So no test reaches the `compacted` answer now: it needs an install within a request's 8 s; strata's
+  adopt_waiters test proves the answer, and propose_entry maps it with the same errc and text prefix.
+- Mutants (never land): quest/xapiand/deposed-turn-held-mutant-f1 90687bdef (propose_entry's two mappings back to
+  master's: compacted a 503, cancelled raw), -mutant-f2 cd107ff30 (placed_in_turn arms no deadline).
 - A4 round-2 jobs 5778b1 and 5a3ef5 "failed" on the harness budget only (seeds 6 and 12 not run: "66 s / 20 s left
   of the 14-minute budget"); seeds 1-5 and 7-11 all ok. This round splits 1-24 into fours.
 
