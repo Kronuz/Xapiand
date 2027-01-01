@@ -21952,6 +21952,19 @@
       "by": "campaign",
       "closed": "a newer to-do replaced it",
       "id": "msg-1698"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T21:13:27",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T21:13:27",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: drain-lull installed; merge-keeps-review queued",
+      "id": "msg-1700",
+      "notice": "skill landed 8a647f87b0ecdff486e300c0f8a8c9029620bdbb",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:8a647f8 campaign: land drain-lull (#98)"
     }
   ],
   "pins": [
