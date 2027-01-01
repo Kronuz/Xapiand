@@ -75,7 +75,7 @@
 #include "log.h"                            // for L_CALL, L_ERR, LOG_DEBUG
 #include "logger.h"                         // for Logging
 #include "manager.h"                        // for XapiandManager
-#include "server/http_relay.h"              // for relayed
+#include "server/http_relay.h"              // for relayed, relayed_group, relayed_deadline
 #include "metrics.h"                        // for Metrics::metrics
 #include "mime_types.h"                    // for mime_type
 #include "msgpack.h"                        // for MsgPack, msgpack::object
@@ -159,15 +159,21 @@ static task::task<std::vector<std::string>> expand_paths(Request& request, bool 
 static task::task<size_t> resolve_index_endpoints(Request& request, const query_field_t& query_field, const MsgPack* settings = nullptr, bool creates = false, std::vector<cluster::ShardReplicas>* recorded = nullptr);
 
 // The request's one deadline (docs/mechanisms/request-deadline.md): request_budget from when its body is complete,
-// its arrival for a buffered body and its last chunk for a streamed one, whose transfer is the client's time. Every
-// wait on its path takes a share of what remains.
+// its arrival for a buffered body and its last chunk for a streamed one, whose transfer is the client's time. A
+// relayed request runs by its relay's, never a fresh one: its relayer waits no longer. Every wait on its path takes a
+// share of what remains.
 static std::chrono::steady_clock::time_point
 deadline_of(const Request& request)
 {
+	if (request.http_req != nullptr) {
+		if (const auto relay = relayed_deadline(*request.http_req)) {
+			return *relay;
+		}
+	}
 	return std::max(request.begins, request.received) + cluster::request_budget;
 }
 
-// The bound of the waits the request makes: its deadline. A relayed part's is its own, made at its serving node.
+// The bound of the waits the request makes: its deadline.
 cluster::WaitBound
 bound_of(const Request& request)
 {
@@ -1088,6 +1094,70 @@ private:
 };
 
 
+// A test's switches (tests/test_relay_deadline_http.py), each "PREFIX=MS[,PREFIX=MS...]" matched against the id of
+// the document a write names: XAPIAND_ROUTED_WRITE_LEFT routes a write at its receiving node only once MS remain of
+// its deadline; XAPIAND_RELAYED_WRITE_DELAY makes a relayed write's serving node wait MS under its request's
+// deadline before writing, busy past it, as a refused schema offer retries until it.
+static std::vector<std::pair<std::string, std::chrono::milliseconds>>
+test_switch(const char* name)
+{
+	std::vector<std::pair<std::string, std::chrono::milliseconds>> out;
+	const char* text = std::getenv(name);
+	for (std::string_view rest = text != nullptr ? text : ""; !rest.empty();) {
+		const auto comma = rest.find(',');
+		const auto entry = rest.substr(0, comma);
+		rest = comma == std::string_view::npos ? std::string_view{} : rest.substr(comma + 1);
+		if (const auto eq = entry.find('='); eq != std::string_view::npos) {
+			out.emplace_back(std::string(entry.substr(0, eq)), std::chrono::milliseconds(std::strtoull(std::string(entry.substr(eq + 1)).c_str(), nullptr, 10)));
+		}
+	}
+	return out;
+}
+
+static std::optional<std::chrono::milliseconds>
+switched(const std::vector<std::pair<std::string, std::chrono::milliseconds>>& entries, std::string_view id)
+{
+	for (const auto& [prefix, ms] : entries) {
+		if (!id.empty() && id.starts_with(prefix)) {
+			return ms;
+		}
+	}
+	return std::nullopt;
+}
+
+static task::task<void>
+routed_write_left(Request& request)
+{
+	static const auto entries = test_switch("XAPIAND_ROUTED_WRITE_LEFT");
+	if (const auto left = entries.empty() ? std::nullopt : switched(entries, request.path_parser.get_id())) {
+		const auto wait = deadline_of(request) - *left - std::chrono::steady_clock::now();
+		if (wait > std::chrono::steady_clock::duration::zero()) {
+			co_await engine::sleep_for(wait);   // on the host's timers
+		}
+	}
+}
+
+static task::task<void>
+relayed_write_delay(Request& request)
+{
+	static const auto entries = test_switch("XAPIAND_RELAYED_WRITE_DELAY");
+	if (entries.empty() || request.http_req == nullptr || !relayed(*request.http_req)) {
+		co_return;
+	}
+	if (const auto delay = switched(entries, request.path_parser.get_id())) {
+		const auto now = std::chrono::steady_clock::now();
+		const auto deadline = bound_of(request).deadline();
+		const auto until = std::min(now + *delay, deadline);
+		if (until > now) {
+			co_await engine::sleep_for(until - now);
+		}
+		if (now + *delay > deadline) {
+			throw engine::Error(engine::errc::busy, "A test's delay of this relayed write outlasted its deadline");
+		}
+	}
+}
+
+
 // D8 (docs/mechanisms/shard-groups.md, "Write routing"): a request for `shard` of the record at a node that does not
 // lead its group goes to the leader, one forward with a fresh hint and at most two with a stale one; true once
 // answered. A relayed request is served here, never relayed again, and so is one with no shard (document_shard).
@@ -1109,6 +1179,7 @@ routed_elsewhere(Request& request, const std::vector<cluster::ShardReplicas>& re
 	relay.query = hreq->query;
 	relay.content_type = std::string(hreq->content_type());
 	relay.accept = std::string(hreq->header("Accept"));
+	co_await routed_write_left(request);
 	const auto home = task::current();
 	const auto deadline = deadline_of(request);
 	std::optional<cluster::Routed> routed;
@@ -1171,7 +1242,7 @@ relay_shard(const cluster::ShardReplicas& shard, bool read, cluster::rpc::Relaye
 	} else {
 		relay.group = shard.group;
 		relay.incarnation = shard.incarnation;
-		out.served = co_await manager->http_relay->serve(std::move(relay), std::move(body));
+		out.served = co_await manager->http_relay->serve(std::move(relay), std::move(body), deadline);
 		out.status = out.served.failure ? 503 : out.served.answer.status;
 	}
 	co_await task::schedule_on{home};
@@ -1321,6 +1392,7 @@ write_document_view(Request& request)
 	if (co_await routed_elsewhere(request, recorded, shard)) {
 		co_return;
 	}
+	co_await relayed_write_delay(request);
 
 	auto selector = query_field.selector.empty() ? request.path_parser.get_slc() : query_field.selector;
 
@@ -2341,8 +2413,8 @@ restore_database_view(Request& request)
 				routed.emplace();
 				co_return;
 			}
-			// A relayed part is one request, bounded by the budget its relayer gave it, from its arrival here; a stream
-			// received here outlasts one budget, so each batch is a part with its own bound (take() below).
+			// A relayed part is one request, bounded by the deadline its relay carries; a stream received here outlasts
+			// one budget, so each batch is a part with its own bound (take() below).
 			const auto bound = hreq != nullptr && relayed(*hreq) ? bound_of(request) : part_of(request);
 			indexer.emplace(request.endpoints, bound, DB_CREATE_OR_OPEN | DB_WRITABLE | DB_RESTORE | (closing ? DB_DISABLE_AUTOCOMMIT : 0) | (levels & DB_ACK_NONE), request.echo, request.comments, query_field, chores, &*request.budget);
 			indexer->route(shard);
