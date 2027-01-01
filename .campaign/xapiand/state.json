@@ -76167,6 +76167,8 @@
     "token-join-multicast": {
       "accepted": {},
       "after": [],
+      "base": "f0a671bde90b9a2f42a9cea7859a392b613c5cad",
+      "branch": "quest/xapiand/token-join-multicast",
       "checks": [
         {
           "cmd": "ci:CI",
@@ -76217,9 +76219,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "A token join takes its seeds from multicast",
-      "updated": "2026-12-31T17:53:33"
+      "updated": "2027-01-01T04:20:38",
+      "worktree": "../Xapiand-wt/xapiand/token-join-multicast"
     },
     "torn-founding": {
       "accepted": {
