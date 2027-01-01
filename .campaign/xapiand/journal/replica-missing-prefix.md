@@ -1,6 +1,6 @@
 # replica-missing-prefix: journal
 
-State: blocked on lead: the read contract at a holder that has not caught up (options under Blocked on); file set to widen
+State: working: C2 (the ~60 s install); probe 270101-125452-b417a8 at the off-branch probe commit fa49e5135 (C1 waits on the owner, msg-1)
 Quest: .campaign/xapiand/quests/replica-missing-prefix.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -32,12 +32,31 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   404 for 30 s, so the test fails only when the install comes later than 30 s. Rounds 18/18 cleaned by
   keep_failed.py; the summary is in this entry only.
 - Probe again 270101-112801-fbaf61 (forced), for a failing round's timeline.
+- Resumed (contributor 2). msg-1 (lead: C1's read default is the owner's; C2 goes ahead, groups.cc added): C1 not
+  touched; this session is C2 only. Probe 270101-112801-fbaf61 passed 18 of 18 and keep_failed.py deleted every
+  passing root: it gives no failing timeline. Placed from the kept failed root (2733e9) instead: node3's kept install
+  artifacts (.xapiand/groups/g0000000000000001-artifact-...40/41) are written 10:54:32.22-.25 and seg-1.sx 10:54:32.30,
+  so the whole install (image, stage, activation) took ~0.1 s at its end; node3's third life was admitted 10:53:30.22
+  and Ready 10:53:31.24. The wait is one consensus timer counted from ~10:53:31: a flight released TimedOut
+  `snapshot_timeout` (60 s) after its last progress (consensus core_drive.h:161, types.h:116), then the retry flight
+  installs in ~1 s. Not two 30 s fetches: the successful stage's fetches are the 0.1 s above, and node3 fetched
+  .__3's install from node1 fine at 10:53:34.77.
+- Why a flight makes no progress from ~10:53:31: the snapshot channel never retransmits (consensus
+  snapshot-channel.md, "Nothing in the channel retransmits"; a lost frame ends its flight only by the 60 s timeout),
+  and Xapiand drops any frame that reaches a stored, closed group after waking it (src/cluster/groups.cc:355-367,
+  shard-groups.md D6: "dropped, for Raft to resend"): Raft resends its messages, the channel does not resend a
+  Begin. node3's kept is stored and closed at its restart until a frame or a read opens it. Also: the transfer session
+  is keyed by incarnation only (consensus driver_install.h session_identity), so a leader's flight survives the
+  receiver's restart, whose new life closes on its first unowned Chunk. Which frame was lost is what probe
+  270101-125452-b417a8 stamps: every transfer frame sent, taken or dropped (wake, gate, unhosted), every install
+  fetch with its time, and each store and closing of a group, 30 rounds, all rounds' logs kept in
+  ~/.scratch/xapiand/replica-missing-prefix/c2-probe/ (keep_logs.py).
 
 ## Next
 
-1. Read probe 270101-112801-fbaf61's failing round (if one failed: ~/.scratch/xapiand/replica-missing-prefix/
-   stop_quorum_frozen.*-HHMMSS/probe.log and node logs) to place C2's 60 s: no staging at all until ~60 s (the
-   leader's flight to the restarted peer, consensus snapshot_timeout) or staging that stalls (a fetch, 30 s each).
+1. Read probe 270101-125452-b417a8 (~/.scratch/xapiand/replica-missing-prefix/c2-probe/round-NN/node*.log, PROBE
+   lines): the lost frame of the failing round (or of any round with a woken-dropped transfer), then the fix: a
+   transfer frame for a stored, closed group waits for its open (groups.cc), with a test that fails without it.
 2. After the lead rules and widens the file set: the A2 switch and test, then the fix (planned diff below).
 
 ## Blocked on
@@ -136,6 +155,10 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 (docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
 
 ## Rulings I made
+
+- msg-1 answered: C2 only in this session; C1's files untouched until the owner rules.
+- Probe instrumentation lives on a local off-branch commit (probe/replica-missing-prefix-transfers, fa49e5135, a child
+  of a8ff14c0d), run with `--commit`: the quest branch carries no probe code.
 
 - Probes run from scratch scripts outside the checkout (probe.py wraps tcp.http_get and lists kept's files every
   20 ms; keep_failed.py keeps only the failing round's root): no test change for a probe.
