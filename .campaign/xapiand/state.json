@@ -56498,6 +56498,8 @@
     "parity-parts-segfault": {
       "accepted": {},
       "after": [],
+      "base": "a311ce0eb33c83ec0d7d3122d0494019c84c0912",
+      "branch": "quest/xapiand/parity-parts-segfault",
       "checks": [
         {
           "cmd": "ci:Build + unit + smoke",
@@ -56519,9 +56521,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "cluster_parity_parts never crashes",
-      "updated": "2027-01-01T17:44:37"
+      "updated": "2027-01-01T17:44:48",
+      "worktree": "../Xapiand-wt/xapiand/parity-parts-segfault"
     },
     "parity-rows": {
       "accepted": {
