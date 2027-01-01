@@ -102,7 +102,8 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | A4 | gate_faults.py sigstop, --budget 14: 270101-153326-944acb (146-148), 270101-153331-d61c1f (149-151), 270101-153336-87edca (1-4), 270101-153340-1f298e (5-8), 270101-153345-81d826 (9-12), 270101-153350-febbf4 (13-16), 270101-153355-528628 (17-20), 270101-153400-c0cc22 (21-24) |
 | A5 [ci] | CI at the pushed head |
 
-Builds the jobs wait on: 270101-153242-6d90e1 (gate.sh host), 270101-153414-82b604 (TSan). Examined, superseded:
+Passed so far: 270101-153248-c714a8 (install: 504, no Retry-After, "its deadline passed", 26.4 s) and 270101-153252-b1475a
+(lost_quorum: 504 at 8.0 s, serves in 7.0 s, stops in 1.4 s, exit 0). Builds the jobs wait on: 270101-153242-6d90e1 (gate.sh host), 270101-153414-82b604 (TSan). Examined, superseded:
 round 2's 270101-104948-02f439, 270101-104953-7bfee0, 270101-104958-b0ed33 (passed at the old code), 270101-105002-5778b1
 and 270101-105007-5a3ef5 (harness budget only, seeds 6 and 12 not run; every seed run was ok), the rest cancelled by
 the lead; the review's probe 270101-115955-dadda2 (failed at 40b25917b, as F2 says).
