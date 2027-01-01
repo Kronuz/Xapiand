@@ -1,6 +1,6 @@
 # propose-wait-bounded: journal
 
-State: waiting on jobs (evidence round at 44af49ee3e6b; ids follow) 270101-123124-95340f 270101-123130-80b1d3 270101-123135-f30431 270101-123141-201f26 270101-123147-3b3702
+State: evidence round at e848381a
 Quest: .campaign/xapiand/quests/propose-wait-bounded.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -22,6 +22,21 @@ round at <sha>, waiting on jobs <ids>, ready for review, fixing <findings>, bloc
 - msg-1 (lead widened the file set to strata's CMakeLists.txt): registration committed at
   strata:44af49ee. Mutant for fails-without: strata:02603477 on branch
   mutant/propose-wait-bounded-token (child of 44af49ee; `pending p{*this, {}}`).
+
+- Fix round 1 (correctness review CHANGES at 44af49ee: F1, F2 test gaps; N1, N2 nits), at
+  strata:e848381a. New cases in test/group/propose_token_test.cc, registered in CMakeLists.txt:
+  - `race [rounds]` (F1, N1): the reviewer's propose-race probe as a suite case, a lone voter with
+    loop and chore on real threads (`threads::driven`, own thread-safe `started`), four modes per
+    round; mode 2 delays the cancel 0-900 us by round, so the apply wins some ties (local Release
+    400 rounds: 83 applied, 17 cancelled at once; 91 cancels before the link).
+  - `suspend` (F2): new hook `before_cancel_callback` (STRATA_GROUP_TEST_HOOKS, group.hh) in
+    await_suspend before the callback registers requests the token; only await_suspend's check
+    answers it.
+  - N2: docs/mechanisms/group-propose-wait.md Tests section names both.
+- Mutants (children of e848381a): strata:c82bede9 mutant/propose-wait-bounded-nolock
+  (`pending::cancelled()` without `mu_`); strata:7e57c53a mutant/propose-wait-bounded-nosuspendcheck
+  (await_suspend's token check removed). Local Release at nosuspendcheck: suspend FAILs
+  ("unanswered"), race FAILs round 7; early passes, as the reviewer found.
 
 ## Next
 
