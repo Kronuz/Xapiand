@@ -1,6 +1,6 @@
 # tsan-unit-races: journal
 
-State: waiting on jobs 261231-203328-4cba63 261231-203330-0d164c: A3 cause 1's fails-without at mutant/tsan-unit-races-1b (fe5502465, must FAIL) and its control probe/tsan-unit-races-fix-late-1b (73e17d672, must pass), both under Linux's TSan interceptor defaults. Mutant 1 (50215a 2/2, ea82df 24/24 passed) is superseded: its pause ran before the root's unlink. The other round jobs passed: ae003f, 7e3b1c, f9aaec, ff23ff, 7633f5, control 9706b6; CI at the head is the lead's.
+State: waiting on jobs (evidence round at 5b72f02cd; ids follow): the lead reruns the evidence after merging master with put-fresh-409 landed (Xapiand:a5d7b187c changed src/**), then CI.
 Quest: .campaign/xapiand/quests/tsan-unit-races.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
