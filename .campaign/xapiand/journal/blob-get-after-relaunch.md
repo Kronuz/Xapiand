@@ -1,6 +1,6 @@
 # blob-get-after-relaunch: journal
 
-State: evidence round at de6fb547d
+State: waiting on jobs (evidence round at de6fb547d; ids follow) 270101-045940-e0bc91 270101-045945-c5da37 270101-045950-ab126a 270101-050013-1dbb01 270101-050014-155e9a 270101-050015-c11804 270101-050016-8eb607 270101-050017-20a0bb 270101-050018-b70e16
 Quest: .campaign/xapiand/quests/blob-get-after-relaunch.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -85,7 +85,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 - Round 1 jobs at 2f13f196b/3203b466b (the lead's to cancel): 270101-025713-d99271 and 270101-025717-69f9c1 already
   cancelled; 270101-025727-1e6943 (Linux build), 270101-025731-8ec09a and 270101-025735-f6613e (VM kill9 seeds 1,
   14) passed at the 40da064 pin; 270101-025748-b8ce8a (host build) passed; 270101-025752-f51284 running and
-  270101-025756-e6825c queued (host kill9 seeds 1, 14), superseded by this round's.
+  270101-025756-e6825c (host kill9 seeds 1, 14: seed 1 passed, seed 14 was running), superseded by this round's.
 
 ## Next
 
@@ -110,8 +110,8 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | [artifact] journal Doing (session 1: cause, probe numbers, file:line) and docs/mechanisms/blob-volume-reads.md |
-| A2 | pending: test at de6fb547d; --fails-without at mutants Xapiand:71db040c1 (no ESTALE mapping) and Xapiand:5890debf9 (ENOENT mapped, F1); the pin bump's fails-without is probe P1 270101-030911-cea661 (completion c4d6fab: 1145 of 20000 reads refused, test FAILs, exit 0) |
-| A3 | kill9 seeds 1 and 14 on 3 VMs, Linux build 270101-025727-1e6943: 270101-025731-8ec09a, 270101-025735-f6613e; on host processes (F10's own run), host build 270101-025748-b8ce8a: 270101-025752-f51284, 270101-025756-e6825c |
+| A2 | 270101-045940-e0bc91 (test_blob_replaced at de6fb547d); 270101-045945-c5da37 (--fails-without at mutant Xapiand:71db040c1, no ESTALE mapping); 270101-045950-ab126a (--fails-without at mutant Xapiand:5890debf9, ENOENT mapped too, F1); the pin bump's fails-without is probe P1 270101-030911-cea661 (completion c4d6fab: 1145 of 20000 reads refused, test FAILs, exit 0) |
+| A3 | kill9 seeds 1 and 14 on 3 VMs, Linux build 270101-050013-1dbb01 (JOBS=2): 270101-050014-155e9a, 270101-050015-c11804; on host processes (F10's own run), host build 270101-050016-8eb607: 270101-050017-20a0bb, 270101-050018-b70e16 |
 | A4 | [decision] msg-1770 to Detent's lead; fix in completion (reopen completion:40da064, msg-1706; ESTALE give-up completion:e6e2d9c), pinned at e6e2d9c; Xapiand maps only ESTALE to 503 (shard_group.cc read_stored), ENOENT keeps its logged 500, no reopen of its own |
 | A5 | [ci] pending: branch pushed at the round |
 
