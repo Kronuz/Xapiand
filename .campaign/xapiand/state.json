@@ -21847,6 +21847,19 @@
         "todo": "5e8a09c4"
       },
       "text": "to do, critical path first:\ntodo: land adopt-answers-waiters (nothing keeps it from landing; new): `campaign land adopt-answers-waiters`"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T18:59:05",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T18:59:04",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: traced-parity landed upstream, not installed",
+      "id": "msg-1692",
+      "notice": "skill landed 930365fec3a4d317bbfb67efac8eba056736dd20",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:930365f campaign: land traced-parity (#95)"
     }
   ],
   "pins": [
