@@ -26,6 +26,12 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   third (consensus Timing::snapshot_timeout = 60000, include/consensus/types.h:116).
 - Probe 270101-110219-fcd31f (queued): the same run with every /kept/ read at node3 and node{1,2,3}/kept's files
   timestamped (probe.py in the scratch dir), to place the install's start and the 60 s.
+- Probe 270101-110219-fcd31f: 18 of 18 passed, but the timestamps show the class in passing rounds: in 4 of the 9
+  rounds summarized, node3's first GET /kept/d0 after its restart answered 404 and turned 200 0.03-1.1 s later, at
+  the install's rename (ip, is.manifest-1, is.seg-1.sx staged, then manifest-2 and seg-1.sx). `landed` retries a
+  404 for 30 s, so the test fails only when the install comes later than 30 s. Rounds 18/18 cleaned by
+  keep_failed.py; the summary is in this entry only.
+- Probe again 270101-112801-fbaf61 (forced), for a failing round's timeline.
 
 ## Next
 
