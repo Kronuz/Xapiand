@@ -23526,12 +23526,17 @@
       ],
       "milestone": "first-release",
       "needs": [],
+      "parked": "2026-12-31T22:35:14",
       "provides": [],
+      "reason": "the fix is in src/database/shard_group.cc, held by tsan-unit-races (CI running); the set widens when it lands",
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "blocked",
       "title": "A GET after a kill9 relaunch never answers 500 on a journal file",
-      "updated": "2026-12-31T21:16:05",
+      "until": [
+        "tsan-unit-races"
+      ],
+      "updated": "2026-12-31T22:35:14",
       "worktree": "../Xapiand-wt/xapiand/blob-get-after-relaunch"
     },
     "blob-read-at-catchup": {
