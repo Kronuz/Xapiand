@@ -22254,6 +22254,21 @@
         ]
       },
       "text": "tsan-unit-races landed: unlocks blob-get-after-relaunch (until tsan-unit-races met: `campaign set blob-get-after-relaunch status=active`); deposed-turn-held (until adopt-answers-waiters, blob-read-at-catchup, tsan-unit-races met: `campaign set deposed-turn-held status=active`); frees src/server/http_utils.h for compat-xapiand"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T04:18:35",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T04:18:35",
+      "by": "campaign",
+      "closed": "landed Xapiand:9576c37dc",
+      "id": "msg-1721",
+      "settles": {
+        "todo": "42441cc0"
+      },
+      "text": "to do, critical path first:\ntodo: land torn-founding (nothing keeps it from landing; new): `campaign land torn-founding`"
     }
   ],
   "pins": [
