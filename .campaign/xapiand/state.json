@@ -67440,7 +67440,38 @@
       "worktree": "../Xapiand-wt/xapiand/single-flight-budget"
     },
     "snapshot-begin-resend": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2027-01-01T17:03:13",
+          "base": "396cdd2a675d4bf4433f0209f459455ad5d4779e",
+          "blobs": {
+            "CMakeLists.txt": "100644:9165c27f948727f9177836a08acb2bb766149337",
+            "docs/mechanisms/snapshot-channel.md": "100644:a347cad3378a6ddce2dd40aec595a6d712635517",
+            "include/consensus/driver.h": "100644:ff41a1c4bcfa2c6f4d04a8818afb791beaa0de7c",
+            "include/consensus/driver_install.h": "100644:268584f5afa89e15f1e2a367429735f8c7314705",
+            "include/consensus/snapshot_channel.h": "100644:4491ecdb4c4c0ec84cdf706bd87290729541356a",
+            "test/snapshot_begin_repeat_test.cc": "100644:489fb13fe1f58c7a7e4477c89ff08ad6574bd501",
+            "test/snapshot_first_flight_test.cc": "100644:dfcb62e4c67bb285bf6386ff3b3c431c79824940"
+          },
+          "by": "review",
+          "commit": "3ffcd17739e4c9c5802d9f28083f52d9443f382c",
+          "criteria": "f6367360d86422a3",
+          "diffs": {
+            "CMakeLists.txt": "505fd2ba2298d6da",
+            "docs/mechanisms/snapshot-channel.md": "5922bfb6889daa17",
+            "include/consensus/driver.h": "d549707c532becaf",
+            "include/consensus/driver_install.h": "513337e2751fa2c7",
+            "include/consensus/snapshot_channel.h": "9d9ade1e2bb71c76",
+            "test/snapshot_begin_repeat_test.cc": "4d0e24ecb34e7cef",
+            "test/snapshot_first_flight_test.cc": "a31a8056a36e554c"
+          },
+          "findings": {},
+          "note": "",
+          "review": "200cefffc80673f2f9aceb0d2500a68cb525b1c1",
+          "reviewed": "3ffcd17739e4c9c5802d9f28083f52d9443f382c",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "396cdd2a675d4bf4433f0209f459455ad5d4779e",
       "branch": "quest/xapiand/snapshot-begin-resend",
@@ -67482,7 +67513,7 @@
       "risk": "high",
       "status": "review",
       "title": "A snapshot flight resends its Begin until Accepted",
-      "updated": "2027-01-01T16:52:28",
+      "updated": "2027-01-01T17:03:13",
       "worktree": "../consensus-wt/xapiand/snapshot-begin-resend"
     },
     "sort-cast-not-wrap": {
