@@ -1,6 +1,6 @@
 # torn-founding: journal
 
-State: waiting on jobs 270101-022541-6ad2b2 270101-022544-5aeb93 270101-022545-f000a3 and CI (the lead's reruns after merging master with tsan-unit-races landed): A2, the Linux build at -j2, A4 seed 1.
+State: waiting on CI (the lead's): after the merge with tsan-unit-races landed, A2 6ad2b2, the -j2 Linux build 5aeb93 and A4 seed 1 f000a3 passed.
 Quest: .campaign/xapiand/quests/torn-founding.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -95,9 +95,9 @@ discarding still reads as torn founding. Also in docs/mechanisms/cluster-identit
 | Criterion | Evidence |
 |---|---|
 | A1 | the "A1" section above (identity.cc and consensus 1f288fc1 admission_join.h at file:line); docs/mechanisms/cluster-identity.md |
-| A2 | 261231-233822-a57ae4; fails without: 261231-161107-a06b42 |
+| A2 | 270101-022541-6ad2b2; fails without: 261231-161107-a06b42 |
 | A3 | `.campaign/xapiand/journal/torn-founding.md`: "## A3: no peer holds the cluster id before founding completes" (identity.cc:317, server.cc:817-850) |
-| A4 | 261231-235051-e68d81 (power_loss_check.sh seed 1, cluster-gate's harness at 0798ac914, every replay ok through entry 2923) after the fresh Linux build 261231-235045-5dba76; bbaeb9 failed on a stale binary without the fix ("## A4 seed 1 failure") |
+| A4 | 270101-022545-f000a3 (power_loss_check.sh seed 1, cluster-gate's harness at 0798ac914, every replay ok through entry 2923) after the fresh Linux build 270101-022544-5aeb93; bbaeb9 failed on a stale binary without the fix ("## A4 seed 1 failure") |
 | A5 | CI on the pushed branch |
 
 ## Result
