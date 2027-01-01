@@ -21,8 +21,9 @@
  */
 
 // A stored blob's read while an install's activation renames a staged volume over the replica's own (strata
-// install.hh `activate`, docs/mechanisms/blob-volume-replaced.md): the read answers the record's bytes, never
-// completion's "singly linked regular inode" refusal of the inode the rename took the name from.
+// install.hh `activate`, docs/mechanisms/blob-volume-reads.md): the read answers the record's bytes, or a retryable
+// engine::Error (a 503) when the name kept moving, never completion's refusal of the inode the rename took the name
+// from (a 500). The group marker's read beside write_file's rename answers the marker's bytes.
 
 #include "test_harness.h"
 
@@ -31,24 +32,34 @@
 #include <cstdint>
 #include <cstdio>
 #include <exception>
+#include <fcntl.h>
 #include <filesystem>
+#include <functional>
 #include <map>
+#include <optional>
+#include <stdexcept>
 #include <string>
+#include <system_error>
 #include <thread>
+#include <unistd.h>
 
 #include "completion/posix.h"           // for kronuz::journal::PosixIO
 #include "database/data.h"              // for Locator
-#include "database/shard_group.h"       // for read_stored, volume_name
+#include "database/shard_group.h"       // for read_stored, volume_name, read_file, write_file
+#include "engine/error.h"               // for engine::Error, engine::errc
 #include "engine/strata/io_options.h"   // for engine::strata::posix_io_options
+#include "http_parser.h"                // for HTTP_STATUS_SERVICE_UNAVAILABLE
+#include "server/http_utils.h"          // for catch_http_errors
 
 namespace {
 
 constexpr std::size_t RECORD = 4096;
+constexpr auto STORED = static_cast<std::uint8_t>(Locator::Type::stored);
 
-std::string record() {
+std::string record(unsigned seed = 0) {
 	std::string out(RECORD, '\0');
 	for (std::size_t i = 0; i < out.size(); ++i) {
-		out[i] = static_cast<char>((i * 131 + i / 7) & 0xff);
+		out[i] = static_cast<char>((i * 131 + i / 7 + seed) & 0xff);
 	}
 	return out;
 }
@@ -60,12 +71,25 @@ void put(kronuz::journal::IO& io, const std::string& name, const std::string& by
 	}
 }
 
+std::filesystem::path fresh(const char* name) {
+	const std::filesystem::path dir = name;
+	std::filesystem::remove_all(dir);
+	std::filesystem::create_directories(dir);
+	return dir;
+}
+
+// The status the request answers for what `read` threw, as the HTTP error path maps it.
+int answered(const std::function<void()>& read) {
+	return static_cast<int>(catch_http_errors([&] {
+		read();
+		return 0;
+	}).error_code);
+}
+
 // The activation's step, repeated: a staged copy (`ia.` and the set's name) holding the replica's bytes replaces
 // `app.vol-1` by rename, the old inode losing its only name, while reads by name run beside it.
 void test_read_while_activation_replaces_the_volume() {
-	const std::filesystem::path dir = "blob_replaced.db";
-	std::filesystem::remove_all(dir);
-	std::filesystem::create_directories(dir);
+	const auto dir = fresh("blob_replaced.db");
 	kronuz::journal::PosixIO io(dir, engine::strata::posix_io_options());
 	const auto bytes = record();
 	const auto live = "app." + volume_name(1);
@@ -83,14 +107,20 @@ void test_read_while_activation_replaces_the_volume() {
 	});
 
 	// Reads until 200 replacements ran under them and at least 20000 reads did, or 5 s pass.
-	std::uint64_t reads = 0, wrong = 0;
+	std::uint64_t reads = 0, wrong = 0, retryable = 0;
 	std::map<std::string, std::uint64_t> refused;
 	const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(5);
 	while ((reads < 20000 || replaced.load() < 200) && std::chrono::steady_clock::now() < until) {
 		++reads;
 		try {
-			if (read_stored(io, static_cast<std::uint8_t>(Locator::Type::stored), 1, 0, RECORD) != bytes) {
+			if (read_stored(io, STORED, 1, 0, RECORD) != bytes) {
 				++wrong;
+			}
+		} catch (const engine::Error& exc) {
+			if (exc.kind == engine::errc::not_available) {
+				++retryable;
+			} else {
+				++refused[exc.description()];
 			}
 		} catch (const std::exception& exc) {
 			++refused[exc.what()];
@@ -104,8 +134,9 @@ void test_read_while_activation_replaces_the_volume() {
 		std::fprintf(stderr, "  %llu reads refused: %s\n", static_cast<unsigned long long>(n), what.c_str());
 		refusals += n;
 	}
-	std::printf("%llu reads under %llu replacements: %llu refused, %llu wrong\n", static_cast<unsigned long long>(reads),
-		static_cast<unsigned long long>(replaced.load()), static_cast<unsigned long long>(refusals),
+	std::printf("%llu reads under %llu replacements: %llu refused, %llu retryable, %llu wrong\n",
+		static_cast<unsigned long long>(reads), static_cast<unsigned long long>(replaced.load()),
+		static_cast<unsigned long long>(refusals), static_cast<unsigned long long>(retryable),
 		static_cast<unsigned long long>(wrong));
 	CHECK_GE(replaced.load(), 200u);
 	CHECK_EQ(refusals, 0u);
@@ -113,6 +144,129 @@ void test_read_while_activation_replaces_the_volume() {
 	std::filesystem::remove_all(dir);
 }
 
+// completion's seam after each openat: renames a new copy of the record over the opened name, `moves` times.
+struct Mover {
+	std::string bytes;
+	int moves = 0;
+	int opens = 0;
+};
+
+void move_the_name(int directory, const char* name, void* context) {
+	auto& mover = *static_cast<Mover*>(context);
+	++mover.opens;
+	if (mover.moves == 0) {
+		return;
+	}
+	--mover.moves;
+	const int fd = ::openat(directory, "ia.seam", O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+	if (fd < 0 || ::write(fd, mover.bytes.data(), mover.bytes.size()) != static_cast<ssize_t>(mover.bytes.size())) {
+		throw std::runtime_error("the seam could not stage its copy");
+	}
+	::close(fd);
+	if (::renameat(directory, "ia.seam", directory, name) != 0) {
+		throw std::runtime_error("the seam could not rename its copy");
+	}
+}
+
+// A name that moves under every open exhausts completion's reopens (17 opens): the read throws the retryable
+// engine::Error and the request answers 503. Moved under the first 16 only, the read answers the bytes.
+void test_name_that_kept_moving_answers_503() {
+	const auto dir = fresh("blob_moving.db");
+	kronuz::journal::PosixIO io(dir, engine::strata::posix_io_options());
+	const auto bytes = record(3);
+	put(io, "app." + volume_name(1), bytes);
+
+	Mover mover{bytes, 1000};
+	io.replace_opened(&move_the_name, &mover);
+	std::optional<engine::errc> kind;
+	try {
+		read_stored(io, STORED, 1, 0, RECORD);
+	} catch (const engine::Error& exc) {
+		kind = exc.kind;
+	} catch (const std::exception&) {
+	}
+	CHECK_EQ(mover.opens, 17);
+	CHECK_TRUE(kind == engine::errc::not_available);
+	mover = Mover{bytes, 1000};
+	CHECK_EQ(answered([&] { read_stored(io, STORED, 1, 0, RECORD); }), HTTP_STATUS_SERVICE_UNAVAILABLE);
+
+	mover = Mover{bytes, 16};
+	CHECK_TRUE(read_stored(io, STORED, 1, 0, RECORD) == bytes);
+	CHECK_EQ(mover.opens, 17);
+	io.replace_opened(nullptr);
+	std::filesystem::remove_all(dir);
+}
+
+// A locator naming a volume the file set no longer holds reads a stale view: the same retryable answer. A breach
+// completion refuses (a second link to the volume) keeps its answer: not an engine error, a 500.
+void test_missing_and_refused_volumes() {
+	const auto dir = fresh("blob_refused.db");
+	kronuz::journal::PosixIO io(dir, engine::strata::posix_io_options());
+	put(io, "app." + volume_name(1), record());
+
+	CHECK_EQ(answered([&] { read_stored(io, STORED, 2, 0, RECORD); }), HTTP_STATUS_SERVICE_UNAVAILABLE);
+
+	std::filesystem::create_hard_link(dir / ("app." + volume_name(1)), dir / "second-link");
+	bool breach = false;
+	try {
+		read_stored(io, STORED, 1, 0, RECORD);
+	} catch (const std::system_error&) {
+	} catch (const std::runtime_error&) {
+		breach = true;
+	}
+	CHECK_TRUE(breach);
+	CHECK_EQ(answered([&] { read_stored(io, STORED, 1, 0, RECORD); }), HTTP_STATUS_INTERNAL_SERVER_ERROR);
+	std::filesystem::remove_all(dir);
+}
+
+// The group marker's writer (write_file: `<name>.tmp` renamed over the name) beside its reader (read_file): every
+// read answers one whole version, never none and never a refusal.
+void test_marker_read_while_write_file_replaces_it() {
+	const auto dir = fresh("marker_replaced.db");
+	kronuz::journal::PosixIO io(dir, engine::strata::posix_io_options());
+	const auto bytes = record(5);
+	write_file(io, GROUP_MARKER, bytes);
+
+	std::atomic<bool> stop{false};
+	std::atomic<std::uint64_t> replaced{0};
+	std::thread writer([&] {
+		while (!stop.load(std::memory_order_relaxed)) {
+			write_file(io, GROUP_MARKER, bytes);
+			replaced.fetch_add(1, std::memory_order_relaxed);
+		}
+	});
+
+	std::uint64_t reads = 0, wrong = 0, none = 0, refusals = 0;
+	const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+	while ((reads < 20000 || replaced.load() < 200) && std::chrono::steady_clock::now() < until) {
+		++reads;
+		try {
+			const auto got = read_file(io, GROUP_MARKER, RECORD + 1);
+			if (!got) {
+				++none;
+			} else if (*got != bytes) {
+				++wrong;
+			}
+		} catch (const std::exception& exc) {
+			if (refusals++ == 0) {
+				std::fprintf(stderr, "  marker read refused: %s\n", exc.what());
+			}
+		}
+	}
+	stop.store(true);
+	writer.join();
+	std::printf("%llu marker reads under %llu rewrites: %llu refused, %llu none, %llu wrong\n",
+		static_cast<unsigned long long>(reads), static_cast<unsigned long long>(replaced.load()),
+		static_cast<unsigned long long>(refusals), static_cast<unsigned long long>(none),
+		static_cast<unsigned long long>(wrong));
+	CHECK_GE(replaced.load(), 50u);
+	CHECK_EQ(refusals, 0u);
+	CHECK_EQ(none, 0u);
+	CHECK_EQ(wrong, 0u);
+	std::filesystem::remove_all(dir);
+}
+
 }  // namespace
 
-TEST_MAIN(test_read_while_activation_replaces_the_volume)
+TEST_MAIN(test_read_while_activation_replaces_the_volume, test_name_that_kept_moving_answers_503,
+	test_missing_and_refused_volumes, test_marker_read_while_write_file_replaces_it)

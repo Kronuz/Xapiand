@@ -15,16 +15,38 @@ checkpoint stages the leader's files as `ia.vol-N`, then renames each over `app.
 replica's own byte for byte (strata `docs/mechanisms/install-activation.md`), so a locator from the old view reads
 the same bytes in the new inode.
 
-## The race
+A replica relaunched after kill -9 is often behind its leader's checkpoint, so it takes an install within seconds of
+its start while readers keep reading blobs from it. The cluster gate's kill9 tier reads there (F10, seeds 1 and 14).
 
-completion's `PosixIO::open_file` (`posix.h`) runs `openat` on the name, then `validate_file` (`posix_support.h`)
-`fstat`s the descriptor. It requires a regular file, the process's owner, no group or other write bit and exactly
-one link. When the activation's `renameat` lands between the two calls, the descriptor holds the old inode, which
-has just lost its only name: `st_nlink` is 0. completion throws a plain `std::runtime_error`, "journal file requires
-exclusive ownership and a singly linked regular inode". The GET had no handler for it and answered 500.
+## The open meets the rename
 
-The window is two system calls wide. A replica relaunched after kill -9 is often behind its leader's checkpoint, so
-it takes an install within seconds of its start, while the gate's readers keep reading blobs from it at `prefix`.
-That is why the gate met it 0.5 to 4 s after a relaunch (F10, kill9 seeds 1 and 14).
+completion's `PosixIO::open_file` runs `openat` on the name, then `fstat`s the descriptor. When the activation's
+`renameat` lands between the two, the descriptor holds the old inode, which has just lost its only name:
+`st_nlink` is 0. completion reopens such a name, after a pause that doubles from 1 µs, at most 16 times (65.5 ms in
+all); the reopen faces every ownership check again and reads the new inode (completion
+`docs/mechanisms/open-existing.md`). Every other inode the checks refuse (another owner, a second link, a group- or
+other-writable mode, not a regular file) throws `std::runtime_error` as a breach.
 
-`tests/test_blob_replaced.cc` runs the activation's rename in a loop beside `read_stored` and counts refusals.
+`read_stored` maps the one `std::system_error` with `ENOENT` its open can throw, a name that kept moving past the
+reopens or left, to `engine::Error(errc::not_available)`. The request answers it with 503 and `Retry-After: 1`
+(`catch_http_errors`, `SearchService::on_error`): a retry reads a fresh view, whose locator names a volume the set
+holds. A breach keeps its answer, a 500. Xapiand runs no reopen of its own.
+
+The group marker (`read_file`, beside `write_file`'s rename of `group.tmp` over `group`) gets the same reopen from
+completion. Its `ENOENT` keeps meaning no marker: the marker is rewritten once per found, drop or repair, never in a
+stream that could outlast 17 opens.
+
+## Evidence
+
+`tests/test_blob_replaced.cc`:
+
+- `test_read_while_activation_replaces_the_volume`: at least 20000 reads of a record beside at least 200 renames of a
+  staged copy over `app.vol-1`; no read is refused or answers wrong bytes. At completion `c4d6fab`, before the
+  reopen, 1287 of 20000 reads were refused with `st_nlink` 0.
+- `test_name_that_kept_moving_answers_503`: completion's `replace_opened` seam renames a new copy over the name after
+  every `openat`; the read throws `errc::not_available` after 17 opens and the request answers 503. Moved under the
+  first 16 opens only, it reads the bytes.
+- `test_missing_and_refused_volumes`: a volume the set does not hold answers 503; a volume with a second link is a
+  breach and answers 500.
+- `test_marker_read_while_write_file_replaces_it`: marker reads beside `write_file`'s rewrites answer the marker's
+  bytes, never none and never a refusal.

@@ -117,7 +117,8 @@ std::uint8_t stored_type(std::string_view bytes, std::string_view ct_type);
 
 // A stored blob read back from its record in volume `volume` of the group's file set: the record as apply wrote it,
 // decompressed per the locator's codec. The file is read through `directory`, off the group's chore: a document names
-// only records its entry wrote before the document was visible.
+// only records its entry wrote before the document was visible. A volume name that kept moving or left under the open
+// (completion's ENOENT) throws engine::Error(not_available): a retry reads a fresh view.
 std::string read_stored(kronuz::journal::IO& directory, std::uint8_t type, std::uint64_t volume, std::uint64_t offset, std::uint64_t size);
 
 class ShardApplication {
