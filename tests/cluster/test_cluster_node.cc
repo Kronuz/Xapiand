@@ -2032,6 +2032,111 @@ void test_closed_unbind() {
 	});
 }
 
+// A cut's prefixes of founding and joining (docs/design/cluster-membership.md, "Commands and directory states"): a
+// torn founding (ca.key, no node.pem) founds a fresh cluster of one again without a token, and is discarded before
+// a join with one; a torn join (a join key, no node.pem) still refuses naming the token; a whole identity loads.
+void resolve_torn() {
+	namespace ct = kronuz::consensus::transport;
+	const auto dir = std::filesystem::current_path() / ("test_torn_founding." + std::to_string(::getpid()));
+	std::filesystem::remove_all(dir);
+	const std::vector<cluster::PeerAddress> none;
+	const auto read_text = [](const std::filesystem::path& path) {
+		std::ifstream in(path, std::ios::binary);
+		return std::string(std::istreambuf_iterator<char>(in), {});
+	};
+	const auto resolve = [&](const std::filesystem::path& d, const std::string& token, cluster::Resolved& r) -> std::string {
+		try {
+			r = cluster::resolve_identity(d, token, none, "n", "c", 1s);
+		} catch (const std::exception& e) {
+			return e.what();
+		}
+		return "ran";
+	};
+	const auto whole = dir / "whole";
+	cluster::Resolved first;
+	CHECK_EQ(resolve(whole, "", first), std::string("ran"));
+	CHECK(first.founded && first.identity.node == 1u);
+	// Lays out `files` copied from the whole founding, each `name` or a staged `name.new` (renamed or not yet).
+	const auto lay = [&](const std::filesystem::path& d, const std::vector<const char*>& files) {
+		std::filesystem::create_directories(d);
+		for (const std::string name : files) {
+			const auto from = name.ends_with(".new") ? name.substr(0, name.size() - 4) : name;
+			std::filesystem::copy_file(whole / from, d / name);
+		}
+	};
+	// Founding: ca.key published (renamed, the directory synced), then Joined::save's node.key and ca.pem renamed
+	// in either order, the directory synced, node.pem renamed. Each prefix with ca.key and no node.pem founds again.
+	const std::vector<std::vector<const char*>> torn = {
+		{"ca.key"},
+		{"ca.key", "node.key.new", "ca.pem.new", "node.pem.new"},
+		{"ca.key", "node.key", "ca.pem.new", "node.pem.new"},
+		{"ca.key", "ca.pem", "node.key.new", "node.pem.new"},
+		{"ca.key", "node.key", "ca.pem", "node.pem.new"},
+		{"ca.key", "node.key", "ca.pem"},
+	};
+	int n = 0;
+	for (const auto& files : torn) {
+		const auto d = dir / ("torn" + std::to_string(n++));
+		lay(d, files);
+		cluster::Resolved r;
+		const auto why = resolve(d, "", r);
+		CHECK_EQ(why, std::string("ran"));
+		if (why != "ran")
+			std::printf("  torn founding %d: %s\n", n - 1, why.c_str());
+		CHECK(r.founded && !r.joined && r.identity.node == 1u && r.identity.cluster != first.identity.cluster);
+		cluster::Resolved again;
+		CHECK_EQ(resolve(d, "", again), std::string("ran"));
+		CHECK(!again.founded && again.identity.node == 1u && again.identity.cluster == r.identity.cluster);
+		const auto record = cluster::founder_record(d, "c");  // ca.key is the fresh CA's
+		CHECK(record.has_value() && record->cas.size() == 1u && record->cas[0].key == read_text(d / "ca.key"));
+		CHECK(read_text(d / "ca.key") != read_text(whole / "ca.key"));
+	}
+	// A torn founding with a token: discarded before the join, which then fails for want of a seed; nothing of the
+	// torn cluster stays, so the next start without a token founds.
+	ct::JoinToken token{first.identity.cluster, {}, std::string(ct::join_secret_bytes, 's')};
+	token.cluster[0] = char(token.cluster[0] ^ 1);
+	{
+		const auto d = dir / "torn_token";
+		lay(d, {"ca.key", "node.key", "ca.pem"});
+		cluster::Resolved r;
+		const auto why = resolve(d, ct::encode_join_token(token), r);
+		CHECK(why.find("no seed") != std::string::npos);
+		CHECK(!std::filesystem::exists(d / "ca.key") && !std::filesystem::exists(d / "node.key") && !std::filesystem::exists(d / "ca.pem"));
+		CHECK_EQ(resolve(d, "", r), std::string("ran"));
+		CHECK(r.founded && r.identity.node == 1u);
+	}
+	// Joining: save_join_key's node.key, then Joined::save's node.key, ca.pem and node.pem. Each prefix with the key
+	// and no node.pem refuses without a token as today, the directory untouched.
+	const auto key = ct::fresh_join_key();
+	n = 0;
+	for (const bool ca : {false, true}) {
+		const auto d = dir / ("join" + std::to_string(n++));
+		std::filesystem::create_directories(d);
+		{
+			kronuz::journal::PosixIO io(d, {kronuz::journal::FlushMode::full});
+			ct::save_join_key(io, key);
+		}
+		if (ca)
+			std::filesystem::copy_file(whole / "ca.pem", d / "ca.pem");
+		cluster::Resolved r;
+		const auto why = resolve(d, "", r);
+		CHECK(why.find("refused: token (" + d.string() + " holds a join key and no certificate") != std::string::npos);
+		CHECK(read_text(d / "node.key") == key && !std::filesystem::exists(d / "node.pem"));
+		CHECK(std::filesystem::exists(d / "ca.pem") == ca);
+	}
+	// A whole founding loads as itself.
+	{
+		const auto d = dir / "loaded";
+		lay(d, {"ca.key", "node.key", "ca.pem", "node.pem"});
+		cluster::Resolved r;
+		CHECK_EQ(resolve(d, "", r), std::string("ran"));
+		CHECK(!r.founded && r.identity.node == 1u && r.identity.cluster == first.identity.cluster);
+		CHECK(read_text(d / "ca.key") == read_text(whole / "ca.key"));
+	}
+	std::printf("resolve: %zu torn foundings found again, one discarded before a join; 2 torn joins refused; a whole one loads\n", torn.size());
+	std::filesystem::remove_all(dir);
+}
+
 void test_resolve() {
 	namespace ct = kronuz::consensus::transport;
 	const auto dir = std::filesystem::current_path() / ("test_resolve." + std::to_string(::getpid()));
@@ -2087,6 +2192,7 @@ void test_resolve() {
 		CHECK(e.find(text) == std::string::npos && e.find(secret_hex) == std::string::npos && e.find(foreign.secret) == std::string::npos);
 	std::printf("resolve: founds, runs, ignores its own token; cluster, malformed, no seed and token refused by name\n");
 	std::filesystem::remove_all(dir);
+	resolve_torn();
 }
 
 // The local socket: mode 0600, its owner's routes, anyone else refused 403 before any route runs.
