@@ -36176,17 +36176,12 @@
       ],
       "milestone": "first-release",
       "needs": [],
-      "parked": "2027-01-01T13:22:24",
       "provides": [],
-      "reason": "review F2's fix is strata quest propose-wait-bounded (in its fix round); then one round bumps the pin and folds F1 (504 unknown_outcome)",
       "repo": ".",
       "risk": "high",
-      "status": "blocked",
+      "status": "active",
       "title": "A deposed leader's index turn is released: a SIGSTOP never wedges an index",
-      "until": [
-        "propose-wait-bounded"
-      ],
-      "updated": "2027-01-01T13:22:24",
+      "updated": "2027-01-01T15:05:23",
       "worktree": "../Xapiand-wt/xapiand/deposed-turn-held"
     },
     "dir-shared-lock": {
