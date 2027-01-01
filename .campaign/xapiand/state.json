@@ -22295,6 +22295,19 @@
       "id": "msg-1724",
       "notice": "skill landed 106f7d49c97ee3da698c66f37fe442cf92fc15b1",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, installed here: agent-campaign:106f7d4 campaign: land behavioral-holds-load (#101)"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T04:38:47",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T04:38:46",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted (repeat install notice)",
+      "id": "msg-1725",
+      "notice": "skill installed 106f7d49c97ee3da698c66f37fe442cf92fc15b1",
+      "text": "campaign skill: agent-campaign:106f7d4 installed here, 1 commit: agent-campaign:106f7d4 campaign: land behavioral-holds-load (#101)"
     }
   ],
   "pins": [
