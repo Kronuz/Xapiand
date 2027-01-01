@@ -22451,6 +22451,19 @@
       "id": "msg-1735",
       "notice": "skill installed 6094771a61ec65d931c7991a9490bf86222b8920",
       "text": "campaign skill: agent-campaign:6094771 installed here, 1 commit: agent-campaign:6094771 campaign: land drain-long-light (#104)"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T09:49:38",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T09:49:38",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "read: drain-long-light installed (dotfiles:8d7384f), nothing to do",
+      "id": "msg-1736",
+      "origin": "campaign-v3",
+      "text": "campaign skill: drain-long-light landed (agent-campaign:6094771, PR #104), installed as dotfiles:8d7384f. Detent msg-873: a light job is no longer admitted beside a waiting strict drain when its declared minutes would outlast the holds the drain already waits on (a 120-min job backfilled on a 494 s expected time, before). The held job's idle cause names the drain. Nothing to do on your side."
     }
   ],
   "pins": [
