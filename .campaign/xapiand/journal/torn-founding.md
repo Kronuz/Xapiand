@@ -1,6 +1,6 @@
 # torn-founding: journal
 
-State: waiting on CI (the lead's): A2 a57ae4 and A4 seed 1 e68d81 (after the -j2 build 5dba76) passed after the master merge; be0af8 (-j3) ran out of memory in the VM, superseded by 5dba76.
+State: waiting on jobs (evidence round at 879027cc4; ids follow): the lead reruns A2 and A4 after merging master with tsan-unit-races landed (it fixes test_linearizable_rejected, CI's one failure at 7e968e44a), then CI.
 Quest: .campaign/xapiand/quests/torn-founding.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
