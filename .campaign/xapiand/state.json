@@ -22399,6 +22399,19 @@
       "id": "msg-1731",
       "notice": "skill landed a88fa1ee588a5233735d8e1b1c4cfe41dd839239",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, installed here: agent-campaign:a88fa1e campaign: land merge-keeps-review (#103)"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T09:45:07",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T09:45:07",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "duplicate of msg-1731",
+      "id": "msg-1732",
+      "notice": "skill installed a88fa1ee588a5233735d8e1b1c4cfe41dd839239",
+      "text": "campaign skill: agent-campaign:a88fa1e installed here, 1 commit: agent-campaign:a88fa1e campaign: land merge-keeps-review (#103)"
     }
   ],
   "pins": [
