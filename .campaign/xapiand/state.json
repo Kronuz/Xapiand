@@ -28936,7 +28936,48 @@
           "weakened": []
         }
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2027-01-01T00:34:07",
+          "ci": {
+            "carried": true,
+            "commit": "ae2396e070a0f8c5232bfcdda7a38789461f3e0c",
+            "runs": [
+              53082735365
+            ]
+          },
+          "commit": "f1b9f434e10adf1720dd840071c3b261cf7b959e",
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:Build + unit + smoke",
+              "commit": "ae2396e070a0f8c5232bfcdda7a38789461f3e0c",
+              "state": "done"
+            },
+            {
+              "check": "e2e",
+              "ci": "ci:Functional E2E (docs)",
+              "commit": "ae2396e070a0f8c5232bfcdda7a38789461f3e0c",
+              "state": "done"
+            },
+            {
+              "cmd": "cmake -G Ninja -S . -B build-e2e -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLTO=OFF && cmake --build build-e2e -j4 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 3 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 5",
+              "commit": "1ab032f681c6d960c5017901758613f253109d61",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261231-213149-7b69b5",
+              "level": "light",
+              "seconds": 690.3,
+              "state": "done",
+              "what": "cluster-gate check cluster at 1ab032f681c6"
+            }
+          ],
+          "final": false,
+          "from": "930b1edaf00d2300000ed1540ba253229ad11b69",
+          "reason": "converge ruling (architecture review Xapiand:a6bd25bbb): the fail-closed harness and the verdict-free report land now; the verdict run waits on blob-get-after-relaunch and deposed-turn-held",
+          "tested": "96b20b5cfd47a0ed2d4b72b27f6368287552b3f2"
+        }
+      ],
       "lenses": [
         "correctness",
         "design"
@@ -28968,7 +29009,7 @@
       "risk": "critical",
       "status": "review",
       "title": "The release's cluster gate",
-      "updated": "2026-12-31T22:06:04",
+      "updated": "2027-01-01T00:34:07",
       "worktree": "../Xapiand-wt/xapiand/cluster-gate"
     },
     "cluster-gate-rows": {
