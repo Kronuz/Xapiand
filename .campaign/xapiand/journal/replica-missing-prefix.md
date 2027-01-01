@@ -1,6 +1,6 @@
 # replica-missing-prefix: journal
 
-State: working
+State: blocked on lead: the read contract at a holder that has not caught up (options under Blocked on); file set to widen
 Quest: .campaign/xapiand/quests/replica-missing-prefix.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -35,11 +35,44 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. <step>
+1. Read probe 270101-112801-fbaf61's failing round (if one failed: ~/.scratch/xapiand/replica-missing-prefix/
+   stop_quorum_frozen.*-HHMMSS/probe.log and node logs) to place C2's 60 s: no staging at all until ~60 s (the
+   leader's flight to the restarted peer, consensus snapshot_timeout) or staging that stalls (a fetch, 30 s each).
+2. After the lead rules and widens the file set: the A2 switch and test, then the fix (planned diff below).
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+Lead: A1 names source files and a user-visible contract. The cause (A1 row below) is C1, a default read at a
+holder served from whatever its replica applied; C2, the ~60 s install, only makes C1's window outlast the test's
+30 s.
+
+Options for C1 (a read at a holder that does not lead):
+1. Follower read barrier by default: open with DB_LINEARIZABLE (the existing `read=linearizable`, D4:
+   Shard::engine_for_read -> caught_up -> group.read_applied, consensus follower-read.md) unless the client asked
+   `read=prefix`; a barrier not reached by the request's bound answers 503 Retry-After "the shard's replica here
+   has not caught up". Cost: one small read-index RTT to the leader per follower read; no data moves.
+2. Option 1, and a barrier that misses half the deadline forwards the read to the leader (route_write's path with
+   read=true), so a replica awaiting an install answers 200 from the leader instead of 503 for the install's length.
+3. Keep stale prefix reads by default, refuse only while the replica has not heard the current leader since its
+   open or awaits an install. Cheapest, but an acknowledged write can still be missing one heartbeat behind: does
+   not meet the quest's "never 404 for an acknowledged write".
+Recommendation: 2 (1 alone leaves a 60 s install as 60 s of 503s, and A3 reads for 30 s).
+
+Planned diff (option 2), files to widen:
+- src/server/search_views.cc: query_field's read mode tri-state (default, prefix, linearizable; :3440-3460 parse);
+  the views that open a cluster index's shard for a read at a holder take DB_LINEARIZABLE by default:
+  retrieve_document_view :2614-2618, document_exists_view :981, retrieve_metadata_view :1587/1599,
+  info_view :1742/1757, retrieve_database_view :1927, dump_document_view :2160, fan_view's read parts (:1299,
+  info :1773, dump_database :2217, check_database :2559).
+- src/cluster/search_host.cc:489 (PoolShards): a search's or count's shard reads take the barrier by default too.
+- src/database/shard.cc:1674 and src/database/shard_group.cc:1199 `caught_up` (held by deposed-turn-held): the
+  barrier's bound from the request (it takes `cancel` only today) and its miss as busy 503 naming the catch-up.
+- src/cluster/node.cc:901-913 Node::route: a read the holder's barrier refused goes to the leader once
+  (option 2), or the view retries route_write with read=true.
+- A2's held step: a test switch in src/cluster/groups.cc:328 (the fetch lane binding), XAPIAND_INSTALL_FETCH_DELAY_MS,
+  delaying a learner's install fetches, so a restarted replica awaits its install for as long as the test holds it.
+- docs/mechanisms/shard-groups.md "Where the HTTP side routes" (in the set): the read row.
+C2 (the ~60 s) goes to consensus's lead with `campaign message` once the probe places it (A4), if it is there.
 
 ## Evidence
 
@@ -52,7 +85,49 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | [artifact] this journal, "A1: the cause" below; repro 270101-104111-2733e9 (round 5 of 18 FAILED, missing [0, 1]), probe 270101-110219-fcd31f (the 404s before each install) |
+| A2 | <no evidence yet> |
+| A3 | <no evidence yet> |
+| A4 | <no evidence yet> |
+| A5 | CI green at 9576c37dc10e (carried to d9e8aa55f502 across clean merges) |
+
+### A1: the cause
+
+No gap, no skipped entry: node3's replica held nothing of `kept` until its install, and served the reads anyway.
+
+- What node3 held: after the failed round its kept/strata/seg-1.sx is byte-identical to node1's (cmp) and holds
+  d0-d19; it arrived by install (manifest-2; node1 and node2 hold manifest-1), written 10:54:32, while node3's
+  third life was Ready at 10:53:31.24. node3 never applied a command of kept from the log in any of its three
+  lives ("at most 0 bytes" at each close): it stopped before the writes reached it, and later only installed.
+- When: node3's restart beside node1 (its third life; in passing rounds the install lands in the second or the
+  third life within 1.1 s). The reads of d0 and d1 took 30 s each (`landed` retries until 2xx) and met an empty
+  replica; the install came ~61 s after Ready (C2), so d2-d19 read after it.
+- C1, the wrong answer: a default (prefix) read at a holder is served in place from whatever the replica applied,
+  an empty replica awaiting its install included. src/cluster/node.cc:909-911 (`read && holds` -> in place),
+  src/server/search_views.cc:2614-2618 (DB_OPEN, no DB_LINEARIZABLE unless read=linearizable), :2623-2627
+  (docid 0 -> write_document_not_found, 404). The probe shows it in passing rounds: 4 of 9 rounds' first read of
+  d0 at node3 answered 404 and turned 200 0.03-1.1 s later at the install's rename.
+- C2, the window's length: the install to the restarted node3 came ~60 s late in the failing rounds (consensus
+  Timing::snapshot_timeout 60000, include/consensus/types.h:116; the fetch lane's fetch_deadline is 30 s,
+  transport/host_transport.h:314). Which one: probe 270101-112801-fbaf61 (pending).
+- Ruled out: a log gap or an entry applied past one (the segment is the leader's bytes; install moves it whole,
+  group-install.md); the hunt row's candidate F2 (the root copy a known pin's admission leaves stale): the replica
+  was empty, whatever the root named; a read served from another state than the replica's (the 404s end exactly
+  at the install's rename).
+
+The class (one line): a replica answers a read from its applied state without knowing it has caught up with
+its group's commit. Its sites, each with its verdict:
+
+| Site | Verdict |
+|---|---|
+| GET /i/id, retrieve_document_view (search_views.cc:2593, :2614) | in the class: the failure |
+| HEAD /i/id, document_exists_view (:973) | in the class: 404 for an acknowledged write |
+| index GET (schema, settings), retrieve_metadata_view :1578, retrieve_database_view :1910, routed by the first shard | in the class: a behind holder answers an older schema or settings |
+| info_view :1722 (one shard, and fan_view's parts with read=true), dump_document_view :2150, dump_database_view :2191, check_database_view :2543 | in the class: counts, dumps and checks from a behind replica |
+| search and count: replica_order asks this node first when it holds the shard (distributed-search.md:26; search_host.cc:489 PoolShards opens DB_OPEN) | in the class: acknowledged documents missing from hits and counts |
+| writes' prepares and written reads (written_key, RESTORE slices) at the leader, after its ready point | not in the class: the ready point reads at the leader's barrier (journal-durability.md "The ready point per term") |
+| read=linearizable / volatile reads (DB_LINEARIZABLE, shard.cc:1674 caught_up) | not in the class: the follower barrier, bounded by cancel only (no 503 bound: folds into the fix) |
+| a reopen's replay (readable() false): stored blobs wait (shard_group.cc:1221) | not in the class for documents: strata's head is at or past them; blobs already wait |
 
 ## Result
 
@@ -62,4 +137,6 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- Probes run from scratch scripts outside the checkout (probe.py wraps tcp.http_get and lists kept's files every
+  20 ms; keep_failed.py keeps only the failing round's root): no test change for a probe.
+- 270101-112801-fbaf61 is the same probe forced once more, since 270101-110219-fcd31f passed 18 of 18.
