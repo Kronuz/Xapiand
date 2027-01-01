@@ -28336,6 +28336,262 @@
     },
     "cluster-gate": {
       "accepted": {
+        "correctness": {
+          "at": "2026-12-31T22:06:04",
+          "base": "cd2f68a576db39152d5e945e037918cf5fd8fc27",
+          "blobs": {
+            "docs/gates/cluster-release.md": "100644:688019e524add4aa5673b413d2a11e71b784116e",
+            "harness/cluster/cluster.py": "100755:f597b2e243f10b89b71a7fee8a733d9ab6b5e299",
+            "harness/cluster/gate.sh": "100755:bc61e8f3fc9979ca1e1ac0178cd5677792bcc2e4",
+            "harness/cluster/gate_faults.py": "100644:7967c034f61152c70db2af511c65955348170d6e",
+            "harness/cluster/gate_linux.sh": "100755:f2bb14817b6e13ab648abed053031fe4d2f9f619",
+            "harness/cluster/gate_selftest.py": "100644:8477d6f0999878d556ad0d38cc2bc3ec30be9b84",
+            "harness/cluster/gate_stalejournal_probe.py": "100755:4e412fd9179e5059ca6f190042714feb203378dc",
+            "harness/cluster/gate_vm.py": "100644:45d0097876bc571ab9d7c5a97ef9f498258687e2",
+            "harness/power_loss_check.sh": "100755:f5ab9b76d09d52cbab238c40d64d030bd4bdf153"
+          },
+          "by": "review",
+          "commit": "f0f89281647b4d112733efb20fad79c91656b4bb",
+          "criteria": "0dddc6c3a3e0896d",
+          "diffs": {
+            "docs/gates/cluster-release.md": "27fe049f8ff8c95d",
+            "harness/cluster/cluster.py": "5a1db9fbdb8827a8",
+            "harness/cluster/gate.sh": "0d2ce3c8177d7ebf",
+            "harness/cluster/gate_faults.py": "481ecc643fe9f41f",
+            "harness/cluster/gate_linux.sh": "9affe05990b922bd",
+            "harness/cluster/gate_selftest.py": "c5b6134e2f7e6cd4",
+            "harness/cluster/gate_stalejournal_probe.py": "67598641e32899ac",
+            "harness/cluster/gate_vm.py": "e1bc69b27d4618a2",
+            "harness/power_loss_check.sh": "56ea9cf248f453ae"
+          },
+          "findings": {
+            "C1": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'harness/cluster/gate.sh faults --help >/dev/null 2>&1; FAULTLAB_PYTHON=$PWD/harness/cluster/.faultlab/python /usr/local/bin/python3 -E -s harness/cluster/gate_selftest.py --bin $(harness/cluster/gate.sh bin host)'",
+                  "commit": "1ab032f681c6d960c5017901758613f253109d61",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "inputs": [
+                    "CMakeLists.txt",
+                    "cmake/**",
+                    "contrib/**",
+                    "src/**",
+                    "config.h.in",
+                    "package_config.h.in",
+                    "harness/cluster/gate.sh",
+                    "harness/cluster/gate_linux.sh",
+                    "harness/env.sh",
+                    "harness/cluster/run.sh",
+                    "harness/cluster/gate_faults.py",
+                    "harness/cluster/cluster.py",
+                    "harness/cluster/gate_selftest.py",
+                    "harness/cluster/gate_stalejournal_probe.py"
+                  ],
+                  "job": "261231-213135-7063f0",
+                  "level": "light",
+                  "seconds": 841.6,
+                  "state": "done",
+                  "what": "A2 gate_selftest, all 12 modes (buildkey included) at the converge increment, host build 261231-213104-51ba62"
+                }
+              ],
+              "kind": "defect",
+              "reproduced": false
+            },
+            "C10": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'harness/cluster/gate.sh faults --help >/dev/null 2>&1; FAULTLAB_PYTHON=$PWD/harness/cluster/.faultlab/python /usr/local/bin/python3 -E -s harness/cluster/gate_selftest.py --harness $JOB_REF_OLD/harness/cluster buildkey'",
+                  "commit": "1ab032f681c6d960c5017901758613f253109d61",
+                  "exit": 1,
+                  "host": "kronuz",
+                  "inputs": [
+                    "harness/cluster/gate.sh",
+                    "harness/env.sh",
+                    "harness/cluster/run.sh",
+                    "harness/cluster/gate_selftest.py"
+                  ],
+                  "job": "261231-213142-88c668",
+                  "level": "light",
+                  "seconds": 7.0,
+                  "state": "done",
+                  "what": "A2 selftest buildkey at a93e42475's harness: must fail (one linux key at 0798ac914^ and 0798ac914; a path with no git)"
+                }
+              ],
+              "kind": "gap",
+              "reproduced": false
+            },
+            "C2": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'harness/cluster/gate.sh faults --help >/dev/null 2>&1; FAULTLAB_PYTHON=$PWD/harness/cluster/.faultlab/python /usr/local/bin/python3 -E -s harness/cluster/gate_selftest.py --bin $(harness/cluster/gate.sh bin host)'",
+                  "commit": "1ab032f681c6d960c5017901758613f253109d61",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "inputs": [
+                    "CMakeLists.txt",
+                    "cmake/**",
+                    "contrib/**",
+                    "src/**",
+                    "config.h.in",
+                    "package_config.h.in",
+                    "harness/cluster/gate.sh",
+                    "harness/cluster/gate_linux.sh",
+                    "harness/env.sh",
+                    "harness/cluster/run.sh",
+                    "harness/cluster/gate_faults.py",
+                    "harness/cluster/cluster.py",
+                    "harness/cluster/gate_selftest.py",
+                    "harness/cluster/gate_stalejournal_probe.py"
+                  ],
+                  "job": "261231-213135-7063f0",
+                  "level": "light",
+                  "seconds": 841.6,
+                  "state": "done",
+                  "what": "A2 gate_selftest, all 12 modes (buildkey included) at the converge increment, host build 261231-213104-51ba62"
+                }
+              ],
+              "kind": "defect",
+              "reproduced": false
+            },
+            "C3": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'harness/cluster/gate.sh faults --help >/dev/null 2>&1; FAULTLAB_PYTHON=$PWD/harness/cluster/.faultlab/python /usr/local/bin/python3 -E -s harness/cluster/gate_selftest.py --bin $(harness/cluster/gate.sh bin host)'",
+                  "commit": "1ab032f681c6d960c5017901758613f253109d61",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "inputs": [
+                    "CMakeLists.txt",
+                    "cmake/**",
+                    "contrib/**",
+                    "src/**",
+                    "config.h.in",
+                    "package_config.h.in",
+                    "harness/cluster/gate.sh",
+                    "harness/cluster/gate_linux.sh",
+                    "harness/env.sh",
+                    "harness/cluster/run.sh",
+                    "harness/cluster/gate_faults.py",
+                    "harness/cluster/cluster.py",
+                    "harness/cluster/gate_selftest.py",
+                    "harness/cluster/gate_stalejournal_probe.py"
+                  ],
+                  "job": "261231-213135-7063f0",
+                  "level": "light",
+                  "seconds": 841.6,
+                  "state": "done",
+                  "what": "A2 gate_selftest, all 12 modes (buildkey included) at the converge increment, host build 261231-213104-51ba62"
+                }
+              ],
+              "kind": "defect",
+              "reproduced": false
+            },
+            "C4": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'harness/cluster/gate.sh faults --help >/dev/null 2>&1; FAULTLAB_PYTHON=$PWD/harness/cluster/.faultlab/python /usr/local/bin/python3 -E -s harness/cluster/gate_selftest.py --bin $(harness/cluster/gate.sh bin host)'",
+                  "commit": "1ab032f681c6d960c5017901758613f253109d61",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "inputs": [
+                    "CMakeLists.txt",
+                    "cmake/**",
+                    "contrib/**",
+                    "src/**",
+                    "config.h.in",
+                    "package_config.h.in",
+                    "harness/cluster/gate.sh",
+                    "harness/cluster/gate_linux.sh",
+                    "harness/env.sh",
+                    "harness/cluster/run.sh",
+                    "harness/cluster/gate_faults.py",
+                    "harness/cluster/cluster.py",
+                    "harness/cluster/gate_selftest.py",
+                    "harness/cluster/gate_stalejournal_probe.py"
+                  ],
+                  "job": "261231-213135-7063f0",
+                  "level": "light",
+                  "seconds": 841.6,
+                  "state": "done",
+                  "what": "A2 gate_selftest, all 12 modes (buildkey included) at the converge increment, host build 261231-213104-51ba62"
+                }
+              ],
+              "kind": "defect",
+              "reproduced": false
+            },
+            "C5": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'harness/cluster/gate.sh faults --help >/dev/null 2>&1; FAULTLAB_PYTHON=$PWD/harness/cluster/.faultlab/python /usr/local/bin/python3 -E -s harness/cluster/gate_selftest.py --bin $(harness/cluster/gate.sh bin host)'",
+                  "commit": "1ab032f681c6d960c5017901758613f253109d61",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "inputs": [
+                    "CMakeLists.txt",
+                    "cmake/**",
+                    "contrib/**",
+                    "src/**",
+                    "config.h.in",
+                    "package_config.h.in",
+                    "harness/cluster/gate.sh",
+                    "harness/cluster/gate_linux.sh",
+                    "harness/env.sh",
+                    "harness/cluster/run.sh",
+                    "harness/cluster/gate_faults.py",
+                    "harness/cluster/cluster.py",
+                    "harness/cluster/gate_selftest.py",
+                    "harness/cluster/gate_stalejournal_probe.py"
+                  ],
+                  "job": "261231-213135-7063f0",
+                  "level": "light",
+                  "seconds": 841.6,
+                  "state": "done",
+                  "what": "A2 gate_selftest, all 12 modes (buildkey included) at the converge increment, host build 261231-213104-51ba62"
+                }
+              ],
+              "kind": "defect",
+              "reproduced": false
+            },
+            "C9": {
+              "jobs": [
+                {
+                  "cmd": "sh -c 'harness/cluster/gate.sh faults --help >/dev/null 2>&1; FAULTLAB_PYTHON=$PWD/harness/cluster/.faultlab/python /usr/local/bin/python3 -E -s harness/cluster/gate_selftest.py --bin $(harness/cluster/gate.sh bin host)'",
+                  "commit": "1ab032f681c6d960c5017901758613f253109d61",
+                  "exit": 0,
+                  "host": "kronuz",
+                  "inputs": [
+                    "CMakeLists.txt",
+                    "cmake/**",
+                    "contrib/**",
+                    "src/**",
+                    "config.h.in",
+                    "package_config.h.in",
+                    "harness/cluster/gate.sh",
+                    "harness/cluster/gate_linux.sh",
+                    "harness/env.sh",
+                    "harness/cluster/run.sh",
+                    "harness/cluster/gate_faults.py",
+                    "harness/cluster/cluster.py",
+                    "harness/cluster/gate_selftest.py",
+                    "harness/cluster/gate_stalejournal_probe.py"
+                  ],
+                  "job": "261231-213135-7063f0",
+                  "level": "light",
+                  "seconds": 841.6,
+                  "state": "done",
+                  "what": "A2 gate_selftest, all 12 modes (buildkey included) at the converge increment, host build 261231-213104-51ba62"
+                }
+              ],
+              "kind": "gap",
+              "reproduced": false
+            }
+          },
+          "note": "",
+          "review": "184c0750e2552ed99fc34af3d133ca77776736ce",
+          "reviewed": "b2ad6664efd3774aedfac8de8ae184ca1909b090",
+          "verdict": "CHANGES"
+        },
         "design": {
           "at": "2026-12-31T22:03:52",
           "base": "cd2f68a576db39152d5e945e037918cf5fd8fc27",
@@ -28674,7 +28930,7 @@
       "risk": "critical",
       "status": "review",
       "title": "The release's cluster gate",
-      "updated": "2026-12-31T22:03:52",
+      "updated": "2026-12-31T22:06:04",
       "worktree": "../Xapiand-wt/xapiand/cluster-gate"
     },
     "cluster-gate-rows": {
