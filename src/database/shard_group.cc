@@ -23,6 +23,7 @@
 #include "database/shard_group.h"
 
 #include <algorithm>               // for std::max, std::find
+#include <cerrno>                  // for ESTALE
 #include <chrono>                  // for std::chrono
 #include <condition_variable>      // for std::condition_variable
 #include <cstdlib>                 // for std::getenv, std::strtoull
@@ -197,9 +198,10 @@ read_stored(kronuz::journal::IO& directory, std::uint8_t type, std::uint64_t vol
 	try {
 		file = directory.open_existing_read_only(std::string(strata::group::bundle_detail::prefix) + volume_name(volume));
 	} catch (const std::system_error& exc) {
-		// completion's answer for a name that kept moving or left: a retry reads a fresh view (a 503).
-		if (exc.code() == std::errc::no_such_file_or_directory) {
-			throw engine::Error(engine::errc::not_available, "A stored blob's volume moved under the read", exc.what());
+		// completion's answer for a name that kept moving past its reopens: a retry reads the new inode (a 503).
+		// An absent volume (ENOENT) is lost data and keeps its logged 500.
+		if (exc.code() == std::error_condition(ESTALE, std::generic_category())) {
+			throw engine::Error(engine::errc::not_available, "A stored blob's volume kept moving under the read", exc.what());
 		}
 		throw;
 	}

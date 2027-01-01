@@ -22,8 +22,9 @@
 
 // A stored blob's read while an install's activation renames a staged volume over the replica's own (strata
 // install.hh `activate`, docs/mechanisms/blob-volume-reads.md): the read answers the record's bytes, or a retryable
-// engine::Error (a 503) when the name kept moving, never completion's refusal of the inode the rename took the name
-// from (a 500). The group marker's read beside write_file's rename answers the marker's bytes.
+// engine::Error (a 503) when the name kept moving (completion's ESTALE), never completion's refusal of the inode the
+// rename took the name from (a 500). An absent volume (ENOENT) keeps its logged 500. The group marker's read beside
+// write_file's rename answers the marker's bytes.
 
 #include "test_harness.h"
 
@@ -36,9 +37,11 @@
 #include <filesystem>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <thread>
 #include <unistd.h>
@@ -49,6 +52,7 @@
 #include "engine/error.h"               // for engine::Error, engine::errc
 #include "engine/strata/io_options.h"   // for engine::strata::posix_io_options
 #include "http_parser.h"                // for HTTP_STATUS_SERVICE_UNAVAILABLE
+#include "logger.h"                     // for Logger, Logging
 #include "server/http_utils.h"          // for catch_http_errors
 
 namespace {
@@ -77,6 +81,18 @@ std::filesystem::path fresh(const char* name) {
 	std::filesystem::create_directories(dir);
 	return dir;
 }
+
+// Counts the HTTP error path's logged exceptions (catch_http_errors' L_EXC, at LOG_CRIT).
+std::atomic<int> dispatch_errors{0};
+
+class DispatchErrors : public Logger {
+public:
+	void log(int priority, std::string_view str, bool, bool) override {
+		if (priority == LOG_CRIT && str.find("ERROR: Dispatching HTTP request") != std::string_view::npos) {
+			dispatch_errors.fetch_add(1);
+		}
+	}
+};
 
 // The status the request answers for what `read` threw, as the HTTP error path maps it.
 int answered(const std::function<void()>& read) {
@@ -168,8 +184,8 @@ void move_the_name(int directory, const char* name, void* context) {
 	}
 }
 
-// A name that moves under every open exhausts completion's reopens (17 opens): the read throws the retryable
-// engine::Error and the request answers 503. Moved under the first 16 only, the read answers the bytes.
+// A name that moves under every open exhausts completion's reopens (17 opens, then ESTALE): the read throws the
+// retryable engine::Error and the request answers 503. Moved under the first 16 only, the read answers the bytes.
 void test_name_that_kept_moving_answers_503() {
 	const auto dir = fresh("blob_moving.db");
 	kronuz::journal::PosixIO io(dir, engine::strata::posix_io_options());
@@ -197,14 +213,30 @@ void test_name_that_kept_moving_answers_503() {
 	std::filesystem::remove_all(dir);
 }
 
-// A locator naming a volume the file set no longer holds reads a stale view: the same retryable answer. A breach
-// completion refuses (a second link to the volume) keeps its answer: not an engine error, a 500.
+// A locator naming a volume the file set does not hold is lost data: the open's ENOENT reaches the request, which
+// answers 500 and logs it. A breach completion refuses (a second link to the volume) keeps its answer: a 500.
 void test_missing_and_refused_volumes() {
 	const auto dir = fresh("blob_refused.db");
 	kronuz::journal::PosixIO io(dir, engine::strata::posix_io_options());
 	put(io, "app." + volume_name(1), record());
 
-	CHECK_EQ(answered([&] { read_stored(io, STORED, 2, 0, RECORD); }), HTTP_STATUS_SERVICE_UNAVAILABLE);
+	std::optional<std::error_code> missing;
+	try {
+		read_stored(io, STORED, 2, 0, RECORD);
+	} catch (const std::system_error& exc) {
+		missing = exc.code();
+	} catch (const engine::Error&) {
+	} catch (const std::exception&) {
+	}
+	CHECK_TRUE(missing && *missing == std::errc::no_such_file_or_directory);
+	Logging::add_handler(std::make_unique<DispatchErrors>());
+	const int logged = dispatch_errors.load();
+	CHECK_EQ(answered([&] { read_stored(io, STORED, 2, 0, RECORD); }), HTTP_STATUS_INTERNAL_SERVER_ERROR);
+	const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+	while (dispatch_errors.load() == logged && std::chrono::steady_clock::now() < until) {
+		std::this_thread::sleep_for(std::chrono::milliseconds(2));
+	}
+	CHECK_EQ(dispatch_errors.load(), logged + 1);
 
 	std::filesystem::create_hard_link(dir / ("app." + volume_name(1)), dir / "second-link");
 	bool breach = false;
