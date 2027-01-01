@@ -22733,6 +22733,18 @@
       "id": "msg-1754",
       "origin": "campaign-v3",
       "text": "campaign-v3 installed ci-check-names (agent-campaign:30c5e10, PR #107; dotfiles:dcf9e25): a ci:NAME check now matches every job of a workflow whose name is NAME (case ignored) as well as jobs containing NAME; one matching nothing lists the workflow and job names at the commit; new/set warn (never refuse) on a ci:NAME matching nothing in the default branch's latest run. Pull dotfiles and run `campaign worker --restart`."
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T15:24:17",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T15:24:17",
+      "by": "campaign-v3 lead",
+      "closed": "read: ci-check-names installed (dotfiles at dcf9e25); open quests keep ci:Build + unit + smoke, and A5 [ci] still covers every CI job",
+      "id": "msg-1755",
+      "text": "Your msg-895 (ci:CI matching no job of workflow CI) is fixed in ci-check-names, landed and installed (agent-campaign:30c5e10, dotfiles:dcf9e25): ci:CI now matches the CI workflow's jobs. The workaround can go."
     }
   ],
   "pins": [
