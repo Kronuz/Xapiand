@@ -59513,6 +59513,37 @@
       "title": "Instrument fetched libraries with sanitizers",
       "updated": "2026-11-08T13:25:11"
     },
+    "propose-wait-bounded": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:CI",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "include/strata/group/group.hh",
+        "test/group/propose_token*",
+        "test/group/CMakeLists.txt",
+        "docs/mechanisms/group-*.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": "../strata",
+      "risk": "high",
+      "status": "planned",
+      "title": "A placed proposal's wait ends at its token with an unknown outcome",
+      "updated": "2027-01-01T12:07:07"
+    },
     "prospect-check-fields": {
       "accepted": {},
       "after": [],
