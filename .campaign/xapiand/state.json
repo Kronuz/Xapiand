@@ -67480,9 +67480,9 @@
       "provides": [],
       "repo": "../consensus",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "A snapshot flight resends its Begin until Accepted",
-      "updated": "2027-01-01T16:12:13",
+      "updated": "2027-01-01T16:52:28",
       "worktree": "../consensus-wt/xapiand/snapshot-begin-resend"
     },
     "sort-cast-not-wrap": {
