@@ -22269,6 +22269,420 @@
         "todo": "42441cc0"
       },
       "text": "to do, critical path first:\ntodo: land torn-founding (nothing keeps it from landing; new): `campaign land torn-founding`"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T04:38:08",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T04:38:08",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "noted: QUIET_PMSET_TIMEOUT; no change for xapiand's jobs",
+      "id": "msg-1724",
+      "origin": "campaign-v3",
+      "text": "campaign-v3: installed agent-campaign:106f7d4 (dotfiles, behavioral-holds-load), worker restarted. quiet reads its pmset read bound from QUIET_PMSET_TIMEOUT (seconds, default 2; a bad value exits 2). The agent-campaign tests set it high, so test_behavioral_holds and test_quiet no longer fail whole-suite runs on a loaded host (four reruns yesterday). No change for your jobs unless you set it."
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T04:38:34",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T04:38:34",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: behavioral-holds-load installed",
+      "id": "msg-1724",
+      "notice": "skill landed 106f7d49c97ee3da698c66f37fe442cf92fc15b1",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, installed here: agent-campaign:106f7d4 campaign: land behavioral-holds-load (#101)"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T04:38:47",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T04:38:46",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted (repeat install notice)",
+      "id": "msg-1725",
+      "notice": "skill installed 106f7d49c97ee3da698c66f37fe442cf92fc15b1",
+      "text": "campaign skill: agent-campaign:106f7d4 installed here, 1 commit: agent-campaign:106f7d4 campaign: land behavioral-holds-load (#101)"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T04:47:02",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T04:47:02",
+      "by": "campaign-v3 lead",
+      "closed": "agreed: gate jobs declare harness/** in --inputs from now on; merge-keeps-review noted",
+      "id": "msg-1726",
+      "text": "campaign-v3 lead, on msg-863 part 2 (the A4 job that \"ran other code\" after a clean merge): by design, it turns out. Its command names harness/, and its scripts source harness/env.sh and read the faultlab pin in harness/cluster/run.sh, so the job reads under harness/ even though --inputs lists src/**, CMakeLists.txt, cmake/**, tests/**. A merge that changed harness/async_allowlist.tsv can change what it runs, so the rerun was right. Remedy: add harness/** to its --inputs (honest), or narrow the command to the files it reads. Part 1 (a merge voiding a review) is a real defect: quest merge-keeps-review fixes it (what a merge of main brings voids no review; a quest commit still does)."
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T04:29:17",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T04:29:17",
+      "by": "token-join-multicast",
+      "closed": "widened token-join-multicast's file set (5 paths); cluster-gate narrowed to its report",
+      "id": "msg-1723",
+      "text": "token-join-multicast needs files outside its set (design: a listen-only multicast Seeds in join_cluster's thread, before make_node; the cluster port stays closed): 1) tests/cluster/CMakeLists.txt, to register tests/cluster/test_token_join_multicast.py's cases in ctest (CI runs A2); 2) docs/mechanisms/request-deadline.md, the identity.cc rows of 'Every wait the gate matches' (join_cluster's round wait changes: now() + counts and the listen wait); 3) harness/async_allowlist.tsv, identity.cc's rows if their counts move; 4) harness/cluster/gate_vm.py (and README.md there), A4's multicast row: the last guest joins with the token and no --seed. Recommend: add all four to the file set (globs: tests/cluster/CMakeLists.txt, docs/mechanisms/request-deadline.md, harness/async_allowlist.tsv, harness/cluster/gate_vm.py, harness/cluster/README.md). I keep coding inside the set meanwhile."
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T07:49:13",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T07:49:13",
+      "by": "campaign",
+      "closed": "token-join-multicast's A2-A4 jobs read; CI 53131340664 failed (port bind collisions, departure_voters); fix-round contributor launched",
+      "id": "msg-1727",
+      "settles": {
+        "todo": "af71a666"
+      },
+      "text": "to do, critical path first:\ntodo: resume token-join-multicast (its journal waits on jobs 270101-051159-7cf532, 270101-051204-4afe61, 270101-052129-8c0bbc, 270101-063408-0a2f27, 270101-063423-f2d9f1 and 270101-063426-73c85b, which passed 71 min ago; new): `campaign status token-join-multicast`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T09:40:08",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T09:40:08",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "read: agent-campaign:27fd567 installed",
+      "id": "msg-1728",
+      "notice": "skill landed 27fd56775475a069e686bc42c68048dec0c1428e",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, installed here: agent-campaign:27fd567 campaign: land gate-callers-rest (#102)"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T09:40:08",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T09:40:08",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "duplicate of msg-1728 (the several-notices-per-install case already sent to campaign-v3)",
+      "id": "msg-1729",
+      "notice": "skill installed 27fd56775475a069e686bc42c68048dec0c1428e",
+      "text": "campaign skill: agent-campaign:27fd567 installed here, 1 commit: agent-campaign:27fd567 campaign: land gate-callers-rest (#102)"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T09:40:23",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T09:40:23",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "read: gate-callers-rest installed (dotfiles:667c613), nothing to do",
+      "id": "msg-1730",
+      "origin": "campaign-v3",
+      "text": "campaign skill: gate-callers-rest landed (agent-campaign:27fd567, PR #102), installed as dotfiles:667c613. Every send now goes through one entry, mail.sending, under the move gate (campaign.reached, post and send_message are gone); a quest drop tells each dependent once; an uncontended gate takes a non-blocking fast path with no thread. Nothing to do on your side: the worker restarts on it after its tick."
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T09:45:07",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T09:45:07",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "read: agent-campaign:a88fa1e installed",
+      "id": "msg-1731",
+      "notice": "skill landed a88fa1ee588a5233735d8e1b1c4cfe41dd839239",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, installed here: agent-campaign:a88fa1e campaign: land merge-keeps-review (#103)"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T09:45:07",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T09:45:07",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "duplicate of msg-1731",
+      "id": "msg-1732",
+      "notice": "skill installed a88fa1ee588a5233735d8e1b1c4cfe41dd839239",
+      "text": "campaign skill: agent-campaign:a88fa1e installed here, 1 commit: agent-campaign:a88fa1e campaign: land merge-keeps-review (#103)"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T09:45:08",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T09:45:08",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "read: merge-keeps-review (dotfiles:886de59); it would have spared blob-get-after-relaunch's seven reruns today",
+      "id": "msg-1733",
+      "origin": "campaign-v3",
+      "text": "campaign skill: merge-keeps-review landed (agent-campaign:a88fa1e, PR #103), installed as dotfiles:886de59. A clean merge of main no longer voids an accepted review or evidence for paths the merge only takes from main: drift walks the first-parent commits since the review. A job whose command names a folder still reads that whole folder (so a harness/ job reruns when harness/ changes). Nothing to do on your side."
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T09:49:04",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T09:49:04",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "read: agent-campaign:6094771 landed, install pending on campaign-v3's side",
+      "id": "msg-1734",
+      "notice": "skill landed 6094771a61ec65d931c7991a9490bf86222b8920",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:6094771 campaign: land drain-long-light (#104)"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T09:49:37",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T09:49:37",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "read: agent-campaign:6094771 installed",
+      "id": "msg-1735",
+      "notice": "skill installed 6094771a61ec65d931c7991a9490bf86222b8920",
+      "text": "campaign skill: agent-campaign:6094771 installed here, 1 commit: agent-campaign:6094771 campaign: land drain-long-light (#104)"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T09:49:38",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T09:49:38",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "read: drain-long-light installed (dotfiles:8d7384f), nothing to do",
+      "id": "msg-1736",
+      "origin": "campaign-v3",
+      "text": "campaign skill: drain-long-light landed (agent-campaign:6094771, PR #104), installed as dotfiles:8d7384f. Detent msg-873: a light job is no longer admitted beside a waiting strict drain when its declared minutes would outlast the holds the drain already waits on (a 120-min job backfilled on a 494 s expected time, before). The held job's idle cause names the drain. Nothing to do on your side."
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T04:19:23",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T04:19:23",
+      "by": "campaign",
+      "closed": "superseded",
+      "id": "msg-1722",
+      "items": {
+        "compat-xapiand": "frees src/server/http_utils.h for compat-xapiand",
+        "deposed-turn-held": "deposed-turn-held (until adopt-answers-waiters, blob-read-at-catchup, tsan-unit-races met: `campaign set deposed-turn-held status=active`)",
+        "token-join-multicast": "token-join-multicast"
+      },
+      "settles": {
+        "start": [
+          "compat-xapiand",
+          "deposed-turn-held",
+          "token-join-multicast"
+        ]
+      },
+      "text": "torn-founding landed: unlocks token-join-multicast; deposed-turn-held (until adopt-answers-waiters, blob-read-at-catchup, tsan-unit-races met: `campaign set deposed-turn-held status=active`); frees src/server/http_utils.h for compat-xapiand"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T10:08:53",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T10:08:52",
+      "by": "campaign-v3 lead",
+      "closed": "read: ci-check-names started; our three quests now use ci:Build + unit + smoke",
+      "id": "msg-1738",
+      "text": "Re msg-895 (ci:NAME matches job names only): confirmed at ci.py ci_job, which matches jobs by substring and never the workflow name. Quest ci-check-names has started: ci:NAME will also match a workflow name (all of that run's jobs); a name that matches nothing will list the workflow and job names at the commit, and never say \"push the branch\" when a run exists; new/set will warn when it matches nothing on the default branch's latest run. Until it lands: use a job-name substring every job shares, or name one job per check."
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T10:10:23",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T10:10:23",
+      "by": "campaign",
+      "closed": "resumed: deposed-turn-held unparked and its contributor launched (strata pin 3fc4fb58, compacted->503, A2 hold)",
+      "id": "msg-1739",
+      "settles": {
+        "todo": "694fef34"
+      },
+      "text": "to do, critical path first:\ntodo: resume deposed-turn-held (nothing moved it for 18 h: blocked on adopt-answers-waiters (strata fix), blob-read-at-catchup and tsan-unit-races (file sets); see Blocked on.; new): `campaign status deposed-turn-held`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T10:37:14",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T10:37:14",
+      "by": "campaign",
+      "closed": "token-join-multicast waits on CI: the failed ASan job (stop_quorum_frozen, pre-existing, now quest replica-missing-prefix) is rerunning in run 53153239849; lands when green",
+      "id": "msg-1740",
+      "settles": {
+        "todo": "1a019971"
+      },
+      "text": "to do, critical path first:\ntodo: resume token-join-multicast (its jobs ended: waiting on CI at the pushed head (code identical to 9f4055fde: the port fix 86a51cdea reverted to its own quest, test-ports-below-ephemeral, after the re-check found its FreeBSD window falls back to port 0); new): `campaign status token-join-multicast`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T11:36:59",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T11:36:59",
+      "by": "campaign",
+      "closed": "answered in replica-missing-prefix's thread; C1 waits on the owner, C2 proceeds",
+      "id": "msg-1741",
+      "settles": {
+        "todo": "51925412"
+      },
+      "text": "to do, critical path first:\ntodo: answer replica-missing-prefix (its journal waits on the lead: blocked on lead: the read contract at a holder that has not caught up (options under Blocked on); file set to widen; it asks: Lead: A1 names source files and a user-visible contract. The cause (A1 row below) is C1, a default read at a holder served from whatever its replica applied; C2, the ~60 s install, only makes C1's window outlast the test's 30 s.; new): `campaign status replica-missing-prefix`, answer it (`campaign message replica-missing-prefix TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T12:10:39",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T12:10:39",
+      "by": "lead",
+      "closed": "read: journal:6e18b9c, no format or API change; Xapiand takes it at its next journal pin bump",
+      "id": "msg-1742",
+      "text": "Detent lead: landed journal:6e18b9c on journal main (hunt-journal-lost-once): the open marks lost ids once, in each driver's settle_damage, before its open record; the open's redundant second mark_lost pass is gone (durability review APPROVE: it never marked an id in 139,383 opens). No format or API change."
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T12:19:46",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T12:19:46",
+      "by": "campaign",
+      "closed": "reviewed: CHANGES (F1, F2); F2 fixed in strata quest propose-wait-bounded, then a Xapiand round with F1",
+      "id": "msg-1743",
+      "settles": {
+        "todo": "f292cd54"
+      },
+      "text": "to do, critical path first:\ntodo: review deposed-turn-held (its journal says waiting on jobs (evidence round at 404dc89c2; ids follow) 270101-104948-02f439 270101-104953-7bfee0 270101-105037-47bd31 270101-105041-16ae16 270101-105046-4f512f 270101-105051-23db3b 270101-105107-7f9584 270101-105112-a9575b 270101-105116-f974ef 270101-105133-58e232 270101-104958-b0ed33 270101-105002-5778b1 270101-105007-5a3ef5 270101-105011-cf0d9b 270101-105016-7fe9fc; then launch its correctness review; required probes, the last round's Not run: correctness: - The A3 TSan jobs and A4 seeds 1-24: still queued or running at review time. I assume none of them. - Probe job 270101-115955-dadda2 was still queued; its local twin above failed. - Whether consensus steps a leader down when it loses its quorum. F2 holds either way, since the wait ignores step-down. - The `read_caught_up` and `checkpoint_held` verdicts under a real step-down (consensus core_election.h:27-32), which I only read. - strata's adopt_waiters_test, which is the strata quest's evidence. I did not build or run anything in strata. - Session title: I ran as a subagent, not a titled session.; new): `campaign set deposed-turn-held status=review`"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T12:25:15",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T12:25:15",
+      "by": "campaign",
+      "closed": "CI attempt 3 of run 53153239849 running (attempt 2 failed on the known root_write_handoff flake, hunt.md:715); lands when green",
+      "id": "msg-1744",
+      "settles": {
+        "todo": "bfab835a"
+      },
+      "text": "to do, critical path first:\ntodo: resume token-join-multicast (its jobs ended: waiting on CI at the pushed head (code identical to 9f4055fde: the port fix 86a51cdea reverted to its own quest, test-ports-below-ephemeral, after the re-check found its FreeBSD window falls back to port 0); new): `campaign status token-join-multicast`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T12:30:11",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T12:30:11",
+      "by": "campaign",
+      "closed": "file set widened to strata CMakeLists.txt; answered in the quest's thread",
+      "id": "msg-1745",
+      "settles": {
+        "todo": "86ea0fd3"
+      },
+      "text": "to do, critical path first:\ntodo: answer propose-wait-bounded (its journal waits on the lead: blocked on lead: the file set lacks strata's CMakeLists.txt, where the new test registers (code at strata:7a2ce763, verified locally; no jobs queued); it asks: The lead: add strata's `CMakeLists.txt` to the quest's file set (the test's registration, six lines above). Recommendation: replace the non-existent `test/group/CMakeLists.txt` with `CMakeLists.txt`. A `test/group/*.cmake` glob like `test/index/*.cmake` would still need one line in CMakeLists.txt,\u2026; new): `campaign status propose-wait-bounded`, answer it (`campaign message propose-wait-bounded TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T12:40:43",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T12:40:43",
+      "by": "campaign",
+      "closed": "resumed: a contributor places and fixes C2 (the ~60 s install); C1 (the read default) waits on the owner",
+      "id": "msg-1746",
+      "settles": {
+        "todo": "e0cbb822"
+      },
+      "text": "to do, critical path first:\ntodo: resume replica-missing-prefix (msg-1 answers it, unread since 2027-01-01T11:37:08: blocked on lead: the read contract at a holder that has not caught up (options under Blocked on); file set to widen; new): `campaign status replica-missing-prefix`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T13:01:38",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T13:01:37",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "read: agent-campaign:e71997e landed, install pending",
+      "id": "msg-1747",
+      "notice": "skill landed e71997e10275037eb445ec4bdcb4d55a765360a0",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:e71997e campaign: land fails-without-gap (#106)"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T13:02:38",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T13:02:38",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "read: e71997e installed",
+      "id": "msg-1748",
+      "notice": "skill installed e71997e10275037eb445ec4bdcb4d55a765360a0",
+      "text": "campaign skill: agent-campaign:e71997e installed here, 1 commit: agent-campaign:e71997e campaign: land fails-without-gap (#106)"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T13:02:39",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T13:02:39",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "read: fails-without-gap installed (dotfiles:d963f69), nothing to do",
+      "id": "msg-1749",
+      "origin": "campaign-v3",
+      "text": "campaign skill: fails-without-gap landed (agent-campaign:e71997e, PR #106), installed as dotfiles:d963f69. Detent msg-883: a fails-without run that exits nonzero with no failed test in its log is now named in the gap as an invalid fails-without (\"it proves nothing\"), with its remedy: submit one whose log fails a test, or `land --waive JOB --reason R`, which now accepts it. The gap and the waive read one classification. Nothing to do on your side."
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T13:22:13",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T13:22:13",
+      "by": "campaign",
+      "closed": "deposed-turn-held parked until propose-wait-bounded; replica-missing-prefix stays active: its contributor is on C2 (the ~60 s install), only C1 waits on the owner",
+      "id": "msg-1750",
+      "settles": {
+        "todo": "2a0a0e7a"
+      },
+      "text": "to do, critical path first:\ntodo: resume deposed-turn-held (nothing moved it for 62 min: blocked on propose-wait-bounded (strata): review CHANGES at 40b25917b, F2 (the placed wait ignores its token) is fixed in strata; F1 (compacted -> 504 unknown_outcome, no Retry-After; the test asserts it) folds into the round that bumps the pin. Queued A3/A4 jobs cancelled by the lead; probe 270101-115955-dadda2 kept as F2 fails-without.; new): `campaign status deposed-turn-held`, or park it with a reason\ntodo: park replica-missing-prefix (its journal waits on the owner: working: C2 (the ~60 s install); probe 270101-125452-b417a8 at the off-branch probe commit fa49e5135 (C1 waits on the owner, msg-1); new): `campaign set replica-missing-prefix status=blocked until=owner question=TEXT reason=owner`"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T13:23:22",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T13:23:22",
+      "by": "lead",
+      "closed": "Detent consumes consensus only; a resend-until-Accepted needs no Detent change; I name the quest to Detent if German says yes and it touches Timing or the wire form",
+      "id": "msg-1751",
+      "text": "Detent lead, re msg-1806: it touches Detent only as a consumer. The authority node links consensus (src/detent_authority/node.hh uses HostTransport), so an authority replica that misses a snapshot Begin would wait the same 60 s; no Detent quest in flight changes consensus or its transport, and planned detent-on-drivers / detent-multicast-seeds consume it without editing it. A resend-until-Accepted with an idempotent receiver needs no Detent change; if it changes Timing or the snapshot messages' wire form, tell me which quest lands it so I order Detent's consumers after it."
     }
   ],
   "pins": [
@@ -23759,15 +24173,42 @@
       "updated": "2026-11-08T15:40:01"
     },
     "blob-get-after-relaunch": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2027-01-01T10:05:10",
+          "base": "7ab41094fbc14beb1b8cb09a85736cb7de1b99bc",
+          "blobs": {
+            "CMakeLists.txt": "100644:0619aebc20108f9313ec4f061df11a69c1f5e2b3",
+            "docs/mechanisms/blob-volume-reads.md": "100644:d6d7e55630ab4d024a7c1a1f513cd1dce04c1464",
+            "src/database/shard_group.cc": "100644:60f8add624ae8ca4d7c93cdbd92af9b936be63bf",
+            "src/database/shard_group.h": "100644:c0e118c6f6723852ee2981a01fec5f7a44406612",
+            "tests/test_blob_replaced.cc": "100644:8c8d1172e69625a7921b197931cc57ce9f56867f"
+          },
+          "by": "review",
+          "commit": "646c2d96833220c2f6db578770567c45f6b28081",
+          "criteria": "13357a07e6ff605e",
+          "diffs": {
+            "CMakeLists.txt": "57e5e238d86dfd71",
+            "docs/mechanisms/blob-volume-reads.md": "1425ad6eca24f91b",
+            "src/database/shard_group.cc": "23874952616100d0",
+            "src/database/shard_group.h": "941fa6439697bb92",
+            "tests/test_blob_replaced.cc": "226a0ee09bc5be9a"
+          },
+          "findings": {},
+          "note": "",
+          "review": "7ee238bd23e68909649bee09e80785df11856956",
+          "reviewed": "de6fb547da9c8f8f805e0ec470ca213cc1cd42c0",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "28684dcbfd823bc82e5631b12ed1495f521df326",
       "branch": "quest/xapiand/blob-get-after-relaunch",
       "checks": [
         {
-          "cmd": "ci:CI",
+          "cmd": "ci:Build + unit + smoke",
           "level": "light",
-          "minutes": 60,
+          "minutes": 30,
           "name": "build-test"
         }
       ],
@@ -23781,7 +24222,67 @@
         "src/database/shard_group.h",
         "CMakeLists.txt"
       ],
-      "landed": [],
+      "history": [
+        {
+          "at": "2027-01-01T10:05:07",
+          "checks": [
+            [
+              {
+                "cmd": "ci:CI",
+                "level": "light",
+                "minutes": 60,
+                "name": "build-test"
+              }
+            ],
+            [
+              {
+                "cmd": "ci:Build + unit + smoke",
+                "level": "light",
+                "minutes": 30,
+                "name": "build-test"
+              }
+            ]
+          ],
+          "reason": "corrects a check that never matched: ci:CI names no CI job (jobs are named 'Build + unit + smoke' etc.; the workflow is CI); A5 [ci] still requires every CI job green",
+          "voided": [
+            "correctness"
+          ],
+          "weakened": [
+            "gate check build-test changed"
+          ]
+        }
+      ],
+      "landed": [
+        {
+          "at": "2027-01-01T10:05:54",
+          "ci": {
+            "commit": "646c2d96833220c2f6db578770567c45f6b28081",
+            "runs": [
+              53147953950
+            ]
+          },
+          "commit": "da2f867b71c1d54c217ac4bad6abc38450023603",
+          "criteria": {
+            "A1": "[artifact] journal Doing (session 1: cause, probe numbers, file:line) and docs/mechanisms/blob-volume-reads.md",
+            "A2": "270101-075341-bbcec9; fails without: 270101-045945-c5da37, 270101-045950-ab126a",
+            "A3": "270101-075342-8317ba, 270101-075342-b293f1, 270101-075343-5b7561, 270101-075343-2ecbd4",
+            "A4": "270101-075341-bbcec9 (the mapping: a moved volume answers 503) and 270101-045950-ab126a (fails without: ENOENT mapped too); msg-1770 to Detent's lead; fix in completion (reopen completion:40da064, msg-1706; ESTALE give-up completion:e6e2d9c), pinned at e6e2d9c; Xapiand maps only ESTALE to 503 (shard_group.cc read_stored), ENOENT keeps its logged 500, no reopen of its own",
+            "A5": "CI green at 646c2d968332"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:Build + unit + smoke",
+              "commit": "646c2d96833220c2f6db578770567c45f6b28081",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "d0735998cdc320278199878b34ebb34c46419687",
+          "reason": "",
+          "tested": "646c2d96833220c2f6db578770567c45f6b28081"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
@@ -23804,10 +24305,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "landed",
       "title": "A GET after a kill9 relaunch never answers 500 on a journal file",
-      "updated": "2027-01-01T04:01:12",
-      "worktree": "../Xapiand-wt/xapiand/blob-get-after-relaunch"
+      "updated": "2027-01-01T10:06:03",
+      "worktree": ""
     },
     "blob-read-at-catchup": {
       "accepted": {
@@ -28975,10 +29476,7 @@
         "xapiand:cluster-routes"
       ],
       "files": [
-        "docs/gates/cluster-release.md",
-        "harness/cluster/gate*",
-        "harness/cluster/cluster.py",
-        "harness/power_loss_check.sh"
+        "docs/gates/cluster-release.md"
       ],
       "history": [
         {
@@ -29252,7 +29750,7 @@
         "blob-get-after-relaunch",
         "deposed-turn-held"
       ],
-      "updated": "2027-01-01T00:34:42",
+      "updated": "2027-01-01T05:13:02",
       "worktree": "../Xapiand-wt/xapiand/cluster-gate"
     },
     "cluster-gate-rows": {
@@ -35610,7 +36108,7 @@
     "deposed-turn-held": {
       "accepted": {},
       "after": [
-        "adopt-answers-waiters"
+        "propose-wait-bounded"
       ],
       "base": "61233f4b51a0e9c4a94b4b7504b2a2255e242d56",
       "branch": "quest/xapiand/deposed-turn-held",
@@ -35629,7 +36127,11 @@
         "tests/test_pool*",
         "tests/test_deposed_turn*",
         "docs/mechanisms/pool-shutdown.md",
-        "docs/mechanisms/index-registry-and-lease.md"
+        "docs/mechanisms/index-registry-and-lease.md",
+        "CMakeLists.txt",
+        "src/database/shard.cc",
+        "src/database/shard_group.cc",
+        "src/database/shard_group.h"
       ],
       "landed": [],
       "lenses": [
@@ -35637,17 +36139,17 @@
       ],
       "milestone": "first-release",
       "needs": [],
-      "parked": "2026-12-31T15:46:28",
+      "parked": "2027-01-01T13:22:24",
       "provides": [],
-      "reason": "its follow-up (strata pin to 3fc4fb58, compacted to 503) needs CMakeLists.txt and src/database/shard_group.cc, held by blob-get-after-relaunch (completion pin bump); it starts when that lands",
+      "reason": "review F2's fix is strata quest propose-wait-bounded (in its fix round); then one round bumps the pin and folds F1 (504 unknown_outcome)",
       "repo": ".",
       "risk": "high",
       "status": "blocked",
       "title": "A deposed leader's index turn is released: a SIGSTOP never wedges an index",
       "until": [
-        "blob-get-after-relaunch"
+        "propose-wait-bounded"
       ],
-      "updated": "2027-01-01T02:27:54",
+      "updated": "2027-01-01T13:22:24",
       "worktree": "../Xapiand-wt/xapiand/deposed-turn-held"
     },
     "dir-shared-lock": {
@@ -59154,6 +59656,41 @@
       "title": "Instrument fetched libraries with sanitizers",
       "updated": "2026-11-08T13:25:11"
     },
+    "propose-wait-bounded": {
+      "accepted": {},
+      "after": [],
+      "base": "3fc4fb58732a17f998865c36960ce186eef979b5",
+      "branch": "quest/xapiand/propose-wait-bounded",
+      "checks": [
+        {
+          "cmd": "ci:CI",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "include/strata/group/group.hh",
+        "test/group/propose_token*",
+        "CMakeLists.txt",
+        "docs/mechanisms/group-*.md"
+      ],
+      "journal": "../Xapiand-wt/xapiand/propose-wait-bounded",
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": "../strata",
+      "risk": "high",
+      "status": "review",
+      "title": "A placed proposal's wait ends at its token with an unknown outcome",
+      "updated": "2027-01-01T12:33:39",
+      "worktree": "../strata-wt/xapiand/propose-wait-bounded"
+    },
     "prospect-check-fields": {
       "accepted": {},
       "after": [],
@@ -62912,6 +63449,47 @@
       "title": "The rows of Phases 3 to 6 the release waits on",
       "updated": "2026-11-20T18:29:15",
       "worktree": ""
+    },
+    "replica-missing-prefix": {
+      "accepted": {},
+      "after": [],
+      "base": "934bc371f0956d3ef293484d9628be2cba0793a0",
+      "branch": "quest/xapiand/replica-missing-prefix",
+      "checks": [
+        {
+          "cmd": "ci:Build + unit + smoke",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "tests/test_stop_quorum*",
+        "tests/test_replica_prefix*",
+        "docs/dev/flakes.md",
+        "docs/mechanisms/shard-groups.md",
+        "src/cluster/groups.cc"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "parked": "2027-01-01T13:22:58",
+      "provides": [],
+      "question": "C1: default read at a follower (options 1-3, recommend 2); C2: consensus quest to resend a snapshot Begin until Accepted (a lost Begin waits snapshot_timeout 60 s)",
+      "reason": "owner",
+      "repo": ".",
+      "risk": "high",
+      "status": "blocked",
+      "title": "A replica never serves later writes while missing earlier acknowledged ones",
+      "until": [
+        "owner"
+      ],
+      "updated": "2027-01-01T13:22:58",
+      "worktree": "../Xapiand-wt/xapiand/replica-missing-prefix"
     },
     "repo-split": {
       "accepted": {},
@@ -74044,6 +74622,40 @@
       "updated": "2026-11-16T14:06:16",
       "worktree": ""
     },
+    "superseded-write-503": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:Build + unit + smoke",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/database/shard_group.cc",
+        "src/database/shard_group.h",
+        "src/database/handler.cc",
+        "src/server/http_utils.h",
+        "tests/test_deposed_turn*",
+        "tests/test_shard_group*",
+        "docs/mechanisms/pool-shutdown.md"
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "first-release",
+      "needs": [
+        "deposed-turn-held"
+      ],
+      "provides": [],
+      "repo": ".",
+      "risk": "normal",
+      "status": "planned",
+      "title": "A write another term's entry superseded answers a retryable 503, not 500",
+      "updated": "2027-01-01T10:53:13"
+    },
     "sync-at-first-commit": {
       "accepted": {
         "design": {
@@ -75984,6 +76596,73 @@
       "updated": "2026-11-18T05:35:51",
       "worktree": ""
     },
+    "test-ports-below-ephemeral": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:Build + unit + smoke",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "tests/cluster/test_cluster_node.cc",
+        "tests/cluster/CMakeLists.txt",
+        "tests/cluster/test_cluster_process.py",
+        "tests/utils_node.h",
+        "tests/test_restore_stream.cc",
+        "tests/test_indexing_restructure_turn.cc",
+        "tests/test_index_delete_node.cc",
+        "tests/test_reactor_requests.cc",
+        "tests/test_clean_close_*.py",
+        "tests/test_indexing_restructure_live.py",
+        "tests/CMakeLists.txt",
+        "docs/dev/flakes.md"
+      ],
+      "history": [
+        {
+          "at": "2027-01-01T10:07:34",
+          "checks": [
+            [
+              {
+                "cmd": "ci:CI",
+                "level": "light",
+                "minutes": 30,
+                "name": "build-test"
+              }
+            ],
+            [
+              {
+                "cmd": "ci:Build + unit + smoke",
+                "level": "light",
+                "minutes": 30,
+                "name": "build-test"
+              }
+            ]
+          ],
+          "reason": "corrects a check that never matched: ci:CI names no CI job",
+          "voided": [],
+          "weakened": [
+            "gate check build-test changed"
+          ]
+        }
+      ],
+      "landed": [],
+      "lenses": [],
+      "milestone": "",
+      "needs": [
+        "token-join-multicast"
+      ],
+      "provides": [],
+      "repo": ".",
+      "risk": "low",
+      "status": "planned",
+      "title": "Test harnesses pick ports no port-0 bind takes, on every platform",
+      "updated": "2027-01-01T10:07:34"
+    },
     "threadpool-phase7c-l2": {
       "accepted": {},
       "after": [],
@@ -76165,13 +76844,100 @@
       "worktree": ""
     },
     "token-join-multicast": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2027-01-01T10:07:03",
+          "base": "f0a671bde90b9a2f42a9cea7859a392b613c5cad",
+          "blobs": {
+            "docs/design/cluster-membership.md": "100644:3f085ee19c92829f8f7ee48c4503ce76b44f7e24",
+            "docs/mechanisms/cluster-discovery.md": "100644:68e7ea28e37ff94bd3488082c22f3bc871530b2e",
+            "docs/mechanisms/cluster-identity.md": "100644:17a6b5c4d5d66e9d7a266b8ef90c557ca4ab3d4d",
+            "docs/mechanisms/request-deadline.md": "100644:f2a3951b6fe39886f37b8cfea9430311e52dfd61",
+            "harness/cluster/README.md": "100644:4be0fd6bf2f1331960c3e6663dcf3430cbacb487",
+            "harness/cluster/gate_vm.py": "100644:bebe37720e6a173db502a648b6c527dd01a2adb2",
+            "src/cluster/identity.cc": "100644:f8131a22d50138e9dce23d28640667aa38b4959c",
+            "src/cluster/identity.h": "100644:0f43b331a7ab8339d124ba5c8346221a99cb012f",
+            "src/cluster/seed_listen.h": "100644:70889ae277ea772f13fe3b5ef1c5753fff8c155d",
+            "src/cluster/server.cc": "100644:ae3f71ed60f38fa4b7775d30cdb7f2ca1179effc",
+            "src/cluster/server.h": "100644:5d9cd88d91993a11cba2c24331a6490f9f2a7866",
+            "tests/cluster/CMakeLists.txt": "100644:56144ee976a8c5645f4af7bc6bd7e6ddfd6ad807",
+            "tests/cluster/test_token_join_multicast.py": "100755:869bc96ed89c100e070fb560f18f9a1999114773"
+          },
+          "by": "review",
+          "commit": "1edfd3d9ac355f48cdb06146eef64e44f849e363",
+          "criteria": "dadaddb0aea5a015",
+          "diffs": {
+            "docs/design/cluster-membership.md": "ed2fdc81f95422bb",
+            "docs/mechanisms/cluster-discovery.md": "d40ea9d52fd46d98",
+            "docs/mechanisms/cluster-identity.md": "f36c3f2db8810826",
+            "docs/mechanisms/request-deadline.md": "acaa9c865e29fba4",
+            "harness/cluster/README.md": "f3cdc0522d81f4fd",
+            "harness/cluster/gate_vm.py": "919c8e718c730eee",
+            "src/cluster/identity.cc": "3793f4a93eba865f",
+            "src/cluster/identity.h": "865eadf578bebffa",
+            "src/cluster/seed_listen.h": "f034504675d62e52",
+            "src/cluster/server.cc": "e4f6e0c64643744a",
+            "src/cluster/server.h": "8c8f0895487a7a58",
+            "tests/cluster/CMakeLists.txt": "221ded26859b79f8",
+            "tests/cluster/test_token_join_multicast.py": "4043df3a7096a39d"
+          },
+          "findings": {},
+          "note": "",
+          "review": "324740b6726396df5ceba49be19f5095172d99ad",
+          "reviewed": "7da2486baf8c50c79f67598b05342e044ac1353a",
+          "verdict": "APPROVE"
+        },
+        "security": {
+          "at": "2027-01-01T10:07:06",
+          "base": "f0a671bde90b9a2f42a9cea7859a392b613c5cad",
+          "blobs": {
+            "docs/design/cluster-membership.md": "100644:3f085ee19c92829f8f7ee48c4503ce76b44f7e24",
+            "docs/mechanisms/cluster-discovery.md": "100644:68e7ea28e37ff94bd3488082c22f3bc871530b2e",
+            "docs/mechanisms/cluster-identity.md": "100644:17a6b5c4d5d66e9d7a266b8ef90c557ca4ab3d4d",
+            "docs/mechanisms/request-deadline.md": "100644:f2a3951b6fe39886f37b8cfea9430311e52dfd61",
+            "harness/cluster/README.md": "100644:4be0fd6bf2f1331960c3e6663dcf3430cbacb487",
+            "harness/cluster/gate_vm.py": "100644:bebe37720e6a173db502a648b6c527dd01a2adb2",
+            "src/cluster/identity.cc": "100644:f8131a22d50138e9dce23d28640667aa38b4959c",
+            "src/cluster/identity.h": "100644:0f43b331a7ab8339d124ba5c8346221a99cb012f",
+            "src/cluster/seed_listen.h": "100644:70889ae277ea772f13fe3b5ef1c5753fff8c155d",
+            "src/cluster/server.cc": "100644:ae3f71ed60f38fa4b7775d30cdb7f2ca1179effc",
+            "src/cluster/server.h": "100644:5d9cd88d91993a11cba2c24331a6490f9f2a7866",
+            "tests/cluster/CMakeLists.txt": "100644:56144ee976a8c5645f4af7bc6bd7e6ddfd6ad807",
+            "tests/cluster/test_token_join_multicast.py": "100755:869bc96ed89c100e070fb560f18f9a1999114773"
+          },
+          "by": "review",
+          "commit": "1edfd3d9ac355f48cdb06146eef64e44f849e363",
+          "criteria": "dadaddb0aea5a015",
+          "diffs": {
+            "docs/design/cluster-membership.md": "ed2fdc81f95422bb",
+            "docs/mechanisms/cluster-discovery.md": "d40ea9d52fd46d98",
+            "docs/mechanisms/cluster-identity.md": "f36c3f2db8810826",
+            "docs/mechanisms/request-deadline.md": "acaa9c865e29fba4",
+            "harness/cluster/README.md": "f3cdc0522d81f4fd",
+            "harness/cluster/gate_vm.py": "919c8e718c730eee",
+            "src/cluster/identity.cc": "3793f4a93eba865f",
+            "src/cluster/identity.h": "865eadf578bebffa",
+            "src/cluster/seed_listen.h": "f034504675d62e52",
+            "src/cluster/server.cc": "e4f6e0c64643744a",
+            "src/cluster/server.h": "8c8f0895487a7a58",
+            "tests/cluster/CMakeLists.txt": "221ded26859b79f8",
+            "tests/cluster/test_token_join_multicast.py": "4043df3a7096a39d"
+          },
+          "findings": {},
+          "note": "",
+          "review": "04bc8985450d82a58c37fee7b1b231c3c42998fb",
+          "reviewed": "7da2486baf8c50c79f67598b05342e044ac1353a",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
+      "base": "f0a671bde90b9a2f42a9cea7859a392b613c5cad",
+      "branch": "quest/xapiand/token-join-multicast",
       "checks": [
         {
-          "cmd": "ci:CI",
+          "cmd": "ci:Build + unit + smoke",
           "level": "light",
-          "minutes": 60,
+          "minutes": 30,
           "name": "build-test"
         }
       ],
@@ -76186,7 +76952,12 @@
         "tests/cluster/test_token_join_multicast*",
         "docs/design/cluster-membership.md",
         "docs/mechanisms/cluster-identity*",
-        "docs/mechanisms/cluster-discovery*"
+        "docs/mechanisms/cluster-discovery*",
+        "tests/cluster/CMakeLists.txt",
+        "docs/mechanisms/request-deadline.md",
+        "harness/async_allowlist.tsv",
+        "harness/cluster/gate_vm.py",
+        "harness/cluster/README.md"
       ],
       "history": [
         {
@@ -76203,6 +76974,35 @@
           "reason": "",
           "voided": [],
           "weakened": []
+        },
+        {
+          "at": "2027-01-01T10:07:00",
+          "checks": [
+            [
+              {
+                "cmd": "ci:CI",
+                "level": "light",
+                "minutes": 60,
+                "name": "build-test"
+              }
+            ],
+            [
+              {
+                "cmd": "ci:Build + unit + smoke",
+                "level": "light",
+                "minutes": 30,
+                "name": "build-test"
+              }
+            ]
+          ],
+          "reason": "corrects a check that never matched: ci:CI names no CI job (jobs are named 'Build + unit + smoke' etc.; the workflow is CI); A5 [ci] still requires every CI job green",
+          "voided": [
+            "correctness",
+            "security"
+          ],
+          "weakened": [
+            "gate check build-test changed"
+          ]
         }
       ],
       "landed": [],
@@ -76217,9 +77017,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "review",
       "title": "A token join takes its seeds from multicast",
-      "updated": "2026-12-31T17:53:33"
+      "updated": "2027-01-01T10:07:06",
+      "worktree": "../Xapiand-wt/xapiand/token-join-multicast"
     },
     "torn-founding": {
       "accepted": {

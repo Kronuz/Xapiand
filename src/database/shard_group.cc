@@ -23,6 +23,7 @@
 #include "database/shard_group.h"
 
 #include <algorithm>               // for std::max, std::find
+#include <cerrno>                  // for ESTALE
 #include <chrono>                  // for std::chrono
 #include <condition_variable>      // for std::condition_variable
 #include <cstdlib>                 // for std::getenv, std::strtoull
@@ -193,7 +194,17 @@ stored_type(std::string_view bytes, std::string_view ct_type)
 std::string
 read_stored(kronuz::journal::IO& directory, std::uint8_t type, std::uint64_t volume, std::uint64_t offset, std::uint64_t size)
 {
-	auto file = directory.open_existing_read_only(std::string(strata::group::bundle_detail::prefix) + volume_name(volume));
+	std::unique_ptr<kronuz::journal::File> file;
+	try {
+		file = directory.open_existing_read_only(std::string(strata::group::bundle_detail::prefix) + volume_name(volume));
+	} catch (const std::system_error& exc) {
+		// completion's answer for a name that kept moving past its reopens: a retry reads the new inode (a 503).
+		// An absent volume (ENOENT) is lost data and keeps its logged 500.
+		if (exc.code() == std::error_condition(ESTALE, std::generic_category())) {
+			throw engine::Error(engine::errc::not_available, "A stored blob's volume kept moving under the read", exc.what());
+		}
+		throw;
+	}
 	std::string record(static_cast<std::size_t>(size), '\0');
 	for (std::size_t done = 0; done < record.size();) {
 		const auto got = file->read_at(offset + done, std::span<char>(record.data() + done, record.size() - done));
