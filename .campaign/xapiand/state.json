@@ -59787,7 +59787,7 @@
         "CMakeLists.txt",
         "docs/mechanisms/group-*.md"
       ],
-      "journal": "../Xapiand-wt/xapiand/propose-wait-bounded",
+      "journal": "",
       "landed": [
         {
           "at": "2027-01-01T15:04:41",
@@ -59842,8 +59842,8 @@
       "risk": "high",
       "status": "landed",
       "title": "A placed proposal's wait ends at its token with an unknown outcome",
-      "updated": "2027-01-01T15:04:46",
-      "worktree": "../strata-wt/xapiand/propose-wait-bounded"
+      "updated": "2027-01-01T15:05:20",
+      "worktree": ""
     },
     "prospect-check-fields": {
       "accepted": {},
