@@ -22,6 +22,7 @@ where CI or XAPIAND_MULTICAST_REQUIRE is set.
 
 from __future__ import annotations
 
+import math
 import os
 import re
 import secrets
@@ -37,7 +38,7 @@ from functools import partial
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import test_cluster_process as tcp  # noqa: E402 -- the process harness: Process, check, until, run_case
+import test_cluster_process as tcp  # the process harness: Process, check, until, run_case
 
 check, until, Process, free_port = tcp.check, tcp.until, tcp.Process, tcp.free_port
 
@@ -93,7 +94,14 @@ def loopback_multicast(port: int) -> str:
 def announcement(cluster: str, port: int) -> bytes:
     """A DTSD0001 datagram announcing service `xapiand` at `port` for `cluster` (32 hex digits), a fresh sender."""
     name = b"xapiand"
-    return b"DTSD0001" + bytes.fromhex(cluster) + secrets.token_bytes(16) + bytes([1, len(name)]) + name + struct.pack("<H", port)
+    return (
+        b"DTSD0001"
+        + bytes.fromhex(cluster)
+        + secrets.token_bytes(16)
+        + bytes([1, len(name)])
+        + name
+        + struct.pack("<H", port)
+    )
 
 
 class Forger:
@@ -146,7 +154,15 @@ def test_join(binary: str, root: Path) -> None:
         cid = cluster_id(one)
         token = one.create("--uses", "3")
         for i in (2, 3):
-            nodes.append(Process(binary, root, f"node{i}", ["--cluster-port", str(free_port()), "--seed", f"127.0.0.1:{port1}"], token=token))
+            nodes.append(
+                Process(
+                    binary,
+                    root,
+                    f"node{i}",
+                    ["--cluster-port", str(free_port()), "--seed", f"127.0.0.1:{port1}"],
+                    token=token,
+                )
+            )
         for p in nodes[1:]:
             check(p.ready(), f"{p.name} joins through --seed")
         check(formed(nodes), "the three apply a directory of three")
@@ -156,11 +172,20 @@ def test_join(binary: str, root: Path) -> None:
         check(four.ready(), "node4, a token and no --seed, joins and answers GET /")
         took = time.monotonic() - asked
         m = JOINED.search(four.text())
-        check(m is not None and m.group(1) == cid, f"node4 logs its join to {cid} ({m.group(0) if m else 'none'}, {took:.1f} s)")
+        check(
+            m is not None and m.group(1) == cid,
+            f"node4 logs its join to {cid} ({m.group(0) if m else 'none'}, {took:.1f} s)",
+        )
         check("no seed to ask" not in four.text(), "node4 never gives up for want of a seed")
-        check((state(four) / "ca.pem").read_bytes() == (state(one) / "ca.pem").read_bytes(), "node4's ca.pem is the cluster's CA")
+        check(
+            (state(four) / "ca.pem").read_bytes() == (state(one) / "ca.pem").read_bytes(),
+            "node4's ca.pem is the cluster's CA",
+        )
         check(formed(nodes), "all four apply a directory of four")
-        status, body = tcp.landed(lambda: tcp.http_put(four.http, "/mcast/", '{"_settings":{"number_of_shards":1,"number_of_replicas":3}}'), 30.0)
+        status, body = tcp.landed(
+            lambda: tcp.http_put(four.http, "/mcast/", '{"_settings":{"number_of_shards":1,"number_of_replicas":3}}'),
+            30.0,
+        )
         check(status in (200, 201, 204), f"PUT /mcast/ at node4 answers {status} ({body[:200]})")
         status, body = tcp.landed(lambda: tcp.http_put(four.http, "/mcast/doc1", '{"x": 1}'), 30.0)
         check(status in (200, 201, 204), f"a write at node4 lands ({status} {body[:200]})")
@@ -179,9 +204,11 @@ def gives_up(p: tcp.Process, limit: float, words: list[str], what: str) -> None:
     if code is None:
         p.stop()
     text = p.text()
-    files = sorted(f.name for f in state(p).iterdir()) if state(p).exists() else []
+    files: list[str] = sorted(f.name for f in state(p).iterdir()) if state(p).exists() else []
     check(code not in (None, 0), f"{what}: exits nonzero ({code}, {took:.1f} s)")
-    check(limit <= took < limit + 15.0, f"{what}: after its limit of {limit:g} s, within the start's slack ({took:.1f} s)")
+    check(
+        limit <= took < limit + 15.0, f"{what}: after its limit of {limit:g} s, within the start's slack ({took:.1f} s)"
+    )
     for w in words:
         check(w in text, f"{what}: names `{w}`")
     check("node.pem" not in files and "ca.pem" not in files, f"{what}: saves no certificate ({files})")
@@ -205,10 +232,24 @@ def test_off(binary: str, root: Path) -> None:
         try:
             os.environ["XAPIAND_CLUSTER_MULTICAST"] = f"{LOOPBACK}:{held.getsockname()[1]}"
             quiet = Process(binary, root, "quiet", ["--cluster-port", str(free_port())], token=token)
-            gives_up(quiet, 3.0, [f"joining {cid}: no seed to ask: multicast heard no member within 3 s", f"waiting on cluster {cid}: multicast heard no member yet"], "nothing heard")
-            os.environ["XAPIAND_CLUSTER_MULTICAST"] = f"192.0.2.1:{held.getsockname()[1]}"  # TEST-NET-1: no interface has it
+            gives_up(
+                quiet,
+                3.0,
+                [
+                    f"joining {cid}: no seed to ask: multicast heard no member within 3 s",
+                    f"waiting on cluster {cid}: multicast heard no member yet",
+                ],
+                "nothing heard",
+            )
+            # TEST-NET-1: no interface has it, so joining the group fails.
+            os.environ["XAPIAND_CLUSTER_MULTICAST"] = f"192.0.2.1:{held.getsockname()[1]}"
             gone = Process(binary, root, "unavailable", ["--cluster-port", str(free_port())], token=token)
-            gives_up(gone, 3.0, [f"joining {cid}: no seed to ask: multicast heard no member within 3 s (multicast unavailable: "], "multicast unavailable")
+            gives_up(
+                gone,
+                3.0,
+                [f"joining {cid}: no seed to ask: multicast heard no member within 3 s (multicast unavailable: "],
+                "multicast unavailable",
+            )
         finally:
             os.environ["XAPIAND_CLUSTER_MULTICAST"] = saved
             del os.environ["XAPIAND_CLUSTER_JOIN_LIMIT_MS"]
@@ -228,16 +269,28 @@ def test_forged(binary: str, root: Path) -> None:
         check(one.ready(), "node1 founds, announcing nothing")
         cid = cluster_id(one)
         token = one.create("--uses", "3")
-        nodes.append(Process(binary, root, "node2", ["--cluster-port", str(free_port()), "--seed", f"127.0.0.1:{port1}", *quiet], token=token))
+        nodes.append(
+            Process(
+                binary,
+                root,
+                "node2",
+                ["--cluster-port", str(free_port()), "--seed", f"127.0.0.1:{port1}", *quiet],
+                token=token,
+            )
+        )
         check(nodes[1].ready(), "node2 joins through --seed, announcing nothing")
         other_port = free_port()
-        other = Process(binary, root, "other", ["--cluster-port", str(other_port)])  # announces its own cluster: dropped
+        # Another cluster's founder, announcing its own cluster: the joiner's Seeds drops those.
+        other = Process(binary, root, "other", ["--cluster-port", str(other_port)])
         nodes.append(other)
         check(other.ready(), "another cluster's founder runs")
         other.create()  # its cluster port opens
         check(cluster_id(other) not in ("", cid), "with another cluster id")
         dead = free_port()  # reserved by the harness, served by no one
-        forger = Forger(int(os.environ["XAPIAND_CLUSTER_MULTICAST"].rsplit(":", 1)[1]), [announcement(cid, dead), announcement(cid, other_port)])
+        forger = Forger(
+            int(os.environ["XAPIAND_CLUSTER_MULTICAST"].rsplit(":", 1)[1]),
+            [announcement(cid, dead), announcement(cid, other_port)],
+        )
 
         asked = time.monotonic()
         joiner = Process(binary, root, "joiner", ["--cluster-port", str(free_port())], token=token)
@@ -246,19 +299,36 @@ def test_forged(binary: str, root: Path) -> None:
         def skipped() -> set[int]:
             return {int(p) for p in SKIPPED.findall(joiner.text())}
 
-        check(until(lambda: {dead, other_port} <= skipped(), 20.0), f"the joiner asks and skips both forged seeds ({sorted(skipped())})")
+        check(
+            until(lambda: {dead, other_port} <= skipped(), 20.0),
+            f"the joiner asks and skips both forged seeds ({sorted(skipped())})",
+        )
         text = joiner.text()
         check(re.search(rf"127\.0\.0\.1:{dead}: join: connect", text) is not None, "the dead port fails its connect")
-        check(re.search(rf"127\.0\.0\.1:{other_port}: join: the member is another cluster's", text) is not None, "the other cluster's member is refused before the secret goes out")
+        check(
+            re.search(rf"127\.0\.0\.1:{other_port}: join: the member is another cluster's", text) is not None,
+            "the other cluster's member is refused before the secret goes out",
+        )
         check(joiner.process.poll() is None and "no seed to ask" not in text, "the joiner keeps listening")
         files = sorted(f.name for f in state(joiner).iterdir())
         check(files == ["node.key"], f"before a verified join its state holds its join key alone ({files})")
         time.sleep(3.0)
-        per = {p: len(re.findall(rf"multicast seed skipped: 127\.0\.0\.1:{p}: ", joiner.text())) for p in (dead, other_port)}
+        per = {
+            p: len(re.findall(rf"multicast seed skipped: 127\.0\.0\.1:{p}: ", joiner.text()))
+            for p in (dead, other_port)
+        }
         spent = time.monotonic() - asked
-        check(all(n <= 6 for n in per.values()), f"each forged seed is asked again only after its backoff: {per} in {spent:.1f} s, {forger.sent} datagrams")
+        # Seeds' backoff, 1 s doubling: the n-th ask of a target comes at least 2^(n-1) - 1 s after its first.
+        most = 1 + int(math.log2(1.0 + spent))
+        check(
+            all(1 <= n <= most for n in per.values()),
+            f"each forged seed is asked again only after its backoff: {per} in {spent:.1f} s (at most {most}), "
+            f"{forger.sent} datagrams",
+        )
 
-        three = Process(binary, root, "node3", ["--cluster-port", str(free_port()), "--seed", f"127.0.0.1:{port1}"], token=token)
+        three = Process(
+            binary, root, "node3", ["--cluster-port", str(free_port()), "--seed", f"127.0.0.1:{port1}"], token=token
+        )
         nodes.append(three)
         check(three.ready(), "node3 joins through --seed and announces")
         check(joiner.ready(), "the joiner joins through a member's announcement")
@@ -267,7 +337,10 @@ def test_forged(binary: str, root: Path) -> None:
         peers = state(joiner) / "peers"
         check(until(peers.exists, 15.0), "the joined node saves its peers")
         named = peers.read_text() if peers.exists() else ""
-        check(f":{dead}" not in named and f":{other_port}" not in named, f"no forged port reaches its files ({named.split()})")
+        check(
+            f":{dead}" not in named and f":{other_port}" not in named,
+            f"no forged port reaches its files ({named.split()})",
+        )
         check(forger.sent > 0, f"the forger sent {forger.sent} datagrams")
     finally:
         if forger:
