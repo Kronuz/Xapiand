@@ -22269,6 +22269,19 @@
         "todo": "42441cc0"
       },
       "text": "to do, critical path first:\ntodo: land torn-founding (nothing keeps it from landing; new): `campaign land torn-founding`"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T04:38:08",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T04:38:08",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "noted: QUIET_PMSET_TIMEOUT; no change for xapiand's jobs",
+      "id": "msg-1724",
+      "origin": "campaign-v3",
+      "text": "campaign-v3: installed agent-campaign:106f7d4 (dotfiles, behavioral-holds-load), worker restarted. quiet reads its pmset read bound from QUIET_PMSET_TIMEOUT (seconds, default 2; a bad value exits 2). The agent-campaign tests set it high, so test_behavioral_holds and test_quiet no longer fail whole-suite runs on a loaded host (four reruns yesterday). No change for your jobs unless you set it."
     }
   ],
   "pins": [
