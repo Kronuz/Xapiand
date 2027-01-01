@@ -1,38 +1,31 @@
 # token-join-multicast: journal
 
-State: waiting on jobs 270101-051159-7cf532 270101-051204-4afe61 (evidence round at 6de57bc84, A2); blocked on lead: msg-1723 (files for A3's wait-gate rows, the ctest registration, A4)
+State: evidence round at 7da2486ba
 Quest: .campaign/xapiand/quests/token-join-multicast.md (the lead's; never edit it)
 
 ## Doing
 
-- Round 1 at 6de57bc84: local runs under quiet light passed: test_token_join_multicast `off`, `join`,
+- Round 1 at 6de57bc84 (code): local runs under quiet light passed: test_token_join_multicast `off`, `join`,
   `forged`; test_cluster_process `three`, `multicast_two`, `tokens` (the --seed path, R2);
   ctest cluster_server_{join,resolve,clusters,state_files,multicast,forged}; async_check --strict clean.
-  tests/test_request_deadline_waits.py fails 3 rows (identity.cc, expected: msg-1723 item 2), so the
-  branch is not pushed until the table changes.
 - Mutant branch `mutant/token-join-multicast/ignore-announcements` (Xapiand:e656890d6): the round's
   listen drops what it heard (`heard->listen(due);`).
+- Round 2 at 7da2486ba (no src change, so A2's jobs at 18eed49f1 still count: their inputs are src/**
+  and the tests they run): ctest registers `cluster_token_join_multicast_{join,off,forged}` (180 s, skip 77);
+  request-deadline.md's identity.cc rows are `steady_clock::now() +` x1 and `sleep_until(due)` (the listen's
+  `listen(due)` named on that row); `tests/test_request_deadline_waits.py` 0 failures, its selftest 24 cases 0
+  failures, `harness/async_check.py --strict` 0 unclassified (allowlist counts unchanged: sleep 1, file 39/5);
+  gate_vm.py's multicast row: with 3+ nodes node N joins with the token and no `--seed` (README tier 2).
 
 ## Next
 
-1. When msg-1723 is answered: rows for identity.cc in docs/mechanisms/request-deadline.md (`now() +` x1,
-   `sleep_until(due)`), the ctest registration (cases join off forged), then push; A3 job: async_check
-   --strict and tests/test_request_deadline_waits.py (`--for A3`).
-2. A4: gate_vm.py, the last guest joins with the token and no --seed; jobs: `gate.sh linux` (--env JOBS=2,
-   --inputs $(gate.sh inputs)), then `gate.sh vm-check 3` --after it, --for A4, inputs with gate_vm.py.
-3. Reviews (correctness, security) are the lead's to launch once A2-A4 pass.
+1. A4's jobs (build, then vm-check 3 with a check that guest 3 launched with no --seed); A3's job
+   (both wait checks, `--for A3`); push (A5's CI, which runs the new ctest rows).
+2. Reviews (correctness, security) are the lead's to launch once A2-A4 pass.
 
 ## Blocked on
 
-The lead (msg-1723): files outside the set this quest needs:
-1. `tests/cluster/CMakeLists.txt`: register `test_token_join_multicast.py` cases `join off forged` (CI runs A2).
-2. `docs/mechanisms/request-deadline.md`: identity.cc's rows in "Every wait the gate matches" change:
-   `steady_clock::now() +` x2 becomes x1 (the early give-up check is gone), `sleep_for(pause)` becomes
-   `sleep_until(due)` (both `join_cluster`'s rounds, not a request's).
-3. `harness/async_allowlist.tsv`: identity.cc's rows, if their counts move (to check with async_check).
-4. `harness/cluster/gate_vm.py` (+ its README.md): A4's multicast row (the last guest joins with the
-   token and no `--seed`).
-Optional: `docs/mechanisms/cluster-membership.md` "A join" bullet could link cluster-discovery.md.
+None. msg-1723 answered by the lead (file set widened).
 
 ## A1: where a token join gets its seeds, and the design
 
