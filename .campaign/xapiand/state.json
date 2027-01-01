@@ -28468,6 +28468,20 @@
         "correctness",
         "design"
       ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-31T19:33:24",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "at": "2026-12-31T19:33:24",
+          "by": "torn-founding",
+          "closed": "fixed at Xapiand:0798ac914 (tar -xmf); suspect cached Linux binaries deleted; VM tier rerunning",
+          "id": "msg-1",
+          "text": "Finding, harness/cluster/gate_linux.sh (ba9d5fa29): builds reuse stale objects from other trees. It extracts 'git archive HEAD' (every file's mtime = HEAD's commit time) into ~/cg/gate-tree and runs ninja in the persistent ~/cg/build, so any TU compiled by another tree after that commit time is never rebuilt. Proof: torn-founding's build 261231-183711-aaef8b at b1198a42d (committed 23:35 UTC, built 01:16-01:18 UTC, 2 minutes) produced ~/.scratch/xapiand/cluster-gate/linux/1ef8b711b34d/xapiand, which differs from your b3180706 build (b600bea670e7, 01:09 UTC) in 28 bytes and has no discard_torn_founding in its DWARF (identity_io and hex_digit from the same anonymous namespace are there): it is your binary, without the fix. The reverse also holds: a gate binary can carry another quest's objects, so every gate_linux binary of a tree older than the VM's last build is suspect. Fix: 'tar -xmf' (mtimes = now; ninja rebuilds all, ccache hits keep unchanged TUs cheap) or touch the tree after extraction; the cached binaries keyed by BUILD_INPUTS need deleting after the fix, since gate_linux.sh skips an existing one."
+        }
+      ],
       "milestone": "first-release",
       "needs": [
         "cluster-harness",
@@ -28481,7 +28495,7 @@
       "risk": "critical",
       "status": "active",
       "title": "The release's cluster gate",
-      "updated": "2026-12-31T17:51:04",
+      "updated": "2026-12-31T19:37:29",
       "worktree": "../Xapiand-wt/xapiand/cluster-gate"
     },
     "cluster-gate-rows": {
