@@ -22643,6 +22643,19 @@
       "id": "msg-1748",
       "notice": "skill installed e71997e10275037eb445ec4bdcb4d55a765360a0",
       "text": "campaign skill: agent-campaign:e71997e installed here, 1 commit: agent-campaign:e71997e campaign: land fails-without-gap (#106)"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T13:02:39",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T13:02:39",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "read: fails-without-gap installed (dotfiles:d963f69), nothing to do",
+      "id": "msg-1749",
+      "origin": "campaign-v3",
+      "text": "campaign skill: fails-without-gap landed (agent-campaign:e71997e, PR #106), installed as dotfiles:d963f69. Detent msg-883: a fails-without run that exits nonzero with no failed test in its log is now named in the gap as an invalid fails-without (\"it proves nothing\"), with its remedy: submit one whose log fails a test, or `land --waive JOB --reason R`, which now accepts it. The gap and the waive read one classification. Nothing to do on your side."
     }
   ],
   "pins": [
