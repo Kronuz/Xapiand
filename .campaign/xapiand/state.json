@@ -29199,7 +29199,22 @@
       "worktree": ""
     },
     "cluster-gate": {
-      "accepted": {},
+      "accepted": {
+        "design": {
+          "at": "2027-01-01T15:38:17",
+          "base": "96b20b5cfd47a0ed2d4b72b27f6368287552b3f2",
+          "blobs": {},
+          "by": "review",
+          "commit": "96b20b5cfd47a0ed2d4b72b27f6368287552b3f2",
+          "criteria": "0dddc6c3a3e0896d",
+          "diffs": {},
+          "findings": {},
+          "note": "",
+          "review": "5c5f6597e77c1142df09b8a8624411508cc10d07",
+          "reviewed": "",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [
         "strata-journal-behind"
       ],
@@ -29938,7 +29953,7 @@
         "blob-get-after-relaunch",
         "deposed-turn-held"
       ],
-      "updated": "2027-01-01T15:38:06",
+      "updated": "2027-01-01T15:38:17",
       "worktree": "../Xapiand-wt/xapiand/cluster-gate"
     },
     "cluster-gate-rows": {
