@@ -67385,6 +67385,8 @@
     "snapshot-begin-resend": {
       "accepted": {},
       "after": [],
+      "base": "396cdd2a675d4bf4433f0209f459455ad5d4779e",
+      "branch": "quest/xapiand/snapshot-begin-resend",
       "checks": [
         {
           "cmd": "ci:CI",
@@ -67409,6 +67411,7 @@
         "docs/mechanisms/snapshot-channel.md",
         "docs/mechanisms/install-request.md"
       ],
+      "journal": "../Xapiand-wt/xapiand/snapshot-begin-resend",
       "landed": [],
       "lenses": [
         "correctness"
@@ -67418,9 +67421,10 @@
       "provides": [],
       "repo": "../consensus",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "A snapshot flight resends its Begin until Accepted",
-      "updated": "2027-01-01T15:39:59"
+      "updated": "2027-01-01T15:40:40",
+      "worktree": "../consensus-wt/xapiand/snapshot-begin-resend"
     },
     "sort-cast-not-wrap": {
       "accepted": {},
