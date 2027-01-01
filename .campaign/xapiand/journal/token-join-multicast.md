@@ -1,6 +1,6 @@
 # token-join-multicast: journal
 
-State: evidence round at 7da2486ba
+State: waiting on jobs (evidence round at 7da2486ba; ids follow) 270101-051159-7cf532 270101-051204-4afe61 (A2), 270101-052129-8c0bbc (A3), 270101-052037-6c497d then 270101-052124-18d8f0 (A4), CI at the pushed head (A5)
 Quest: .campaign/xapiand/quests/token-join-multicast.md (the lead's; never edit it)
 
 ## Doing
@@ -19,8 +19,7 @@ Quest: .campaign/xapiand/quests/token-join-multicast.md (the lead's; never edit 
 
 ## Next
 
-1. A4's jobs (build, then vm-check 3 with a check that guest 3 launched with no --seed); A3's job
-   (both wait checks, `--for A3`); push (A5's CI, which runs the new ctest rows).
+1. Read the jobs' results and CI (which runs the new ctest rows); a failure is the next round.
 2. Reviews (correctness, security) are the lead's to launch once A2-A4 pass.
 
 ## Blocked on
@@ -70,9 +69,9 @@ None. msg-1723 answered by the lead (file set widened).
 |---|---|
 | A1 | this journal's "A1" section; docs/mechanisms/cluster-discovery.md |
 | A2 | 270101-051159-7cf532 (join, off, forged at 18eed49f1); fails without: 270101-051204-4afe61 (mutant Xapiand:e656890d6) |
-| A3 | <no evidence yet> |
-| A4 | <blocked: harness/cluster outside the file set> |
-| A5 | CI green at 0704edb16ee7 (carried) |
+| A3 | 270101-052129-8c0bbc (async_check --strict, test_request_deadline_waits.py at 7da2486ba); A2's test asserts the bound and the directory (270101-051159-7cf532) |
+| A4 | 270101-052124-18d8f0 (vm-check 3, guest 3 launched with no --seed), after the Linux build 270101-052037-6c497d |
+| A5 | CI at the pushed head 0faf035e8+ (pending) |
 
 ## Result
 
