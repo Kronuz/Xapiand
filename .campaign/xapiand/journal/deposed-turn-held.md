@@ -1,6 +1,6 @@
 # deposed-turn-held: journal
 
-State: waiting on jobs (evidence round at 404dc89c2; ids follow) 270101-104948-02f439 270101-104953-7bfee0 270101-105037-47bd31 270101-105041-16ae16 270101-105046-4f512f 270101-105051-23db3b 270101-105107-7f9584 270101-105112-a9575b 270101-105116-f974ef 270101-105133-58e232 270101-104958-b0ed33 270101-105002-5778b1 270101-105007-5a3ef5 270101-105011-cf0d9b 270101-105016-7fe9fc
+State: blocked on propose-wait-bounded (strata): review CHANGES at 40b25917b, F2 (the placed wait ignores its token) is fixed in strata; F1 (compacted -> 504 unknown_outcome, no Retry-After; the test asserts it) folds into the round that bumps the pin. Queued A3/A4 jobs cancelled by the lead; probe 270101-115955-dadda2 kept as F2 fails-without.
 Quest: .campaign/xapiand/quests/deposed-turn-held.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
