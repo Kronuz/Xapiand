@@ -77005,11 +77005,43 @@
           ]
         }
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2027-01-01T13:54:28",
+          "ci": {
+            "carried": true,
+            "commit": "99f294065f1fc517df8b0b9f0465bb2e69acb2aa",
+            "runs": [
+              53153239849
+            ]
+          },
+          "commit": "518b7d4cdb2640e94e31296f9e4009b8bd19ca78",
+          "criteria": {
+            "A1": "this journal's \"A1\" section; docs/mechanisms/cluster-discovery.md",
+            "A2": "270101-133847-6c849a; fails without: 270101-051204-4afe61",
+            "A3": "270101-133848-876420",
+            "A4": "270101-133849-4470c1, 270101-133849-d6b2c2",
+            "A5": "CI green at 99f294065f1f (carried to 518b7d4cdb26 across clean merges)"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:Build + unit + smoke",
+              "commit": "99f294065f1fc517df8b0b9f0465bb2e69acb2aa",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "4d72339a0e0c0b0106f9cff52755021066ea0391",
+          "reason": "",
+          "tested": "518b7d4cdb2640e94e31296f9e4009b8bd19ca78"
+        }
+      ],
       "lenses": [
         "correctness",
         "security"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [
         "torn-founding"
@@ -77017,9 +77049,9 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "A token join takes its seeds from multicast",
-      "updated": "2027-01-01T10:07:06",
+      "updated": "2027-01-01T13:54:37",
       "worktree": "../Xapiand-wt/xapiand/token-join-multicast"
     },
     "torn-founding": {
