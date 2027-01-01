@@ -60298,8 +60298,8 @@
       "risk": "high",
       "status": "landed",
       "title": "A PUT of a new document id is stored, never answered 409 version mismatch",
-      "updated": "2026-12-31T23:34:14",
-      "worktree": "../Xapiand-wt/xapiand/put-fresh-409"
+      "updated": "2026-12-31T23:35:35",
+      "worktree": ""
     },
     "query-dsl-fixes": {
       "accepted": {
