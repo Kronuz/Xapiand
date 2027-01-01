@@ -24,6 +24,8 @@
 
 #include <algorithm>  // for std::max
 #include <charconv>   // for std::from_chars
+#include <chrono>     // for std::chrono::steady_clock
+#include <cstdlib>    // for std::getenv, std::strtoull
 #include <exception>  // for std::exception_ptr
 #include <format>     // for std::format
 #include <future>     // for std::promise
@@ -34,6 +36,7 @@
 #include <asio/dispatch.hpp>
 #include <asio/executor_work_guard.hpp>
 #include <asio/post.hpp>
+#include <asio/steady_timer.hpp>
 
 #include "cluster/stored_groups.h"        // for cluster::StoredGroups
 #include "completion/asio_completion.h"   // for kronuz::journal::AsioCompletionDriver
@@ -52,6 +55,24 @@ namespace jn = kronuz::journal;
 namespace sg = strata::group;
 
 using Completion = jn::AsioCompletionDriver<jn::NativeCompletionQueue>;
+
+namespace {
+
+// Test builds' switch (XAPIAND_CLUSTER_TEST_SWITCHES; tests/test_replica_prefix.py): XAPIAND_INSTALL_FETCH_DELAY_MS
+// holds every install fetch until the process has run that long, so a restarted replica awaits its install as long
+// as the test asks. Release builds read none.
+const auto install_fetch_hold = []() -> std::optional<std::chrono::steady_clock::time_point> {
+#ifdef XAPIAND_CLUSTER_TEST_SWITCHES
+	if (const char* text = std::getenv("XAPIAND_INSTALL_FETCH_DELAY_MS"); text != nullptr) {
+		if (const auto ms = std::chrono::milliseconds(std::strtoull(text, nullptr, 10)); ms.count() > 0) {
+			return std::chrono::steady_clock::now() + ms;
+		}
+	}
+#endif
+	return std::nullopt;
+}();
+
+}  // namespace
 
 struct Groups::Loop {
 	asio::io_context io;
@@ -333,13 +354,19 @@ void Groups::wire(Loop& lr) {
 				return;
 			}
 			auto* to = bulk_.at(l->transport->bulk_loop_of_node(node) - loops_.size()).get();
-			asio::post(to->io, [to, node, name = fetch_name(group, name), done = std::move(done)]() mutable {
+			auto fetch = [to, node, name = fetch_name(group, name), done = std::move(done)]() mutable {
 				if (!to->transport) {
 					done(std::make_error_code(std::errc::not_connected), std::nullopt);
 					return;
 				}
 				to->transport->fetch(node, std::move(name), std::move(done));
-			});
+			};
+			if (install_fetch_hold && std::chrono::steady_clock::now() < *install_fetch_hold) {
+				auto timer = std::make_shared<asio::steady_timer>(to->io, *install_fetch_hold);
+				timer->async_wait([timer, fetch = std::move(fetch)](const std::error_code&) mutable { fetch(); });
+				return;
+			}
+			asio::post(to->io, std::move(fetch));
 		});
 	};
 }
