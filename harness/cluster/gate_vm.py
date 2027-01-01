@@ -115,6 +115,7 @@ class GuestCluster(cluster.Cluster):
         return missing
 
     async def launch(self, node: cluster.Node) -> None:
+        self.account(node)
         node.root.mkdir(parents=True, exist_ok=True)
         node.launches += 1
         env = f"XAPIAND_TOKEN={shlex.quote(self.token)} " if node.index != 1 and self.token else ""
@@ -149,7 +150,9 @@ class GuestCluster(cluster.Cluster):
     async def _signal(self, node: cluster.Node, signum: int, grace: float = 0.0) -> None:
         process = node.process
         if process is None or process.returncode is not None:
+            self.account(node)
             return
+        node.ended = process
         if node.paused:
             await asyncio.to_thread(self.signal_guest, node, signal.SIGCONT)
         await asyncio.to_thread(self.signal_guest, node, signum)
@@ -165,11 +168,13 @@ class GuestCluster(cluster.Cluster):
         node.paused = False
         node.exits.append(process.returncode if process.returncode is not None else -1)
 
-    async def close(self) -> None:
+    async def close(self) -> dict[str, int]:
+        live = [node for node in self.nodes.values() if node.alive]
         await asyncio.gather(*(self.stop(node) for node in self.nodes.values()), return_exceptions=True)
         cluster.drop([node.http for node in self.nodes.values()])
         for forward in self.forwards:
             forward.terminate()
+        return {node.name: node.exits[-1] for node in live if node.exits}
 
     def kill_now(self) -> None:
         for node in self.nodes.values():

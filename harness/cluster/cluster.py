@@ -171,7 +171,9 @@ class Node:
     process: asyncio.subprocess.Process | None = None
     launches: int = 0
     paused: bool = False
-    exits: list[int] = field(default_factory=list)
+    exits: list[int] = field(default_factory=list)  # the exits the harness caused, by kill or stop
+    crashes: list[str] = field(default_factory=list)  # the exits it did not cause
+    ended: object = None  # the last process whose exit is accounted for
 
     @property
     def data(self) -> Path:
@@ -264,7 +266,21 @@ class Cluster:
                 missing.append(node.name)
         return missing
 
+    def account(self, node: Node) -> None:
+        """Records the node's exit as a crash when the harness did not cause it."""
+        process = node.process
+        if process is not None and process.returncode is not None and process is not node.ended:
+            node.crashes.append(f"launch {node.launches} exited {process.returncode} unasked")
+            node.ended = process
+
+    def crashes(self) -> list[str]:
+        """Every node's exits the harness did not cause, this run."""
+        for node in self.nodes.values():
+            self.account(node)
+        return [f"{node.name} {crash}" for node in self.nodes.values() for crash in node.crashes]
+
     async def launch(self, node: Node) -> None:
+        self.account(node)
         node.root.mkdir(parents=True, exist_ok=True)
         node.launches += 1
         env = {k: v for k, v in os.environ.items() if k != "XAPIAND_TOKEN"}
@@ -326,7 +342,9 @@ class Cluster:
     async def _signal(self, node: Node, signum: int, grace: float = 0.0) -> None:
         process = node.process
         if process is None or process.returncode is not None:
+            self.account(node)
             return
+        node.ended = process
         with contextlib.suppress(ProcessLookupError):
             if node.paused:
                 process.send_signal(signal.SIGCONT)
@@ -340,10 +358,13 @@ class Cluster:
         node.paused = False
         node.exits.append(process.returncode if process.returncode is not None else -1)
 
-    async def close(self) -> None:
+    async def close(self) -> dict[str, int]:
+        """Stops every live node; their exits by name (-9 for one that outlived the grace)."""
+        live = [node for node in self.nodes.values() if node.alive]
         await asyncio.gather(*(self.stop(node) for node in self.nodes.values()), return_exceptions=True)
         await self.mesh.close()
         drop([node.http for node in self.nodes.values()])
+        return {node.name: node.exits[-1] for node in live if node.exits}
 
     def kill_now(self) -> None:
         """For signal handlers and atexit: SIGKILL every node without awaiting."""

@@ -18,6 +18,7 @@ import http.client
 import json
 import os
 import random
+import re
 import shutil
 import signal
 import socket
@@ -28,6 +29,9 @@ from typing import Any
 
 BIN, WORK = sys.argv[1], sys.argv[2]
 KIB = 1024
+EX_DATAERR = 65
+# The start's refusal of a journal behind its index (D182); its text is stale-journal-refusal's to change (D247).
+REFUSAL = re.compile(r"a layout no release wrote|journal\b.*\bbehind")
 
 
 def free_port():
@@ -91,6 +95,14 @@ class Node:
                 self.proc.wait()
         self.log.close()
         return self.proc.returncode
+
+    def refused(self) -> tuple[bool, str]:
+        """Whether a start that never answered is the refusal (exit 65 and its line), not a crash or another exit."""
+        lines = self.grep("")
+        said = [line for line in lines if REFUSAL.search(line)]
+        code = self.proc.returncode
+        why = f"exit {code}; " + (f"refusal: {said[-1][:200]}" if said else f"no refusal line, last: {lines[-3:]}")
+        return code == EX_DATAERR and bool(said), why
 
     def grep(self, *words: str) -> list[str]:
         out = []
@@ -171,9 +183,12 @@ print("  3. put the journal copy back")
 n = Node(data, "stale3")
 lost = []
 refused_all = None
+crashed = []  # starts that ended other than by the refusal
 if not n.up:
-    print(f"     the node did not start: exit {n.proc.returncode}; {[l[:200] for l in n.grep('journal')][-3:]}")
-    refused_all = True
+    refused_all, why = n.refused()
+    print(f"     the node did not start: {why}; the refusal: {refused_all}")
+    if not refused_all:
+        crashed.append(f"stale3 {why}")
 else:
     reads = {}
     for key in ("j1", "j2", "j3"):
@@ -231,7 +246,10 @@ if n.up:
     print(f"  4. after a restart, acknowledged writes not read back (with the first open's wrong reads): {lost}")
     n.stop()
 else:
-    print(f"  4. the node did not start again: exit {n.proc.returncode}")
+    again, why = n.refused()
+    print(f"  4. the node did not start again: {why}; the refusal: {again}")
+    if not again:
+        crashed.append(f"stale4 {why}")
 after = snapshot(data, journals)
 changed = sorted(k for k in before if k in after and before[k] != after[k])
 removed = sorted(k for k in before if k not in after)
@@ -240,8 +258,10 @@ print(
     f"  files outside the journal ({len(before)}, {sum(k.startswith('p_stale') for k in before)} the index's): changed {changed[:8]}, removed {removed[:8]}, added {added[:8]}"
 )
 untouched = not changed and not removed and not added
-refused = bool(refused_all) and untouched
-served = n.up and not lost  # a node that never starts again served nothing
+refused = bool(refused_all) and untouched and not crashed
+served = n.up and not lost and not crashed  # a node that never starts again served nothing
+if crashed:
+    print(f"  starts that were no refusal: {crashed}")
 print(f"  refused with the index untouched: {refused}; every acknowledged write served: {served}")
 print(f"RESULT stalejournal: {'ok' if refused or served else 'FAIL'}")
 sys.exit(0 if refused or served else 1)
