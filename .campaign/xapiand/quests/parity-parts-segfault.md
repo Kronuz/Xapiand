@@ -5,32 +5,43 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+`cluster_parity_parts` (tests/cluster/test_cluster_parity_parts.cc, in-process cluster nodes) crashes with SIGSEGV
+and no output: on master CI at token-join-multicast's landing (Xapiand:518b7d4cd, run 53191050178, job Build + unit +
+smoke 164716262759, 5.16 s) and locally in 1 of 17 Release runs (job 270101-164220-a54aba at Xapiand:778746fd7, the
+same code: run 17 printed `ok test_a_stale_ask_or_relay_is_refused` then crashed at 4.07 s, so the crash is in
+`test_a_held_pin_answers_by_its_deadline` (:445-446) or in the first case's teardown). A crash is a release
+criterion (D247), and the crashing code may be the server's, not the test's. After this quest the test never
+crashes, and the cause, if in src/, is fixed there.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 [artifact] The journal names the crash at file:line with a backtrace (lldb on a core or a reproduced run, or
+  ASan/UBSan naming the access), whether the faulting code is the test's or src/'s, and when it came in (a loop at
+  the commit before it, or `git log` for the code that faults); every other site of the same class, each with its
+  verdict.
+- A2 A deterministic reproduction (a held step or a test switch at the moment A1 names), or, if none exists, a loop
+  that crashes at the base with a rate stated; it fails without the fix (a job with the crash at the base or a
+  mutant) and passes at the fix.
+- A3 cluster_parity_parts passes 100x in Release and 20x under ASan + UBSan at the fix (light jobs, shards under
+  their limits), with no crash.
+- A4 [ci] CI green at the landed commit.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+None.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead, 2027-01-01 (D247): release-breaking (a crash).
+- Lead: the file set starts at the test and docs/dev/flakes.md; when A1 names src/ files, write them under Blocked
+  on with the planned diff and the lead widens the set (src/database/shard*.cc and pool* are held by
+  deposed-turn-held; src/server/search_views.*, src/cluster/node.*, groups.cc, search_host.cc by
+  replica-missing-prefix).
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+Nothing.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+One contributor (implementation; strong tier, high effort).
