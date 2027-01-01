@@ -68,7 +68,8 @@ Criteria: cluster A8, with first starts in place of `init`.
 (M4) and prints the run command seeded at this node, first opening a cluster of one's cluster port
 (default 9880, `5a517b052^:config.h.in:285`) and announcements. With a token, the run command reads
 the directory first, so a member ignores the token and never waits on it; an empty directory finds
-its cluster by multicast or `--seed HOST[:PORT]`, retries until it answers (cluster A9), joins and
+its cluster by multicast or `--seed HOST[:PORT]` (multicast seeds are hints, asked over TLS as a
+`--seed` is: `docs/mechanisms/cluster-discovery.md`), retries until it answers (cluster A9), joins and
 runs; an expired, revoked or used token exits nonzero naming it, never founding.
 
 Every node's deployment runs the same command with the token, the founder's after its first
