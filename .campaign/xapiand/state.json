@@ -22071,6 +22071,21 @@
         "todo": "bef0c46a"
       },
       "text": "to do, critical path first:\ntodo: resume torn-founding (its jobs ended: waiting on CI (the lead's): A2 a57ae4 and A4 seed 1 e68d81 (after the -j2 build 5dba76) passed after the master merge; be0af8 (-j3) ran out of memory in the VM, superseded by 5dba76.; new): `campaign status torn-founding`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T02:24:00",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T02:24:00",
+      "by": "campaign",
+      "closed": "landed Xapiand:abfdcaa86",
+      "id": "msg-1708",
+      "settles": {
+        "todo": "69f49a11"
+      },
+      "text": "to do, critical path first:\ntodo: land tsan-unit-races (nothing keeps it from landing; new): `campaign land tsan-unit-races`"
     }
   ],
   "pins": [
