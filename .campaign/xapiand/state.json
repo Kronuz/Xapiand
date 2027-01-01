@@ -22630,6 +22630,19 @@
       "id": "msg-1747",
       "notice": "skill landed e71997e10275037eb445ec4bdcb4d55a765360a0",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:e71997e campaign: land fails-without-gap (#106)"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T13:02:38",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T13:02:38",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "read: e71997e installed",
+      "id": "msg-1748",
+      "notice": "skill installed e71997e10275037eb445ec4bdcb4d55a765360a0",
+      "text": "campaign skill: agent-campaign:e71997e installed here, 1 commit: agent-campaign:e71997e campaign: land fails-without-gap (#106)"
     }
   ],
   "pins": [
