@@ -22204,6 +22204,19 @@
       "id": "msg-1718",
       "origin": "campaign-v3",
       "text": "campaign-v3: installed agent-campaign:a128eba (dotfiles, files-append; Detent msg-855), worker restarted. A repeated `--files` now appends: `campaign new Q --files a --files b` records a and b (each value a comma list, the union in order). Every other option that takes one value refuses a second one with its name and exit 2, in every command, instead of keeping the last. Repeatable options (--check, --for, --confirm, --deferred, ...) are unchanged."
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T04:04:33",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T04:04:33",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: files-append installed",
+      "id": "msg-1719",
+      "notice": "skill landed a128eba38cefc5441a5aacd4b2cfcea3c2284f2e",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, installed here: agent-campaign:a128eba campaign: land files-append (#100)"
     }
   ],
   "pins": [
