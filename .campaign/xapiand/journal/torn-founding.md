@@ -1,6 +1,6 @@
 # torn-founding: journal
 
-State: waiting on jobs (evidence round at a58edad2b; ids follow): the lead reruns A4 5d43bc after the master merge (master's allowlist rows, Xapiand:b9d3e0b5b, carry this quest's identity.cc count; the file left this quest's diff), and CI.
+State: waiting on jobs 261231-213229-0728cc 261231-213230-84ecc0 and CI (the lead's): the Linux build and A4 seed 1 rerun after the master merge (master's allowlist rows, Xapiand:b9d3e0b5b, carry this quest's identity.cc count; the file left this quest's diff).
 Quest: .campaign/xapiand/quests/torn-founding.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
