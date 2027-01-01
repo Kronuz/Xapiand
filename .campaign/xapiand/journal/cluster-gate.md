@@ -54,16 +54,7 @@ one tolerated superseded 500). This round's jobs add theirs (`seconds` in summar
 Nothing. Old blocks, answered: power-loss sampling (option a, the lead's Xapiand:b5bb3ef95); F5 is quests
 adopt-answers-waiters and deposed-turn-held; torn-founding is F7's quest; F4 landed (umask-state-dirs).
 
-Waivers: none needed at 45ff1ddf5 (the merge changes the code of every failed job below, which clears it). If
-the lead lands without the merge, these needed `land --waive` at ba9d5fa29:
-- 261230-200031-8b0c09, -200033-44936e, -200035-b7b6c4, -200035-17a0e0 (kill9 61-66, 73-78, 97-102, 91-96):
-  harness, "FileNotFoundError: ... host/2da1c7bcadb9/xapiand" (claimed before the new host build ended).
-- 261230-201741-379fec (kill9 73-78), 261230-200058-4ab0fb (SIGSTOP 109-114), 261230-200059-82daf6 (115-120):
-  host load, "reached its 15-minute deadline", 5 seeds ok each (seed 77 at 165.4 s, 112 at 202.1 s, 118 at 155.6 s).
-- 261230-200103-e5223c (SIGSTOP 145-150), 261230-200104-f58831 (151-156): product F5, "seed 146 sigstop: FAIL
-  digests differ" (attempt 1), "seed 151 sigstop: FAIL gate/k0: no linearizable read in 60 s" (attempt 3).
-- 261231-130051-b39126 (power-loss seed 1): product F7, "the node exited 78 at start on /home/cluster/replayed".
-All are past the gate sample; the product ones rerun at their quests' landing.
+Waivers: none (the list for ba9d5fa29 is in cluster-gate-history.md's predecessor commits, c99276624 and earlier).
 
 ## For the lead
 
