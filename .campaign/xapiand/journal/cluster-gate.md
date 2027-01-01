@@ -1,6 +1,6 @@
 # cluster-gate: journal
 
-State: evidence round at 1346ff323
+State: waiting on jobs 261231-182730-7f390d 261231-182733-33742e 261231-182745-c52dbd 261231-182748-b9f4e1 261231-182751-37fc5f 261231-182755-a6dc64 261231-182759-75f083 261231-182803-d92fd2 261231-182808-baf304 261231-182812-1997c1 261231-182827-57976d 261231-182834-3d2d92 261231-182928-7201d0 261231-182931-ba795c 261231-182936-1a80aa 261231-182940-e09c21 261231-182944-94121a (evidence round at 1346ff323; ids follow): selftest at the head and against a93e42475 (fails-without), kill9 and SIGSTOP 1-24 with --budget 14, A13, the cluster check, a Linux build at -j3 (261231-165028-71194b ran out of memory four times, so its VM jobs were skipped), then the partition tier, the VM checklist and power loss seeds 3 and 4 after it. The lead reruns nothing of its own: the builds, fuzz smokes and RPC lane at ddee24d72 still count (inputs unchanged); its fault jobs there still queued or running (261231-165034-ea1168, -165034-ec789c, -165035-f1485d, -165036-4426cc, -165037-eb9f26) run the old harness and are superseded: the lead's to cancel.
 Quest: .campaign/xapiand/quests/cluster-gate.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -65,6 +65,13 @@ the lead lands without the merge, these needed `land --waive` at ba9d5fa29:
 - 261231-130051-b39126 (power-loss seed 1): product F7, "the node exited 78 at start on /home/cluster/replayed".
 All are past the gate sample; the product ones rerun at their quests' landing.
 
+## For the lead
+
+- campaign-v3 case (C3): an attempt quiet voided after it printed a FAIL line is a failure, not a requeue
+  (261230-200045-7b62f7, -200051-d502a4, -200052-88b0d5, -200055-8d0218, -200105-9f4486 each passed on a retry).
+- Hunt row F9 (superseded 500s, F1's class) and the blob-locator check (F8) at the rerun; C6's body compare in
+  power_loss_check.sh.
+
 ## Hunt rows for the lead
 
 - F6 (moved out of hunt.md, the lead's file): a token join never asks multicast: an empty directory started with
@@ -82,15 +89,15 @@ Jobs prove criteria by their tags (`--for A1`). Round 2's ids are in docs/gates/
 
 | Criterion | Evidence |
 |---|---|
-| A1 | at 52772cf8f: processes 261231-124115-1a18ef (`cluster` check, 3 and 5 nodes); VMs 261231-123958-6e61af (3 and 5 guests, after 261230-200539-2fa606). Rerun at 45ff1ddf5 (State) |
-| A2 | the gate sample (D247): kill9 seeds 1-18 261231-124201-58ca7c, 261231-124207-a88098, 261231-124214-87640a at 52772cf8f, 19-24 261230-200027-cae68c at c5dcd6317; SIGSTOP 1-24 261230-200045-7b62f7, 261230-200046-889d9a, 261230-200047-84c40a, 261230-200047-0a53ed at c5dcd6317; partition 1-5 261231-124002-6b4fcd at 52772cf8f; power loss seeds 3 and 4 261231-130050-90be14, 261231-130050-9bd687 at 37a93c21a. Rerun at 45ff1ddf5 (State) |
-| A3 | the same process and partition jobs (gate_faults.py: leaders per term, digests) |
+| A1 | at 1346ff323: processes 261231-182834-3d2d92 (`cluster` check); VMs 261231-182936-1a80aa (after Linux build 261231-182928-7201d0). Sample: 261231-124115-1a18ef, 261231-123958-6e61af at 52772cf8f |
+| A2 | at 1346ff323: selftest 261231-182730-7f390d, fails-without at a93e42475's harness 261231-182733-33742e; kill9 1-24 261231-182745-c52dbd, -182748-b9f4e1, -182751-37fc5f, -182755-a6dc64; SIGSTOP 1-24 261231-182759-75f083, -182803-d92fd2, -182808-baf304, -182812-1997c1; partition 1-5 261231-182931-ba795c; power loss seeds 3 and 4 261231-182940-e09c21, -182944-94121a. The sample's at 52772cf8f and c5dcd6317 are in the report. Reviewer's probe 261231-172712-241890 at a93e42475: failed, as C1 and C2 predicted |
+| A3 | the same process and partition jobs, and the selftest (`leaders`, `minority`) |
 | A6 | open: cluster's A6 jobs at Xapiand:63b37b04e ran under no consensus-fetch-macos load (report "R6"); the lead scopes the rerun |
 | A7 | open: no T11/T12/Q14 job exists (261124-160825-6198e5 and -b2b5ef are RESTORE A/B/A at rf = 1 only; report "R7") |
 | A9 | 600 s smokes at 52772cf8f: fuzz_rpc_methods 261231-124038-e571d5 and fuzz_index_pattern 261231-124046-e5206f (build 261231-124032-4ee566), RPC lane 261231-124056-4858d7 (build 261231-124050-615df8); sanitizers: CI at the head |
 | A11 | D113 (PLAN.md): Q4 is 3 to 5 local VMs, R8 against the Xapian-era cluster, scale rows after the release (D35) |
 | A12 | docs/gates/cluster-release.md |
-| A13 | pins: strata b0e267e7 (and b0d2321f) contain strata-journal-behind's a16bd14f; consensus 1f288fc1 pins no strata; probe 261231-124104-8c1e04 at 52772cf8f. Rerun at 45ff1ddf5 (State) |
+| A13 | pins: strata b0e267e7 (and b0d2321f) contain strata-journal-behind's a16bd14f; consensus 1f288fc1 pins no strata; probe 261231-182827-57976d at 1346ff323 (refusal = exit 65 and its line); selftest `stalejournal` in 261231-182730-7f390d. Sample: 261231-124104-8c1e04 |
 
 A4 is quest cluster-gate-sim; A5, A8 and A10 are quest cluster-gate-rows (the lead, 2026-12-30 and 12-31).
 
