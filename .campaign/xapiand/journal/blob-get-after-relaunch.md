@@ -1,6 +1,6 @@
 # blob-get-after-relaunch: journal
 
-State: evidence round at 2f13f196b
+State: waiting on jobs (evidence round at 2f13f196b; ids follow) 270101-025713-d99271 270101-025717-69f9c1 270101-025727-1e6943 270101-025731-8ec09a 270101-025735-f6613e 270101-025748-b8ce8a 270101-025752-f51284 270101-025756-e6825c
 Quest: .campaign/xapiand/quests/blob-get-after-relaunch.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -63,9 +63,10 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Evidence round: A2 test at head + --fails-without at the mapping-reverted mutant; A3 kill9 seeds 1 and 14 on the
-   Linux VM build (gate.sh linux, JOBS=2, then vm-faults --tier kill9) and on the host build (F10's original run).
-2. Push the branch once jobs are queued; correctness review after.
+1. Read the round's jobs (State); a VM kill9 failure that is the harness's (vm-faults with --tier kill9 is new) goes
+   to the lead with its log, the host runs standing for F10's own platform.
+2. Correctness review once they pass; CI on the pushed branch (A5).
+- msg-1712 to the lead: the libraries' stale completion pins (One-copy rule above).
 
 ## Blocked on
 
@@ -83,10 +84,10 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | [artifact] journal Doing (session 1: cause, probe numbers, file:line) and docs/mechanisms/blob-volume-reads.md |
-| A2 | pending: round 2 jobs |
-| A3 | pending: round 2 jobs |
+| A2 | 270101-025713-d99271 (test_blob_replaced at the fix); 270101-025717-69f9c1 (--fails-without at mutant Xapiand:aee13a7e1, the mapping reverted) |
+| A3 | kill9 seeds 1 and 14 on 3 VMs, Linux build 270101-025727-1e6943: 270101-025731-8ec09a, 270101-025735-f6613e; on host processes (F10's own run), host build 270101-025748-b8ce8a: 270101-025752-f51284, 270101-025756-e6825c |
 | A4 | [decision] msg-1770 to Detent's lead; fix in completion:40da064 (msg-1706), pinned; Xapiand maps its ENOENT to 503 (shard_group.cc read_stored), no reopen of its own |
-| A5 | pending |
+| A5 | [ci] pending: branch pushed at the round |
 
 ## Result
 
