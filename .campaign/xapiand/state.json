@@ -76292,7 +76292,7 @@
       "after": [],
       "checks": [
         {
-          "cmd": "ci:CI",
+          "cmd": "ci:Build + unit + smoke",
           "level": "light",
           "minutes": 30,
           "name": "build-test"
@@ -76313,6 +76313,34 @@
         "tests/CMakeLists.txt",
         "docs/dev/flakes.md"
       ],
+      "history": [
+        {
+          "at": "2027-01-01T10:07:34",
+          "checks": [
+            [
+              {
+                "cmd": "ci:CI",
+                "level": "light",
+                "minutes": 30,
+                "name": "build-test"
+              }
+            ],
+            [
+              {
+                "cmd": "ci:Build + unit + smoke",
+                "level": "light",
+                "minutes": 30,
+                "name": "build-test"
+              }
+            ]
+          ],
+          "reason": "corrects a check that never matched: ci:CI names no CI job",
+          "voided": [],
+          "weakened": [
+            "gate check build-test changed"
+          ]
+        }
+      ],
       "landed": [],
       "lenses": [],
       "milestone": "",
@@ -76324,7 +76352,7 @@
       "risk": "low",
       "status": "planned",
       "title": "Test harnesses pick ports no port-0 bind takes, on every platform",
-      "updated": "2027-01-01T08:41:02"
+      "updated": "2027-01-01T10:07:34"
     },
     "threadpool-phase7c-l2": {
       "accepted": {},
