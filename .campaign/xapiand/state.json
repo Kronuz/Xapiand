@@ -29053,10 +29053,7 @@
         "xapiand:cluster-routes"
       ],
       "files": [
-        "docs/gates/cluster-release.md",
-        "harness/cluster/gate*",
-        "harness/cluster/cluster.py",
-        "harness/power_loss_check.sh"
+        "docs/gates/cluster-release.md"
       ],
       "history": [
         {
@@ -29330,7 +29327,7 @@
         "blob-get-after-relaunch",
         "deposed-turn-held"
       ],
-      "updated": "2027-01-01T00:34:42",
+      "updated": "2027-01-01T05:13:02",
       "worktree": "../Xapiand-wt/xapiand/cluster-gate"
     },
     "cluster-gate-rows": {
