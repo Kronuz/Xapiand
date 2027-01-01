@@ -5,32 +5,44 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+A GET on a blob (the cluster gate's `prefix` GET of `gate_blobs/b3`) at a node 0.5 to 4 s after its kill9
+relaunch answers the stored bytes, or a retryable 503 while the shard catches up, never a 500. Finding F10 of the
+cluster gate (docs/gates/cluster-release.md; kill9 seeds 1 and 14 at Xapiand:b2ad6664e, the correctness re-check
+C9): the node logs "unhandled exception in GET /gate_blobs/b3" with completion's "journal file requires
+exclusive ownership and a singly linked regular inode" (completion include/completion/posix.h:117-121,
+`validate_file`: not a regular file, another owner, nlink != 1, or group/other writable). A 500 on a read of
+acknowledged data breaks a release criterion (D247).
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 [artifact] The cause, with numbers: which journal file fails `validate_file` and which of its four
+  conditions, what state the kill9 leaves it in, which code path opens it on the GET, and why the open is reached
+  before the shard's recovery settles; `file:line` for each, in the journal; a how-it-works note in
+  docs/mechanisms if the mechanism is not obvious from the code.
+- A2 A test that reproduces the cut (the file in the state A1 names, or a kill at the window the gate hit) and
+  shows the GET answers the bytes or 503, never 500; it fails without the fix (a job tagged `--for A2`, with a
+  `--fails-without` at a mutant).
+- A3 No acknowledged blob is lost or answered wrong across kill9: the gate's kill9 tier seeds 1 and 14 (the
+  ones that hit F10) pass at the fix, on cluster-gate's harness (`--ref GATE` until it lands).
+- A4 If the fix belongs in completion (a library, its own repository), the finding goes to its lead with
+  `campaign message` and the Xapiand side maps the error to a retryable answer meanwhile; the journal says which.
+- A5 [ci] CI green at the landed commit, every platform.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+None changed. Consumes completion's journal files (posix.h `validate_file`).
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- D247 (owner): a failure breaking a release criterion is release work. The cluster-gate architecture review
+  (Xapiand:a6bd25bbb) splits F10 here.
+- File set: the lead's guess before the root cause. The contributor names any file outside it under "Blocked
+  on"; the lead widens the set.
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+None.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+None: one contributor (implementation, strong tier, high effort), root cause first.
