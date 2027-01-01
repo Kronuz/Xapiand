@@ -83,7 +83,7 @@ Jobs prove criteria by their tags (`--for A1`). Earlier rounds' ids are in clust
 | A3 | the verdict run's three fault tiers |
 | A6 | open: cluster's A6 jobs at Xapiand:63b37b04e ran under no consensus-fetch-macos load (report "R6"); the lead scopes the rerun |
 | A7 | open: no T11/T12/Q14 job exists (report "R7"); verdict run or speed-floor (review section 4) |
-| A9 | 600 s smokes at 52772cf8f: fuzz_rpc_methods 261231-124038-e571d5 and fuzz_index_pattern 261231-124046-e5206f (build 261231-124032-4ee566), RPC lane 261231-124056-4858d7 (build 261231-124050-615df8); rerun at the verdict run; sanitizers: CI |
+| A9 | 600 s smokes at ddee24d72829: fuzz_rpc_methods 261231-165041-370d66 and fuzz_index_pattern 261231-165042-85f3a8 (build 261231-165040-431905), RPC lane 261231-165044-42e62b (build 261231-165043-5e53c8); rerun at the verdict run; sanitizers: CI |
 | A11 | D113 (PLAN.md): Q4 is 3 to 5 local VMs, R8 against the Xapian-era cluster, scale rows after the release (D35) |
 | A12 | docs/gates/cluster-release.md |
 | A13 | pins: strata b0e267e7 contains strata-journal-behind's a16bd14f; consensus 1f288fc1 pins no strata; probe at the verdict run |
