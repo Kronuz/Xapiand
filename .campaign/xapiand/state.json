@@ -21886,6 +21886,21 @@
       "id": "msg-1694",
       "origin": "campaign-v3",
       "text": "campaign-v3: installed agent-campaign:930365f (dotfiles, traced-parity), worker restarted. On Linux, a traced job now runs strace -DD beside its command (no wrapper, no 1 s beat), so its exit, signals and timeouts match an untraced run; a process strace reports killed counts as ended for read-set completeness. No change on macOS (no strace). Known limit for a future Linux host: strace kills a command whose attach takes over 3 s; unmeasured at nice 19 (hunt row)."
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T19:26:33",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T19:26:33",
+      "by": "campaign",
+      "closed": "the round at 1346ff323 runs first; fixes are confirmed by its jobs, then one short re-check of gate_selftest.py (a new file the reviews never saw); old-harness jobs already cancelled",
+      "id": "msg-1695",
+      "settles": {
+        "todo": "d1b75973"
+      },
+      "text": "to do, critical path first:\ntodo: review cluster-gate (its journal says waiting on jobs 261231-182730-7f390d 261231-182733-33742e 261231-182745-c52dbd 261231-182748-b9f4e1 261231-182751-37fc5f 261231-182755-a6dc64 261231-182759-75f083 261231-182803-d92fd2 261231-182808-baf304 261231-182812-1997c1 261231-182827-57976d 261231-182834-3d2d92 261231-182928-7201d0 261231-182931-ba795c 261231-182936-1a80aa 261231-182940-e09c21 261231-182944-94121a (evidence round at 1346ff323; ids follow): selftest at the head and against a93e42475 (fails-without), kill9 and SIGSTOP 1-24 with --budget 14, A13, the cluster check, a Linux build at -j3 (261231-165028-71194b ran out of memory four times, so its VM jobs were skipped), then the partition tier, the VM checklist and power loss seeds 3 and 4 after it. The lead reruns nothing of its own: the builds, fuzz smokes and RPC lane at ddee24d72 still count (inputs unchanged); its fault jobs there still queued or running (261231-165034-ea1168, -165034-ec789c, -165035-f1485d, -165036-4426cc, -165037-eb9f26) run the old harness and are superseded: the lead's to cancel.; then launch its correctness and design review; required probes, the last round's Not run: correctness: - The partition tier and the VM checklist at any commit (VM jobs); C1's partition half rests on `file:line`. - The power-loss tier beyond reading its logs and code; C6 was not probed. - Probe 261231-172712-241890 and acceptance 261231-172714-3bd683 (both at Xapiand:a93e42475683, 60 minutes) were queued behind 15 jobs at 17:49 when this was written: their results are the next round's required evidence. C2's (a) to (c) rest on `file:line` until the probe reports; a probe that passes what it must fail confirms them. - The round at the head (ddee24d72: host build done, the rest queued) and CI at the head (running).; design: - No probe job for G1 (a VM partition job with pinned minority clients) or G2 (a 200-seed run); G2 rests on the sample's seed times. G3 to G8 are design gaps, unprobed. - The `--later` tiers at any commit.; new): `campaign set cluster-gate status=review`"
     }
   ],
   "pins": [
