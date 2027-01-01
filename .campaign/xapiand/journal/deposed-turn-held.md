@@ -1,6 +1,6 @@
 # deposed-turn-held: journal
 
-State: blocked on propose-wait-bounded (strata): review CHANGES at 40b25917b, F2 (the placed wait ignores its token) is fixed in strata; F1 (compacted -> 504 unknown_outcome, no Retry-After; the test asserts it) folds into the round that bumps the pin. Queued A3/A4 jobs cancelled by the lead; probe 270101-115955-dadda2 kept as F2 fails-without.
+State: fixing F1, F2 (round 3: strata e848381a, the holder's deadline, 504 unknown outcome)
 Quest: .campaign/xapiand/quests/deposed-turn-held.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -67,6 +67,18 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   the held write answers 503 "lost the write's outcome"; run15 (final shape, uninstrumented test) passes, 25 s. The
   commit writes retry a transient 503 (tcp.landed): one right after the election answered 503 in 4 s.
 
+- Round 3 (fix round 2, review CHANGES at 40b25917b): merged master (clean, 0b2f4594b). strata pin 3fc4fb58 ->
+  e848381a (propose-wait-bounded; strata's own pins unchanged between them: only a test registration in its
+  CMakeLists). F2: `placed_in_turn` (shard.cc) links the holder's token to a deadline at `turn_bound_` (take_turn
+  stores the bound), and `in_turn_proposer` passes it to ack::quorum entries only (an ack=none placement needs no
+  peer, so a chunked command's abort still proposes). F1: propose_entry maps `compacted` and `task::cancelled` to
+  errc::timeout (504, no Retry-After) "The write's outcome is unknown: ..."; placed_in_turn sets `unapplied_` on
+  either. Test: CASE install asserts 504/no Retry-After/the unknown text (its deadline passes while the node is
+  stopped, or the install comes first: either text); new CASE lost_quorum (the reviewer's probe). Doc:
+  pool-shutdown.md "A deposed turn holder" (the four ends of the wait, the stop, the other waits).
+- A4 round-2 jobs 5778b1 and 5a3ef5 "failed" on the harness budget only (seeds 6 and 12 not run: "66 s / 20 s left
+  of the 14-minute budget"); seeds 1-5 and 7-11 all ok. This round splits 1-24 into fours.
+
 ## Next
 
 1. When the jobs end: fill the Evidence rows; a failed one is investigated before anything else. If all pass and CI
@@ -74,8 +86,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Blocked on
 
-Nothing. The lead's 2026-12-31 answer stands: the fix is strata 3fc4fb58 (adopt-answers-waiters, landed on strata
-main); the file set now has CMakeLists.txt, shard.cc, shard_group.cc/.h.
+Nothing.
 
 ## Evidence
 
@@ -112,13 +123,29 @@ and what it leaves open. Results and how it works go in the docs of the reposito
   leave handler.cc propose_final's `catch (superseded)` dead, so the fix is the lead's call: map both verdicts in
   propose_entry and delete propose_final's catch (recommended), or map it in propose_command's single-entry path.
 
+- F-handler-h-466 (for quest superseded-write-503; handler.h is outside this file set): handler.h:465-468 says a
+  `not_available` from a cut "applied nothing ... retried whole". A chunked final's unknown outcome now reaches
+  propose_command as errc::timeout (504), not not_available, so the comment is true again for what reaches it as
+  not_available; superseded-write-503 should keep it so when it maps `superseded`.
+- F-abort-cancelled (outside the set, handler.cc): propose_abort after a failure uses the same proposer; a
+  proposal cancelled by the request's own token (a pinned upload's EOF) makes the abort refused cancelled too, so
+  the staging waits for the next term's first entry. The turn holder's deadline no longer reaches aborts
+  (in_turn_proposer), so this round adds no such case.
+
 ## Rulings I made
+
+- The held turn's deadline is the request's (`bound.deadline()`, 8 s from the body's end), or `unrequested`'s 30 s
+  from the proposal; no shutdown token of its own: the manager closes HTTP (Stop 1) before the pool's closers
+  (Stop 3), so every holder ends by its bound inside the stop's. No step-down event either: consensus gives the
+  host none, and the deadline bounds the wait whether or not the leader steps down (A3: "on step-down or at its
+  deadline").
+- Every `task::cancelled` from group.propose maps to the unknown outcome, placed or not: consensus's propose "an
+  accepted entry is still written and may commit", and the host cannot tell accepted from not.
+- The deadline bounds quorum waits only (in_turn_proposer); ack=none placements keep the request's token alone.
 
 - XAPIAND_TURN_HOLD lives in shard.cc write_document, past the schema record read and before the proposal (one
   switch, one place; pool.cc is master's again); documented in docs/mechanisms/pool-shutdown.md.
-- compacted maps to `not_available` (503) with text naming the unknown outcome, not 504: the write route's 504 is
-  for a relayed call whose answer was lost in transit; here the replica itself cannot tell, and a versioned retry is
-  safe. The lead's ask was "an indeterminate 503".
+- (superseded by F1) compacted maps to 504 `errc::timeout`, the unknown outcome, never a retry-safe 503.
 - A2's fails-without mutant is the old strata pin (b0e267e7) with everything else of the fix: the answer removed.
 - tests/test_deposed_turn.py is a direct-run probe (not in CMake: the root CMakeLists is blob-read-at-catchup's).
-- No Xapiand-side bound on the placed wait: it would widen a timeout over an unanswered waiter, not fix it.
+- (superseded by F2) the placed wait is bounded by the holder's deadline through strata's token (e848381a).

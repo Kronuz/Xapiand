@@ -20,10 +20,12 @@
 
 """A deposed leader's index turn is released (cluster-gate F5, docs/mechanisms/pool-shutdown.md).
 
-Three nodes; index `dt` has a replica on each. Writers PUT to every node and readers GET by id at `prefix` on every
-node. Each round SIGSTOPs the node that leads `dt` while its turns are in use, for longer than an election, then
-resumes it, deposed. The round passes when the deposed node answers a GET of `dt` (200, 404, or a 503 that is not
-"its turn did not come in time") within SERVE_BOUND of its resume. At the end every node stops within STOP_BOUND.
+Three nodes; index `dt` has a replica on each. CASE random: writers PUT to every node and readers GET by id at
+`prefix` on every node. Each round SIGSTOPs the node that leads `dt` while its turns are in use, for longer than an
+election, then resumes it, deposed. The round passes when the deposed node answers a GET of `dt` (200, 404, or a 503
+that is not "its turn did not come in time") within SERVE_BOUND of its resume. CASE install and CASE lost_quorum hold
+a write in the leader's turn (XAPIAND_TURN_HOLD) and take its quorum away: the write answers its unknown outcome, a
+504 with no Retry-After, and the node serves again. At the end every node stops within STOP_BOUND.
 
     test_deposed_turn.py BINARY [CASE] [ROUNDS [HOGS]]
 """
@@ -47,12 +49,14 @@ import test_cluster_process as tcp
 STOPS = 6
 COMMITS = 4
 TURN_HOLD = 0.3  # XAPIAND_TURN_HOLD_MS: below the election timeout (1 s), so the write places while it leads
-CASES = ("install", "random")
+CASES = ("install", "lost_quorum", "random")
 KEYS = 8
 SETTINGS = '{"_settings":{"number_of_shards":1,"number_of_replicas":2}}'
 BUSY = "its turn did not come in time"
 # A request's bound is 8 s (request_budget); twice that covers a request in flight at the resume and one after it.
 SERVE_BOUND = 16.0
+REQUEST_BOUND = 8.0  # request_budget (src/cluster/deadline.h)
+UNKNOWN = "The write's outcome is unknown: "
 STOP_BOUND = 40.0  # DB_TIMEOUT 30 s + SHUTDOWN_RESERVE 5 s, and the process's exit
 LEADS = re.compile(r"The index 'xapiand://(node\d)/dt' leads its group in term (\d+)")
 
@@ -98,27 +102,14 @@ def deposed_while_placed(nodes: dict[str, tcp.Process], start: Callable[[str], t
     leader, commit past the placement and restart again, each closing at a checkpoint that cuts its log (a follower
     that kept its log could lead and append the write's index instead), and it resumes behind the cut, so an install
     covers the write's placement.
-    The install answers the write's waiter (strata 3fc4fb58), so its turn passes on and the deposed node serves."""
+    The write's deadline (strata e848381a), or the install first (strata 3fc4fb58), answers its waiter with the
+    unknown outcome, so its turn passes on and the deposed node serves."""
     name = leader(nodes)
     if not tcp.check(name is not None, "some node logs that it leads dt"):
         return
     assert name is not None
     old = nodes[name]
-    answered: list[tuple[int, str]] = []
-
-    def held() -> None:
-        try:
-            status, _, body = tcp.http_put(old.http, "/dt/held", '{"v": "held"}', timeout=60.0)
-            answered.append((status, body))
-        except OSError as e:
-            answered.append((0, str(e)))
-
-    marker = Path(os.environ["XAPIAND_TURN_HOLD"])
-    marker.touch()
-    writer = threading.Thread(target=held, daemon=True)
-    writer.start()
-    # The write removes the marker past its schema record read, then holds its turn TURN_HOLD before it proposes.
-    tcp.check(tcp.until(lambda: not marker.exists(), 30.0, 0.01), f"the held write takes {old.name}'s turn")
+    writer, answered = held_write(old)
     # Killed, not stopped: a stopped follower's socket would buffer the append and take it at its resume.
     followers = [n for n in nodes if n != name]
     for n in followers:
@@ -170,17 +161,73 @@ def deposed_while_placed(nodes: dict[str, tcp.Process], start: Callable[[str], t
         if not serves(old, f"the deposed leader, after write {i}", f"after{i}"):
             break
     writer.join(SERVE_BOUND)
-    # The install covers the write's placement: its outcome is unknown there, a 503 (never a 500 or a busy turn).
-    status, body = answered[0] if answered else (0, "")
+    # Its deadline passed while the node was stopped, or the install covered its placement first: either way the
+    # write's outcome is unknown there.
+    unknown_outcome(answered, ("its deadline passed", "an install covered its placement"))
+
+
+def held_write(old: tcp.Process) -> tuple[threading.Thread, list[tuple[int, str, str, float]]]:
+    """A PUT to `old` that holds its turn TURN_HOLD past its schema record read, before it proposes; returned once it
+    took the turn, with the list its answer goes to: status, Retry-After, body, seconds from its send."""
+    answered: list[tuple[int, str, str, float]] = []
+    began = time.monotonic()
+
+    def held() -> None:
+        try:
+            status, retry, body = tcp.http_put(old.http, "/dt/held", '{"v": "held"}', timeout=60.0)
+            answered.append((status, retry, body, time.monotonic() - began))
+        except OSError as e:
+            answered.append((0, "", str(e), time.monotonic() - began))
+
+    marker = Path(os.environ["XAPIAND_TURN_HOLD"])
+    marker.touch()
+    writer = threading.Thread(target=held, daemon=True)
+    writer.start()
+    # The write removes the marker past its schema record read, then holds its turn TURN_HOLD before it proposes.
+    tcp.check(tcp.until(lambda: not marker.exists(), 30.0, 0.01), f"the held write takes {old.name}'s turn")
+    return writer, answered
+
+
+def unknown_outcome(answered: list[tuple[int, str, str, float]], reasons: tuple[str, ...]) -> None:
+    """The held write answered 504 with no Retry-After (never sent again: docs/mechanisms/shard-rpc.md), its text the
+    unknown outcome for one of `reasons`."""
+    status, retry, body, took = answered[0] if answered else (0, "", "unanswered", 0.0)
+    why = next((r for r in reasons if UNKNOWN + r in body), None)
     tcp.check(
-        200 <= status < 300 or (status == 503 and BUSY not in body),
-        f"the write the deposed leader held answers 2xx or an outcome-unknown 503 ({answered[:1]})",
+        status == 504 and retry == "" and why is not None,
+        f"the held write answers 504, no Retry-After, {UNKNOWN!r} + one of {reasons} "
+        f"({status}, Retry-After {retry!r}, {took:.1f} s, {body[:200]!r})",
     )
+
+
+def lost_quorum(nodes: dict[str, tcp.Process], killed: set[str]) -> None:
+    """CASE lost_quorum (the correctness review's F2 probe): the leader holds its turn on a write while both followers
+    are killed for good, so the write places in its log alone and no new leader ever truncates or installs it. Its
+    quorum wait ends at the request's deadline (strata e848381a): the write answers its unknown outcome within its
+    bound, its turn passes on, the stranded node answers a GET, and it stops within STOP_BOUND (test()'s end)."""
+    name = leader(nodes)
+    if not tcp.check(name is not None, "some node logs that it leads dt"):
+        return
+    assert name is not None
+    old = nodes[name]
+    writer, answered = held_write(old)
+    for n in [n for n in nodes if n != name]:
+        nodes[n].process.kill()
+        nodes[n].process.wait()
+        killed.add(n)
+    # The request's bound, and the slack of a loaded host's answer.
+    writer.join(REQUEST_BOUND + 4.0)
+    unknown_outcome(answered, ("its deadline passed",))
+    if answered:
+        took = answered[0][3]
+        tcp.check(took < REQUEST_BOUND + 4.0, f"the held write answers within its bound ({took:.1f} s)")
+    serves(old, f"the stranded leader {old.name}, its followers down")
 
 
 def test(binary: str, root: Path, case: str) -> None:
     ports = {f"node{i}": tcp.free_port() for i in range(1, 4)}
     nodes: dict[str, tcp.Process] = {}
+    killed: set[str] = set()
     stopped: tcp.Process | None = None
     done = threading.Event()
 
@@ -230,6 +277,9 @@ def test(binary: str, root: Path, case: str) -> None:
         if case == "install":
             deposed_while_placed(nodes, start)
             return
+        if case == "lost_quorum":
+            lost_quorum(nodes, killed)
+            return
         workers = [threading.Thread(target=load, args=(i, i < 3), daemon=True) for i in range(6)]
         for w in workers:
             w.start()
@@ -272,7 +322,7 @@ def test(binary: str, root: Path, case: str) -> None:
             w.join(15.0)
         if stopped is not None:
             os.kill(stopped.process.pid, signal.SIGCONT)
-        for p in nodes.values():
+        for p in (p for name, p in nodes.items() if name not in killed):
             began = time.monotonic()
             code = p.stop()
             took = time.monotonic() - began

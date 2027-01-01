@@ -114,18 +114,37 @@ The open lock's holders wait only on loops, and no loop waits on a closer, so no
 ## A deposed turn holder
 
 A write's turn is held across its proposal: `propose_entry` (shard_group.cc) awaits strata's `group::propose`, whose
-quorum waiter ends only when this replica applies the placement's index, or at close, fence or damage. A step-down
-does not end it. A deposed leader whose log holds the write's entry alone either truncates it by the new leader's
-append (the waiter answers `superseded`), or, when the new leader's checkpoint cut its log past it, installs an
-image that covers the index unapplied. The install's activation answers every quorum waiter its image covers with
-consensus's `compacted` (strata `answer_covered`, install-activation.md there): the entry at that index is this
-write's or another term's, unknown here. `propose_entry` answers it 503 (`not_available`, the write's outcome is
-unknown), so the turn passes on and the replica serves as a follower.
+quorum waiter ends when this replica applies the placement's index. A step-down is no such event, and a leader whose
+placement gets no quorum may never see one: both followers down, or a minority partition. So the holder's proposals
+carry a token that ends them: `ShardEndpoint::placed_in_turn` (shard.cc) links the holder's token (`turn_cancel_`)
+to a deadline at its bound's (`turn_bound_`, set by `take_turn`): the request's deadline, or `unrequested`'s 30 s
+from the proposal. strata ends a placed wait at its token with `task::cancelled` (group-propose-wait.md there),
+consensus's answer for a proposal whose entry may still commit. The deadline bounds the quorum waits only
+(`in_turn_proposer`): an ack=none entry waits for its placement here, which needs no peer, so a chunked command's
+abort after its final's wait ended still proposes.
 
-The other waits inside a turn end without the leader: `read_applied` wakes at any later applied entry or at an
-install's activation; `read_caught_up` (the ready point) is refused `NotLeader` at step-down; `checkpoint_held`'s
-flight wait ends when consensus releases its snapshot flights at step-down; a refresh waits on the group's chore
-lane, which runs on this replica.
+The wait has four ends, and each passes the turn on:
+
+| End | strata's answer | The write answers | The next holder |
+|---|---|---|---|
+| this replica applies the placement | the verdict | 2xx, or the verdict's refusal | runs at once |
+| another term's entry takes the index (truncation) | `superseded` | the refusal (quest superseded-write-503) | runs at once |
+| an install's image covers the index unapplied | `compacted` | 504, "The write's outcome is unknown: an install covered its placement" | runs at once: applied is past it |
+| the token fires: the deadline, or the request's cancel | `task::cancelled` | 504, "The write's outcome is unknown: its deadline passed" (or "was cancelled") | catches up first (`unapplied_`) |
+
+An unknown outcome is a 504 with no Retry-After (`errc::timeout`; docs/mechanisms/shard-rpc.md): the entry may
+commit later, in its own term, so the server never sends the write again, and the client's retry is idempotent by
+version. `placed_in_turn` sets `unapplied_` on it, so whoever takes the turn next catches up under its own bound
+(`take_turn`'s barrier: the request's deadline, or `NotLeader` at a replica that stepped down).
+
+The stop needs no token of its own: the manager drains HTTP before the pool's closers take the turns, and every
+holder's proposal ends by its bound, so a closer's turn comes within one request bound (8 s) of the stop, or 30 s
+for work no request waits on, inside the stop's bound (DB_TIMEOUT 30 s + SHUTDOWN_RESERVE 5 s).
+
+The other waits inside a turn end without the leader: `read_applied` (`caught_up`) passes the holder's deadline to
+both its quorum probe and its apply wait (`ShardEndpoint::caught_up`); `read_caught_up` (the ready point) is refused
+`NotLeader` at step-down; `checkpoint_held`'s flight wait ends when consensus releases its snapshot flights at
+step-down; a refresh waits on the group's chore lane, which runs on this replica.
 
 ## Tests
 
@@ -141,8 +160,10 @@ lane, which runs on this replica.
   deposed, and must read every later write within 16 s and stop within 40 s. CASE random does it each round under
   load; CASE install holds the leader's turn on a write past its schema record read while both followers are killed,
   so the write places in the leader's log alone; they restart, elect, commit past it and restart again, each
-  closing at a checkpoint that cuts its log, so the deposed node catches up only by an install, and the held write
-  must answer 2xx or an outcome-unknown 503.
+  closing at a checkpoint that cuts its log, so the deposed node catches up only by an install; the held write
+  answers 504 with no Retry-After, its outcome unknown (its deadline passed while the node was stopped, or the
+  install came first). CASE lost_quorum holds the write while both followers are killed for good: the write answers
+  504 "its deadline passed" within its bound, and the stranded node serves and stops.
 - Their switches: `XAPIAND_GROUP_APPLY_DELAY_US` slows each write's apply on the group's chore (shard_group.cc),
   `XAPIAND_CLOSE_COMMIT_HOLD_MS` holds the close chore's commit inside its chore scope (pool.cc, `h.commit`), and
   `XAPIAND_TURN_HOLD` (a file's path) holds the next group write that finds the file, in its turn before its

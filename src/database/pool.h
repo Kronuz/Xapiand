@@ -293,14 +293,17 @@ class ShardEndpoint : public Endpoint
 	// A write answered at its placement (ack=none) has not applied yet: whoever takes the turn next waits until the
 	// group applied it, so a prepare or a written read sees it. Under the turn.
 	bool unapplied_ = false;
-	// The turn holder's token (its request's), set by take_turn: its proposals' placements end by it. Under the turn.
+	// The turn holder's token (its request's) and bound, set by take_turn: its proposals end by both. Under the turn.
 	task::cancel_token turn_cancel_;
-	// A command proposed in the turn under its holder's token (an upload's final entry when `upload`), or an entry
-	// encoded already (a RESTORE batch's); a placement that token ended may still land, so the turn's next holder
-	// waits for the group's apply, as after an ack=none write.
+	cluster::WaitBound turn_bound_ = cluster::unrequested;
+	// A command proposed in the turn (an upload's final entry when `upload`), or an entry encoded already (a RESTORE
+	// batch's), under its holder's token, its quorum wait also by its bound's deadline (pool-shutdown.md, "A deposed
+	// turn holder"). A proposal either ended may still land, an unknown outcome, so the turn's next holder waits for
+	// the group's apply, as after an ack=none write.
 	task::task<strata::group::answer> propose_in_turn(const Command& command, strata::group::ack level, ChunkedUpload* upload = nullptr);
 	task::task<strata::group::answer> propose_in_turn(std::string entry, strata::group::ack level);
-	task::task<strata::group::answer> placed_in_turn(task::task<strata::group::answer> proposing);
+	template <class Propose>
+	task::task<strata::group::answer> placed_in_turn(Propose propose);
 	// When a turn, or the commit flight a caller joins instead, stops waiting: the pool's turn timeout from now, or
 	// `bound`'s deadline when requested and earlier.
 	std::chrono::steady_clock::time_point turn_deadline(const cluster::WaitBound& bound) const;

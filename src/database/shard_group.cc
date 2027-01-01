@@ -1155,8 +1155,13 @@ propose_entry(ShardGroup& shard_group, std::string entry, strata::group::ack lev
 			error = std::make_exception_ptr(engine::Error(engine::errc::not_available, "The shard's group is closing"));
 		} catch (const cs::compacted&) {
 			// An install's image covered the placement unapplied here: the entry there may be this write's or another
-			// term's, so the write's outcome is unknown (a 503, like a relayed write's lost answer).
-			error = std::make_exception_ptr(engine::Error(engine::errc::not_available, "The shard's group lost the write's outcome: an install covered its placement, and the write may have applied"));
+			// term's. An unknown outcome is a 504, never a retry-safe 503 (docs/mechanisms/shard-rpc.md).
+			error = std::make_exception_ptr(engine::Error(engine::errc::timeout, "The write's outcome is unknown: an install covered its placement, and the write may have applied"));
+		} catch (const task::cancelled&) {
+			// Consensus's answer for a proposal its token ended: an accepted entry may still commit (DRIVER.md).
+			error = std::make_exception_ptr(engine::Error(engine::errc::timeout, cancel.reason() == task::cancel_reason::deadline
+				? "The write's outcome is unknown: its deadline passed before its quorum answered, and the write may still apply"
+				: "The write's outcome is unknown: its proposal was cancelled before its quorum answered, and the write may still apply"));
 		} catch (const cs::rejected& rejected) {
 			if (rejected.reason == cs::RejectReason::LogFull) {
 				full = true;

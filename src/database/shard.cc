@@ -1183,26 +1183,36 @@ ack_of(bool at_placement) noexcept
 	return at_placement ? strata::group::ack::none : strata::group::ack::quorum;
 }
 
+// A turn holder's proposer: an entry's quorum wait ends by `quorum` (the holder's deadline, placed_in_turn), its
+// placement by `placed` alone, so an abort after a quorum wait that ended still proposes.
+ProposeEntry
+in_turn_proposer(ShardGroup& shard_group, task::cancel_token quorum, task::cancel_token placed)
+{
+	return [&shard_group, quorum = std::move(quorum), placed = std::move(placed)](std::string entry, strata::group::ack level) {
+		return propose_entry(shard_group, std::move(entry), level, Proposer::in_turn, level == strata::group::ack::quorum ? quorum : placed);
+	};
+}
+
 // A command through the shard's group (D3), chunked past the entry limit (D12) with an id of the term the loop sees
 // now; each entry proposed on the group's loop, the answer on the caller's scheduler.
 task::task<strata::group::answer>
-propose(ShardGroup& shard_group, const Command& command, strata::group::ack level, task::cancel_token cancel)
+propose(ShardGroup& shard_group, const Command& command, strata::group::ack level, task::cancel_token quorum, task::cancel_token placed)
 {
 	const auto id = co_await next_chunked_id(shard_group);
-	const auto entries = group_proposer(shard_group, Proposer::in_turn, std::move(cancel));
+	const auto entries = in_turn_proposer(shard_group, std::move(quorum), std::move(placed));
 	co_return co_await propose_command(entries, command, id, level);
 }
 
 // An upload's final entry (D12): the command of the document that names its blob, proposed once. A second raises
 // errc::not_available: the first ended the upload's id whatever it applied.
 task::task<strata::group::answer>
-propose_upload_command(ShardGroup& shard_group, ChunkedUpload& upload, const Command& command, strata::group::ack level, task::cancel_token cancel)
+propose_upload_command(ShardGroup& shard_group, ChunkedUpload& upload, const Command& command, strata::group::ack level, task::cancel_token quorum, task::cancel_token placed)
 {
 	if (upload.finished()) {
 		throw engine::Error(engine::errc::not_available, "The blob's upload ended: send it again");
 	}
 	upload.finish();
-	const auto entries = group_proposer(shard_group, Proposer::in_turn, std::move(cancel));
+	const auto entries = in_turn_proposer(shard_group, std::move(quorum), std::move(placed));
 	co_return co_await propose_upload_final(entries, upload, command, level);
 }
 
@@ -1291,13 +1301,27 @@ stage_blobs(const engine::Document& doc, const ChunkedUpload* upload, engine::Wr
 }  // namespace
 
 
+template <class Propose>
 task::task<strata::group::answer>
-ShardEndpoint::placed_in_turn(task::task<strata::group::answer> proposing)
+ShardEndpoint::placed_in_turn(Propose propose)
 {
+	// A quorum wait ends only at its token (strata group-propose-wait.md): the request's deadline, or `unrequested`'s
+	// from here, bounds it even when no quorum and no new leader ever answer it.
+	std::optional<task::deadline<engine::Host>> expiry;
+	auto quorum = turn_cancel_;
+	if (auto* host = engine::Host::current()) {
+		expiry.emplace(*host, turn_bound_.deadline(), turn_cancel_);
+		quorum = expiry->token();
+	}
 	try {
-		co_return co_await std::move(proposing);
+		co_return co_await propose(std::move(quorum));
 	} catch (const task::cancelled&) {
 		unapplied_ = true;
+		throw;
+	} catch (const engine::Error& exc) {
+		if (exc.kind == engine::errc::timeout) {
+			unapplied_ = true;   // an unknown outcome (propose_entry): its entry may still apply
+		}
 		throw;
 	}
 }
@@ -1320,14 +1344,19 @@ turn_hold()
 task::task<strata::group::answer>
 ShardEndpoint::propose_in_turn(const Command& command, strata::group::ack level, ChunkedUpload* upload)
 {
-	return placed_in_turn(upload != nullptr ? propose_upload_command(*group_, *upload, command, level, turn_cancel_) : propose(*group_, command, level, turn_cancel_));
+	return placed_in_turn([this, &command, level, upload](task::cancel_token quorum) {
+		return upload != nullptr ? propose_upload_command(*group_, *upload, command, level, std::move(quorum), turn_cancel_)
+			: propose(*group_, command, level, std::move(quorum), turn_cancel_);
+	});
 }
 
 
 task::task<strata::group::answer>
 ShardEndpoint::propose_in_turn(std::string entry, strata::group::ack level)
 {
-	return placed_in_turn(propose_entry(*group_, std::move(entry), level, Proposer::in_turn, turn_cancel_));
+	return placed_in_turn([this, entry = std::move(entry), level](task::cancel_token quorum) mutable {
+		return in_turn_proposer(*group_, std::move(quorum), turn_cancel_)(std::move(entry), level);
+	});
 }
 
 

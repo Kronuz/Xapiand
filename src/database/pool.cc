@@ -416,6 +416,7 @@ ShardEndpoint::take_turn(int flags, cluster::WaitBound bound, task::cancel_token
 	}
 	Turn taken(std::move(guard), held, index_);
 	turn_cancel_ = cancel;
+	turn_bound_ = bound;
 	if (group_closed_) {
 		throw engine::Error(engine::errc::not_available, "The index " + to_string() + " is closing: its group closed");
 	}
