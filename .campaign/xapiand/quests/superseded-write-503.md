@@ -5,16 +5,21 @@ Risk: normal. The lead writes this quest; contributors read it and never edit it
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+deposed-turn-held's open finding F-superseded-500 (its journal, "Open findings", run12 of tests/test_deposed_turn.py
+CASE install): a single-entry write whose placement another term's entry took raises `cs::superseded`, which
+reaches the client unmapped as a 500 "another term's entry committed at the placement". It applied nothing, so the
+answer is a retryable 503. After this quest both consensus verdicts of a write's proposal (`superseded`, nothing
+applied; `compacted`, outcome unknown) map in one place, `propose_entry` (src/database/shard_group.cc), and
+handler.cc `propose_final`'s own `catch (superseded)` is gone.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 A test drives a single-entry write into `superseded` (deposed-turn-held's XAPIAND_TURN_HOLD switch, CASE install
+  or a shard_group unit case) and checks a 503 with Retry-After and the superseded text, never 500; it fails without
+  the fix (a mutant job with a FAIL line).
+- A2 [artifact] One mapping site: `propose_entry` maps both verdicts; `propose_final` holds no catch for either; the
+  journal lists every caller of propose_entry/propose_final with what each now answers.
+- A3 [ci] CI green at the landed commit.
 
 ## Contracts
 
