@@ -22153,6 +22153,19 @@
       "id": "msg-1714",
       "notice": "skill landed 0d4838b4a6640af41aea8c54ede1e2d348550292",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:0d4838b campaign: land meta-off-main-fixes (#99)"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T03:22:52",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T03:22:52",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted: meta-off-main-fixes installed",
+      "id": "msg-1715",
+      "notice": "skill installed 0d4838b4a6640af41aea8c54ede1e2d348550292",
+      "text": "campaign skill: agent-campaign:0d4838b installed here, 1 commit: agent-campaign:0d4838b campaign: land meta-off-main-fixes (#99)"
     }
   ],
   "pins": [
