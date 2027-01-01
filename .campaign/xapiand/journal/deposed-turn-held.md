@@ -1,6 +1,6 @@
 # deposed-turn-held: journal
 
-State: evidence round at 404dc89c2
+State: waiting on jobs (evidence round at 404dc89c2; ids follow) 270101-104948-02f439 270101-104953-7bfee0 270101-105037-47bd31 270101-105041-16ae16 270101-105046-4f512f 270101-105051-23db3b 270101-105107-7f9584 270101-105112-a9575b 270101-105116-f974ef 270101-105133-58e232 270101-104958-b0ed33 270101-105002-5778b1 270101-105007-5a3ef5 270101-105011-cf0d9b 270101-105016-7fe9fc
 Quest: .campaign/xapiand/quests/deposed-turn-held.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -69,9 +69,8 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Local CASE install at the fix (build at strata 3fc4fb58); then the round's commit, State "evidence round at <sha>",
-   and the jobs: A2 (CASE install at the fix; --fails-without at the mutant, the old strata pin), A3 (TSan stress of
-   test_pool*, test_shard_group and CASE install/random), A4 (gate_faults.py sigstop seeds 146, 151, 1-24).
+1. When the jobs end: fill the Evidence rows; a failed one is investigated before anything else. If all pass and CI
+   is green, State "ready for review".
 
 ## Blocked on
 
@@ -89,13 +88,15 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 [artifact] | this journal: Doing (holder proven at seed 150, sub-stage build), Blocked on (cause at file:line, why a step-down never wakes it, the class's awaits with verdicts) |
-| A2-A5 | blocked: the fix is in strata (Blocked on) |
+| A1 [artifact] | docs/mechanisms/pool-shutdown.md "A deposed turn holder" (the holder, why a step-down never ends it, the class's other waits with verdicts); this journal's Doing (seed 150 sub-stage proof, file:line) |
+| A2 | 270101-104948-02f439 (CASE install at the fix); 270101-104953-7bfee0 (--fails-without at the mutant quest/xapiand/deposed-turn-held-mutant f97f2e472, the old strata pin) |
+| A3 | TSan, 25x each: 270101-105037-47bd31 (test_pool), 270101-105041-16ae16 (test_pool_name), 270101-105046-4f512f (test_pool_size), 270101-105051-23db3b (test_shard_group), 4 at once with stalls; 270101-105107-7f9584 (CASE install 25x), 270101-105112-a9575b + 270101-105116-f974ef + 270101-105133-58e232 (CASE random 9+8+8x) |
+| A4 | gate_faults.py sigstop: 270101-104958-b0ed33 (seeds 146-151), 270101-105002-5778b1 (1-6), 270101-105007-5a3ef5 (7-12), 270101-105011-cf0d9b (13-18), 270101-105016-7fe9fc (19-24) |
+| A5 [ci] | CI at the pushed head |
 
-No jobs queued this round: every run was local under `quiet light` (instrumented builds, not committable). Gate
-sweeps at master+switch: seeds 141-160 (seed 149 F5), 141-160 again (all pass), 146-151 x3 beside 6 busy loops
-(all pass), 146-151 x3 beside 24 busy loops (seed 150 F5, the holder's sub-stage). Probes: CASE random 6 rounds
-pass; CASE install runs 4-11 pass without reaching an install-covered placement (Blocked on, A2).
+Builds the jobs wait on: 270101-104934-27bb71 (gate.sh host), 270101-105032-3d6838 (TSan). Local runs (quiet light, not
+evidence): run12-16 under .scratch/xapiand/ (CASE install at the fix: superseded path at one restart, install path
+and 503 after the second restart).
 
 ## Result
 
