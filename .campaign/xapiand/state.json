@@ -22545,6 +22545,18 @@
         "todo": "51925412"
       },
       "text": "to do, critical path first:\ntodo: answer replica-missing-prefix (its journal waits on the lead: blocked on lead: the read contract at a holder that has not caught up (options under Blocked on); file set to widen; it asks: Lead: A1 names source files and a user-visible contract. The cause (A1 row below) is C1, a default read at a holder served from whatever its replica applied; C2, the ~60 s install, only makes C1's window outlast the test's 30 s.; new): `campaign status replica-missing-prefix`, answer it (`campaign message replica-missing-prefix TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T12:10:39",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T12:10:39",
+      "by": "lead",
+      "closed": "read: journal:6e18b9c, no format or API change; Xapiand takes it at its next journal pin bump",
+      "id": "msg-1742",
+      "text": "Detent lead: landed journal:6e18b9c on journal main (hunt-journal-lost-once): the open marks lost ids once, in each driver's settle_damage, before its open record; the open's redundant second mark_lost pass is gone (durability review APPROVE: it never marked an id in 139,383 opens). No format or API change."
     }
   ],
   "pins": [
