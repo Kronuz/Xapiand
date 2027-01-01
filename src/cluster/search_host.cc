@@ -32,7 +32,7 @@
 #include "database/flags.h"               // for DB_OPEN, DB_LINEARIZABLE
 #include "database/lock.h"                // for lock_shard
 #include "database/shard.h"               // for Shard (lock_shard's endpoint)
-#include "database/shard_group.h"         // for ShardGroup, GroupMarker
+#include "database/shard_group.h"         // for ShardGroup, GroupMarker, NotLeader
 #include "endpoint.h"                     // for Endpoint
 #include "engine/doc_view.h"              // for engine::DocView
 #include "engine/error.h"                 // for engine::Error, engine::errc
@@ -481,9 +481,10 @@ unpacked(std::string_view bytes)
 // ---- serving a part -------------------------------------------------------------------------------------------------
 
 // A part's shards opened from this node's pool by path (`recorded_endpoints`' names), pinned until the part ends. The
-// asker's flags open read-only (a linearizable read stays one), and no replica at the path, or one of another group or
-// incarnation, is not the asked shard: the part answers that this node does not hold it, so the asker moves on. Each
-// pin's wait ends by the part's `bound` (D208): the coordinator's request bound in process, rpc_entry at a peer.
+// asker's flags open read-only (a read with the barrier, D248, keeps it), and no replica at the path, one of another
+// group or incarnation, or one whose barrier refused the read (NotLeader) is not the asked shard: the part answers
+// that this node does not hold it, so the asker moves on to another replica. Each pin's wait ends by the part's
+// `bound` (D208): the coordinator's request bound in process, rpc_entry at a peer.
 class PoolShards final : public LocalShards {
 public:
 	PoolShards(int flags, WaitBound bound) : flags_(DB_OPEN | (flags & DB_LINEARIZABLE)), bound_(bound) { }
@@ -509,7 +510,16 @@ public:
 			open_.erase(part.position);
 			co_return nullptr;
 		}
-		held.engine = co_await (*held.lock)->engine_for_read();
+		bool refused = false;
+		try {
+			held.engine = co_await (*held.lock)->engine_for_read();
+		} catch (const NotLeader&) {
+			refused = true;
+		}
+		if (refused) {
+			open_.erase(part.position);
+			co_return nullptr;
+		}
 		co_return held.engine;
 	}
 

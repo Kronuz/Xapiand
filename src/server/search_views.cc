@@ -56,6 +56,7 @@
 #include "database/utils.h"                 // for query_field_t
 #include "more_like_this.h"                 // for mlt::Similar
 #include "database/pool.h"                  // for DatabasePool
+#include "database/shard_group.h"           // for NotLeader
 #include "database/schema.h"                // for Schema
 #include "database/index_delete.h"           // for index_delete::run, index_delete::met, index_delete::gone, IndexGates
 #include "endpoint.h"                       // for Endpoints, Endpoint
@@ -227,7 +228,7 @@ static task::task<void> count_view(Request& request);
 static task::task<void> flush_view(Request& request);
 static task::task<void> quit_view(Request& request);
 static task::task<std::optional<std::size_t>> document_shard(Request& request, const std::vector<cluster::ShardReplicas>& recorded);
-static task::task<bool> routed_elsewhere(Request& request, const std::vector<cluster::ShardReplicas>& recorded, std::optional<std::size_t> shard);
+static task::task<bool> routed_elsewhere(Request& request, const std::vector<cluster::ShardReplicas>& recorded, std::optional<std::size_t> shard, bool to_leader = false);
 static std::optional<std::size_t> relayed_shard(const Request& request, const std::vector<cluster::ShardReplicas>& recorded);
 static task::task<std::optional<std::vector<MsgPack>>> fan_view(Request& request, const std::vector<cluster::ShardReplicas>& recorded, bool read);
 // The shard an index view (its schema and settings) routes by: its first, which every record has.
@@ -235,6 +236,37 @@ static std::optional<std::size_t> index_shard(const std::vector<cluster::ShardRe
 	return recorded.empty() ? std::nullopt : std::optional<std::size_t>{0};
 }
 
+
+// A read's flags (D248): the follower read barrier (DB_LINEARIZABLE) unless the client asked read=prefix.
+static int
+read_flags(const query_field_t& query_field)
+{
+	return DB_OPEN | (query_field.primary ? DB_LINEARIZABLE : 0);
+}
+
+
+// A read view's first read at this holder, which takes its barrier (D248): the barrier's refusal (NotLeader: no leader
+// heard, or this replica not caught up by half the request's bound) comes back in `refused`; any other error raises.
+template <typename T>
+struct FirstRead {
+	std::optional<T> value;
+	std::exception_ptr refused;
+};
+
+template <typename T>
+static task::task<FirstRead<T>>
+first_read(task::task<T> read)
+{
+	FirstRead<T> out;
+	try {
+		out.value.emplace(co_await std::move(read));
+	} catch (const NotLeader&) {
+		out.refused = std::current_exception();
+	}
+	co_return out;
+}
+
+static task::task<void> read_at_leader(Request& request, const std::vector<cluster::ShardReplicas>& recorded, std::optional<std::size_t> shard, std::exception_ptr refused);
 
 
 // Available commands
@@ -974,7 +1006,7 @@ document_exists_view(Request& request)
 {
 	L_CALL("document_exists_view()");
 
-	auto query_field = query_field_maker(request, 0);
+	auto query_field = query_field_maker(request, QUERY_FIELD_VOLATILE);
 	std::vector<cluster::ShardReplicas> recorded;
 	co_await resolve_index_endpoints(request, query_field, nullptr, false, &recorded);
 	const auto shard = co_await document_shard(request, recorded);
@@ -984,10 +1016,15 @@ document_exists_view(Request& request)
 
 	request.processing = std::chrono::steady_clock::now();
 
-	DatabaseHandler db_handler(request.endpoints, bound_of(request), DB_OPEN);   // a read creates no index
+	DatabaseHandler db_handler(request.endpoints, bound_of(request), read_flags(query_field));   // a read creates no index
 	db_handler.routed_shard = shard;
 
-	const auto did = co_await db_handler.get_docid(request.path_parser.get_id());
+	auto first = co_await first_read(db_handler.get_docid(request.path_parser.get_id()));
+	if (first.refused) {
+		co_await read_at_leader(request, recorded, shard, first.refused);
+		co_return;
+	}
+	const auto did = *first.value;
 	if (did == 0) {
 		write_document_not_found(request);
 		co_return;
@@ -1160,9 +1197,10 @@ relayed_write_delay(Request& request)
 
 // D8 (docs/mechanisms/shard-groups.md, "Write routing"): a request for `shard` of the record at a node that does not
 // lead its group goes to the leader, one forward with a fresh hint and at most two with a stale one; true once
-// answered. A relayed request is served here, never relayed again, and so is one with no shard (document_shard).
+// answered. A read stays at a holder unless `to_leader` (read_at_leader). A relayed request is served here, never
+// relayed again, and so is one with no shard (document_shard).
 static task::task<bool>
-routed_elsewhere(Request& request, const std::vector<cluster::ShardReplicas>& recorded, std::optional<std::size_t> shard)
+routed_elsewhere(Request& request, const std::vector<cluster::ShardReplicas>& recorded, std::optional<std::size_t> shard, bool to_leader)
 {
 	auto* hreq = request.http_req;
 	if (!shard || hreq == nullptr || relayed(*hreq)) {
@@ -1187,7 +1225,8 @@ routed_elsewhere(Request& request, const std::vector<cluster::ShardReplicas>& re
 		StreamReader body(request);
 		routed = co_await server->route_stream(recorded[*shard], std::move(relay), body, deadline);
 	} else {
-		routed = co_await server->route(recorded[*shard], request.method == HTTP_GET || request.method == HTTP_HEAD, std::move(relay), hreq->body, deadline);
+		const bool read = !to_leader && (request.method == HTTP_GET || request.method == HTTP_HEAD);
+		routed = co_await server->route(recorded[*shard], read, std::move(relay), hreq->body, deadline);
 	}
 	co_await task::schedule_on{home};
 	if (!routed) {
@@ -1219,6 +1258,17 @@ routed_elsewhere(Request& request, const std::vector<cluster::ShardReplicas>& re
 }
 
 
+// A read whose barrier refused it at this holder (first_read) goes to the shard's leader once (D248). A relayed read,
+// or one with no shard, raises the refusal: its router follows the leader it names (HttpRelay's not_leader).
+static task::task<void>
+read_at_leader(Request& request, const std::vector<cluster::ShardReplicas>& recorded, std::optional<std::size_t> shard, std::exception_ptr refused)
+{
+	if (!co_await routed_elsewhere(request, recorded, shard, true)) {
+		std::rethrow_exception(refused);
+	}
+}
+
+
 // A request for one shard of the record, answered at the receiving node: the router's answer from the shard's leader
 // (or a holder, for a read), or, when the router serves it here, the relay run in process. The relay names the shard's
 // group, so the serving node works on that shard alone.
@@ -1242,8 +1292,17 @@ relay_shard(const cluster::ShardReplicas& shard, bool read, cluster::rpc::Relaye
 	} else {
 		relay.group = shard.group;
 		relay.incarnation = shard.incarnation;
-		out.served = co_await manager->http_relay->serve(std::move(relay), std::move(body), deadline);
+		out.served = co_await manager->http_relay->serve(relay, body, deadline);
 		out.status = out.served.failure ? 503 : out.served.answer.status;
+		const auto& refusal = out.served.failure;
+		if (read && refusal && refusal->fault == cluster::rpc::Fault::status && refusal->status == cluster::rpc::Status::not_leader) {
+			// This holder's barrier refused the part (D248): the shard's leader serves it, once.
+			if (auto led = co_await manager->cluster_server->route(shard, false, std::move(relay), std::move(body), deadline)) {
+				out.status = led->status;
+				out.served = std::move(led->served);
+				out.retry_after = led->retry_after;
+			}
+		}
 	}
 	co_await task::schedule_on{home};
 	co_return out;
@@ -1592,37 +1651,37 @@ retrieve_metadata_view(Request& request)
 
 	request.processing = std::chrono::steady_clock::now();
 
-	MsgPack response_obj;
-
-	DatabaseHandler db_handler(bound_of(request));
-	if (query_field.primary) {
-		db_handler.reset(request.endpoints, DB_OPEN | DB_WRITABLE | DB_LINEARIZABLE);
-	} else {
-		db_handler.reset(request.endpoints, DB_OPEN);
-	}
+	DatabaseHandler db_handler(request.endpoints, bound_of(request), read_flags(query_field));
 	db_handler.routed_shard = index_shard(recorded);
 
 	auto key = request.path_parser.get_cmd();
 	assert(!key.empty());
 	key.remove_prefix(1);
 
-	if (key.empty()) {
-		response_obj = MsgPack::MAP();
-		const auto keys = co_await db_handler.get_metadata_keys();
-		for (const auto& _key : keys) {
-			auto metadata = co_await db_handler.get_metadata(_key);
-			if (!metadata.empty()) {
-				response_obj[_key] = MsgPack::unserialize(metadata);
+	auto read = [&]() -> task::task<MsgPack> {
+		if (key.empty()) {
+			auto all = MsgPack::MAP();
+			const auto keys = co_await db_handler.get_metadata_keys();
+			for (const auto& _key : keys) {
+				auto metadata = co_await db_handler.get_metadata(_key);
+				if (!metadata.empty()) {
+					all[_key] = MsgPack::unserialize(metadata);
+				}
 			}
+			co_return all;
 		}
-	} else {
 		auto metadata = co_await db_handler.get_metadata(key);
 		if (metadata.empty()) {
 			throw engine::Error(engine::errc::doc_not_found, "Metadata not found");
-		} else {
-			response_obj = MsgPack::unserialize(metadata);
 		}
+		co_return MsgPack::unserialize(metadata);
+	};
+	auto first = co_await first_read(read());
+	if (first.refused) {
+		co_await read_at_leader(request, recorded, index_shard(recorded), first.refused);
+		co_return;
 	}
+	auto response_obj = std::move(*first.value);
 
 	request.ready = std::chrono::steady_clock::now();
 
@@ -1665,7 +1724,7 @@ write_metadata_view(Request& request)
 	request.processing = std::chrono::steady_clock::now();
 
 	// A write: the shard opens writable, as Shard::set_metadata requires.
-	DatabaseHandler db_handler(request.endpoints, bound_of(request), DB_OPEN | DB_WRITABLE | (query_field.primary ? DB_LINEARIZABLE : 0));
+	DatabaseHandler db_handler(request.endpoints, bound_of(request), DB_OPEN | DB_WRITABLE);   // at the leader: no barrier
 	db_handler.routed_shard = index_shard(recorded);
 
 	auto key = request.path_parser.get_cmd();
@@ -1752,31 +1811,32 @@ info_view(Request& request)
 
 	request.processing = std::chrono::steady_clock::now();
 
-	DatabaseHandler db_handler(bound_of(request));
-	if (query_field.primary) {
-		db_handler.reset(request.endpoints, DB_OPEN | DB_WRITABLE | DB_LINEARIZABLE);
-	} else {
-		db_handler.reset(request.endpoints, DB_OPEN);
-	}
+	DatabaseHandler db_handler(request.endpoints, bound_of(request), read_flags(query_field));
 	db_handler.routed_shard = shard;
 
-	// Info about a specific document was requested
-	if (request.path_parser.off_id != nullptr) {
-		auto id = request.path_parser.get_id();
-
-		request.query_parser.rewind();
-		bool raw = request.query_parser.next("raw") != -1;
-
-		response_obj = co_await db_handler.get_document_info(id, raw, request.human);
-	} else if (!recorded.empty() && !part) {
+	if (!recorded.empty() && !part && request.path_parser.off_id == nullptr) {
 		// Every shard's info from a holder, merged as one node merges its own shards'.
-		auto infos = co_await fan_view(request, recorded, !query_field.primary);
+		auto infos = co_await fan_view(request, recorded, true);
 		if (!infos) {
 			co_return;
 		}
 		response_obj = infos->size() == 1 ? std::move(infos->front()) : DatabaseHandler::merge_database_info(request.endpoints, *infos);
 	} else {
-		response_obj = co_await db_handler.get_database_info();
+		auto read = [&]() -> task::task<MsgPack> {
+			if (request.path_parser.off_id == nullptr) {
+				co_return co_await db_handler.get_database_info();
+			}
+			// Info about a specific document was requested
+			request.query_parser.rewind();
+			const bool raw = request.query_parser.next("raw") != -1;
+			co_return co_await db_handler.get_document_info(request.path_parser.get_id(), raw, request.human);
+		};
+		auto first = co_await first_read(read());
+		if (first.refused) {
+			co_await read_at_leader(request, recorded, shard, first.refused);
+			co_return;
+		}
+		response_obj = std::move(*first.value);
 	}
 
 	request.ready = std::chrono::steady_clock::now();
@@ -1840,11 +1900,7 @@ retrieve_database(Request& request, const query_field_t& query_field, std::strin
 	MsgPack schema;
 	{
 		DatabaseHandler db_handler(bound_of(request));
-		if (query_field.writable || query_field.primary) {
-			db_handler.reset(request.endpoints, DB_OPEN | DB_WRITABLE | (query_field.primary ? DB_LINEARIZABLE : 0));
-		} else {
-			db_handler.reset(request.endpoints, DB_OPEN);
-		}
+		db_handler.reset(request.endpoints, read_flags(query_field) | (query_field.writable ? DB_WRITABLE : 0));
 
 		// Retrieve full schema
 		schema = (co_await db_handler.get_schema())->get_full(true);
@@ -1859,11 +1915,7 @@ retrieve_database(Request& request, const query_field_t& query_field, std::strin
 		query_field.writable);
 
 	DatabaseHandler db_handler(bound_of(request));
-	if (query_field.writable || query_field.primary) {
-		db_handler.reset(request.endpoints, DB_OPEN | DB_WRITABLE | (query_field.primary ? DB_LINEARIZABLE : 0));
-	} else {
-		db_handler.reset(request.endpoints, DB_OPEN);
-	}
+	db_handler.reset(request.endpoints, read_flags(query_field) | (query_field.writable ? DB_WRITABLE : 0));
 
 	// Retrive document ID
 	auto did = co_await db_handler.get_docid(id);
@@ -1932,7 +1984,12 @@ retrieve_database_view(Request& request)
 
 	request.processing = std::chrono::steady_clock::now();
 
-	auto obj = co_await retrieve_database(request, query_field, selector);
+	auto first = co_await first_read(retrieve_database(request, query_field, selector));
+	if (first.refused) {
+		co_await read_at_leader(request, recorded, index_shard(recorded), first.refused);
+		co_return;
+	}
+	auto obj = std::move(*first.value);
 
 	request.ready = std::chrono::steady_clock::now();
 
@@ -2151,7 +2208,7 @@ dump_document_view(Request& request)
 {
 	L_CALL("dump_document_view()");
 
-	auto query_field = query_field_maker(request, 0);
+	auto query_field = query_field_maker(request, QUERY_FIELD_VOLATILE);
 	std::vector<cluster::ShardReplicas> recorded;
 	if (co_await resolve_index_endpoints(request, query_field, nullptr, false, &recorded) > 1) {
 		THROW(ClientError, "Method can only be used with single indexes");
@@ -2166,10 +2223,15 @@ dump_document_view(Request& request)
 
 	request.processing = std::chrono::steady_clock::now();
 
-	DatabaseHandler db_handler(request.endpoints, bound_of(request), DB_OPEN);
+	DatabaseHandler db_handler(request.endpoints, bound_of(request), read_flags(query_field));
 	db_handler.routed_shard = shard;
 
-	auto obj = co_await db_handler.dump_document(document_id);
+	auto first = co_await first_read(db_handler.dump_document(document_id));
+	if (first.refused) {
+		co_await read_at_leader(request, recorded, shard, first.refused);
+		co_return;
+	}
+	auto obj = std::move(*first.value);
 
 	request.ready = std::chrono::steady_clock::now();
 
@@ -2192,7 +2254,7 @@ dump_database_view(Request& request)
 {
 	L_CALL("dump_database_view()");
 
-	auto query_field = query_field_maker(request, 0);
+	auto query_field = query_field_maker(request, QUERY_FIELD_VOLATILE);
 	std::vector<cluster::ShardReplicas> recorded;
 	if (co_await resolve_index_endpoints(request, query_field, nullptr, false, &recorded) > 1) {
 		THROW(ClientError, "Method can only be used with single indexes");
@@ -2201,7 +2263,7 @@ dump_database_view(Request& request)
 
 	request.processing = std::chrono::steady_clock::now();
 
-	DatabaseHandler db_handler(request.endpoints, bound_of(request), DB_OPEN);
+	DatabaseHandler db_handler(request.endpoints, bound_of(request), read_flags(query_field));
 	db_handler.routed_shard = part;
 
 	auto& ct_type = resolve_ct_type(request);
@@ -2610,17 +2672,15 @@ retrieve_document_view(Request& request)
 
 	request.processing = std::chrono::steady_clock::now();
 
-	// Open database
-	DatabaseHandler db_handler(bound_of(request));
-	if (query_field.primary) {
-		db_handler.reset(request.endpoints, DB_OPEN | DB_WRITABLE | DB_LINEARIZABLE);
-	} else {
-		db_handler.reset(request.endpoints, DB_OPEN);
-	}
+	DatabaseHandler db_handler(request.endpoints, bound_of(request), read_flags(query_field));
 	db_handler.routed_shard = shard;
 
-	// Retrive document ID
-	const auto did = co_await db_handler.get_docid(id);
+	auto first = co_await first_read(db_handler.get_docid(id));
+	if (first.refused) {
+		co_await read_at_leader(request, recorded, shard, first.refused);
+		co_return;
+	}
+	const auto did = *first.value;
 	if (did == 0) {
 		write_document_not_found(request);
 		co_return;
@@ -2772,11 +2832,7 @@ search_view(Request& request)
 		if (request.endpoints.empty()) {
 			throw engine::Error(engine::errc::not_found, "No index matches the pattern");   // answered as a search that found nothing
 		}
-		if (query_field.primary) {
-			db_handler.reset(request.endpoints, DB_OPEN | DB_WRITABLE | DB_LINEARIZABLE);
-		} else {
-			db_handler.reset(request.endpoints, DB_OPEN);
-		}
+		db_handler.reset(request.endpoints, read_flags(query_field));
 
 		if (request.body_view().empty()) {
 			mset_tuple = co_await db_handler.get_mset(query_field, nullptr, nullptr, similar ? &*similar : nullptr);
@@ -2947,11 +3003,7 @@ count_view(Request& request)
 		if (request.endpoints.empty()) {
 			throw engine::Error(engine::errc::not_found, "No index matches the pattern");   // answered as a search that found nothing
 		}
-		if (query_field.primary) {
-			db_handler.reset(request.endpoints, DB_OPEN | DB_WRITABLE | DB_LINEARIZABLE);
-		} else {
-			db_handler.reset(request.endpoints, DB_OPEN);
-		}
+		db_handler.reset(request.endpoints, read_flags(query_field));
 
 		if (request.body_view().empty()) {
 			mset_tuple = co_await db_handler.get_mset(query_field, nullptr, nullptr, similar ? &*similar : nullptr);
@@ -3436,7 +3488,9 @@ query_field_maker(Request& request, int flags)
 	}
 
 	if ((flags & QUERY_FIELD_VOLATILE) != 0) {
-		// read=linearizable (D4), or master's ?volatile, which means it: the read sees every write committed before it.
+		// A read takes the follower read barrier by default (D248), as read=linearizable (D4) and master's ?volatile
+		// ask: it sees every write committed before it. read=prefix (or ?volatile=false) reads the applied state.
+		query_field.primary = true;
 		request.query_parser.rewind();
 		if (request.query_parser.next("volatile") != -1) {
 			query_field.primary = true;
