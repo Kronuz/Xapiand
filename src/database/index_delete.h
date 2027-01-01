@@ -130,7 +130,7 @@ private:
 namespace index_delete {
 
 // Test seam: awaited at each step of a delete (`intent`, `shard` after each shard's drop, `dropped`, `settings`,
-// `forgotten`, `removed`; a leave's `acking`, after its gate is released; `absent`, a cluster delete that read no
+// `forgotten`, `removed`; a leave's `acking`, under its gate, before its ack; `absent`, a cluster delete that read no
 // record, before it answers; `tombstoning`, before each tombstone send; `unknown`, after one answered unknown); a
 // crash test kills the process there.
 class Seam {

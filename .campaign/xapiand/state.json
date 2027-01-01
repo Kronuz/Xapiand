@@ -22044,6 +22044,33 @@
         "todo": "4cf06ab8"
       },
       "text": "to do, critical path first:\ntodo: land put-fresh-409 (nothing keeps it from landing; new): `campaign land put-fresh-409`"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T00:51:10",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T00:51:10",
+      "by": "lead",
+      "closed": "taken: blob-get-after-relaunch bumps the completion pin to 40da064 and maps its ENOENT to a retryable 503; no Xapiand-side reopen",
+      "id": "msg-1706",
+      "text": "Detent lead: completion:40da064 on completion main fixes msg-1770: an existing-name open whose inode shows st_nlink 0 reopens the name after a pause (1 us doubling, 65.5 ms over 16 reopens), then throws std::system_error(ENOENT, 'the name kept moving'); every other refusal unchanged. Measured: on CI Linux a name kept the unlinked inode up to 248 us after a rename. read_stored's own reopen can go at your next completion pin bump."
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T01:29:54",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T01:29:54",
+      "by": "campaign",
+      "closed": "waiting on CI at 7e968e44a (running); a poll watches it; land when green",
+      "id": "msg-1707",
+      "settles": {
+        "todo": "bef0c46a"
+      },
+      "text": "to do, critical path first:\ntodo: resume torn-founding (its jobs ended: waiting on CI (the lead's): A2 a57ae4 and A4 seed 1 e68d81 (after the -j2 build 5dba76) passed after the master merge; be0af8 (-j3) ran out of memory in the VM, superseded by 5dba76.; new): `campaign status torn-founding`, or park it with a reason"
     }
   ],
   "pins": [
@@ -28936,7 +28963,48 @@
           "weakened": []
         }
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2027-01-01T00:34:07",
+          "ci": {
+            "carried": true,
+            "commit": "ae2396e070a0f8c5232bfcdda7a38789461f3e0c",
+            "runs": [
+              53082735365
+            ]
+          },
+          "commit": "f1b9f434e10adf1720dd840071c3b261cf7b959e",
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:Build + unit + smoke",
+              "commit": "ae2396e070a0f8c5232bfcdda7a38789461f3e0c",
+              "state": "done"
+            },
+            {
+              "check": "e2e",
+              "ci": "ci:Functional E2E (docs)",
+              "commit": "ae2396e070a0f8c5232bfcdda7a38789461f3e0c",
+              "state": "done"
+            },
+            {
+              "cmd": "cmake -G Ninja -S . -B build-e2e -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLTO=OFF && cmake --build build-e2e -j4 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 3 && BIN=\"$PWD/build-e2e/bin/xapiand\" harness/cluster/run.sh check --nodes 5",
+              "commit": "1ab032f681c6d960c5017901758613f253109d61",
+              "exit": 0,
+              "host": "kronuz",
+              "job": "261231-213149-7b69b5",
+              "level": "light",
+              "seconds": 690.3,
+              "state": "done",
+              "what": "cluster-gate check cluster at 1ab032f681c6"
+            }
+          ],
+          "final": false,
+          "from": "930b1edaf00d2300000ed1540ba253229ad11b69",
+          "reason": "converge ruling (architecture review Xapiand:a6bd25bbb): the fail-closed harness and the verdict-free report land now; the verdict run waits on blob-get-after-relaunch and deposed-turn-held",
+          "tested": "96b20b5cfd47a0ed2d4b72b27f6368287552b3f2"
+        }
+      ],
       "lenses": [
         "correctness",
         "design"
@@ -28963,12 +29031,18 @@
         "journal-replaces-wal",
         "cluster"
       ],
+      "parked": "2027-01-01T00:34:42",
       "provides": [],
+      "reason": "the verdict run (journal 'Verdict run (not yet)') needs F10's fix and F5's Xapiand follow-up; the increment landed at Xapiand:f1b9f434e",
       "repo": ".",
       "risk": "critical",
-      "status": "review",
+      "status": "blocked",
       "title": "The release's cluster gate",
-      "updated": "2026-12-31T22:06:04",
+      "until": [
+        "blob-get-after-relaunch",
+        "deposed-turn-held"
+      ],
+      "updated": "2027-01-01T00:34:42",
       "worktree": "../Xapiand-wt/xapiand/cluster-gate"
     },
     "cluster-gate-rows": {
@@ -60298,8 +60372,8 @@
       "risk": "high",
       "status": "landed",
       "title": "A PUT of a new document id is stored, never answered 409 version mismatch",
-      "updated": "2026-12-31T23:34:14",
-      "worktree": "../Xapiand-wt/xapiand/put-fresh-409"
+      "updated": "2026-12-31T23:35:35",
+      "worktree": ""
     },
     "query-dsl-fixes": {
       "accepted": {
@@ -75942,31 +76016,29 @@
     "torn-founding": {
       "accepted": {
         "durability": {
-          "at": "2026-12-31T17:41:04",
-          "base": "c4cc412686931aac4f9bc0d26ea0c53af1827583",
+          "at": "2027-01-01T00:27:57",
+          "base": "1a1ff2ccf4d98181acc95c1a110523740d6b0d79",
           "blobs": {
             "docs/design/cluster-membership.md": "100644:4cb4010896f4c3513a568fc2cc650f40ab087a15",
             "docs/mechanisms/cluster-identity.md": "100644:051df4a8bf7b43587ba5fe7db1c8a22b9e7fc235",
-            "harness/async_allowlist.tsv": "100644:a5e305f1018d9f7b18c93999633db07626e859ac",
             "src/cluster/identity.cc": "100644:f3646241fb836d84255613531f669397edb8e72b",
             "src/cluster/identity.h": "100644:f9966888adedada860161e88989843e194d56f95",
             "tests/cluster/test_cluster_node.cc": "100644:2ab68a0075ea38b49a3448b2b98a1e23f4426895"
           },
           "by": "review",
-          "commit": "b1198a42d71af7145dab358cd1e3c24e4c274f8c",
+          "commit": "46f0e76963e37cd263f03ee42ede0892132070b4",
           "criteria": "e29012785c229d71",
           "diffs": {
             "docs/design/cluster-membership.md": "7a48d1dcd651c708",
             "docs/mechanisms/cluster-identity.md": "6c3bb9bbdd80161f",
-            "harness/async_allowlist.tsv": "a4e05423220ba8d5",
             "src/cluster/identity.cc": "8023a149a8a76fe2",
             "src/cluster/identity.h": "8e72a50084a5d1f9",
             "tests/cluster/test_cluster_node.cc": "a45db56c13f024e2"
           },
           "findings": {},
           "note": "",
-          "review": "b4db9b48d038bcdc6b576af82e3231dca20c7179",
-          "reviewed": "fda1769184ec7b55f602c6b9b937680d9fab9c41",
+          "review": "9a7b0bb545004d74ff3b6329c93a8949aa45f6fa",
+          "reviewed": "46f0e76963e37cd263f03ee42ede0892132070b4",
           "verdict": "APPROVE"
         }
       },
@@ -76000,7 +76072,7 @@
       "risk": "high",
       "status": "review",
       "title": "A node whose founding a power cut tore restarts and founds again",
-      "updated": "2026-12-31T17:41:04",
+      "updated": "2027-01-01T00:27:57",
       "worktree": "../Xapiand-wt/xapiand/torn-founding"
     },
     "traceback-arm64-unwind": {
@@ -77011,19 +77083,51 @@
         ".campaign/xapiand/journal/tsan-unit-races.md",
         "src/database/shard_group.cc"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2027-01-01T02:23:57",
+          "ci": {
+            "carried": true,
+            "commit": "0704edb16ee70916eb149034c6e98549925a48a9",
+            "runs": [
+              53095500320
+            ]
+          },
+          "commit": "abfdcaa8662f1b16f283bf99ef971f19490b187c",
+          "criteria": {
+            "A1": "[artifact] `.campaign/xapiand/journal/tsan-unit-races.md` Doing and `.campaign/xapiand/journal/tsan-unit-races-history.md` (cause 1): 1 at shard_group.cc:804-822 (CI 52944193108 stack; not reproducible on macOS libc++: 075454-a4aa24, 082035-80f0d9); 2 at index_delete.cc:770 vs :774-779 (083521-1b1bf5 fails 4/4 at master's leave, 083522-ef98ea passes 8/8 acking under the gate); 3 moved to hunt.md by the lead (075504-7e2acd 0/20, 082337-266fae rules out a commit flight)",
+            "A2": "261231-233755-0e79db, 261231-233756-b78aef, 261231-233756-d3666b, 261231-233757-338294, 261231-233757-68f116",
+            "A3": "261231-233755-0e79db, 261231-233756-b78aef; fails without: 261231-091529-559044, 261231-203328-4cba63",
+            "A4": "[artifact] `.campaign/xapiand/journal/tsan-unit-races.md` Blocked on 1: the shard_group.cc diff",
+            "A5": "CI green at 0704edb16ee7 (carried to abfdcaa8662f across clean merges)"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:Build + unit + smoke",
+              "commit": "0704edb16ee70916eb149034c6e98549925a48a9",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "3b20f299624a5a49e846ecdd3b555e2d02137116",
+          "reason": "",
+          "tested": "abfdcaa8662f1b16f283bf99ef971f19490b187c"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "master's TSan unit job green: the three recurring races named and fixed",
-      "updated": "2026-12-31T16:23:30",
-      "worktree": "../Xapiand-wt/xapiand/tsan-unit-races"
+      "updated": "2027-01-01T02:24:09",
+      "worktree": ""
     },
     "tuple-buffer-restructure": {
       "accepted": {},

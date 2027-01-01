@@ -140,9 +140,11 @@ struct LeaderlessRecord final : cluster::IndexRecords {
 	std::optional<std::vector<std::string>> index_paths(const std::string&, std::size_t, std::chrono::steady_clock::time_point) override { return std::vector<std::string>{}; }
 };
 
-// Both barriers at a replica with no leader: a read=linearizable read (Shard::engine_for_read's caught_up) and the
-// ready point's read (ShardGroup::catch_up) raise NotLeader, a 503, naming no leader.
-void test_a_leaderless_replica_answers_its_reads_503() {
+constexpr int READ = DB_CREATE_OR_OPEN | DB_LINEARIZABLE;
+
+// Runs `fn` with the pin of a one-shard index whose replica here has no leader, and that replica's group.
+template <typename F>
+void at_a_leaderless_replica(F&& fn) {
 	const auto journal = fresh("journal");
 	const auto path = fresh("index");
 	LeaderlessRecord record;
@@ -151,26 +153,12 @@ void test_a_leaderless_replica_answers_its_reads_503() {
 		DatabasePool pool(control_loop(), 8);
 		pool.set_groups(journal_host);
 		pool.set_records(&record);
-		constexpr int READ = DB_CREATE_OR_OPEN | DB_LINEARIZABLE;
 		{
 			auto entry = pin_index(pool, path, READ);
 			auto* group = PoolTestAccess::group(entry.entry());
 			REQUIRE(group != nullptr);
 			CHECK_EQ(group->marker.group, 900u);
-			const auto read = raised([&] {
-				Shard shard(engine::sync_wait(pool.pin(Endpoint(entry->path), READ, cluster::unrequested)), READ, {}, cluster::unrequested);
-				engine::sync_wait(shard.engine_for_read());
-			});
-			std::fprintf(stderr, "  linearizable read: %d %s\n", int(read.status), read.text.c_str());
-			CHECK_TRUE(read.engine_error);
-			CHECK(read.kind == engine::errc::busy);
-			CHECK_TRUE(read.leader.has_value());
-			CHECK_EQ(int(read.status), int(HTTP_STATUS_SERVICE_UNAVAILABLE));
-			const auto ready = raised([&] { group->catch_up(); });
-			std::fprintf(stderr, "  ready point's read: %d %s\n", int(ready.status), ready.text.c_str());
-			CHECK(ready.kind == engine::errc::busy);
-			CHECK_TRUE(ready.leader.has_value());
-			CHECK_EQ(int(ready.status), int(HTTP_STATUS_SERVICE_UNAVAILABLE));
+			fn(pool, entry, *group);
 		}
 		pool.set_records(nullptr);
 	}
@@ -178,6 +166,43 @@ void test_a_leaderless_replica_answers_its_reads_503() {
 	fresh("index");
 }
 
+// Both barriers at a replica with no leader: a read=linearizable read (Shard::engine_for_read's caught_up) and the
+// ready point's read (ShardGroup::catch_up) raise NotLeader, a 503, naming no leader.
+void test_a_leaderless_replica_answers_its_reads_503() {
+	at_a_leaderless_replica([](DatabasePool& pool, auto& entry, ShardGroup& group) {
+		const auto read = raised([&] {
+			Shard shard(engine::sync_wait(pool.pin(Endpoint(entry->path), READ, cluster::unrequested)), READ, {}, cluster::unrequested);
+			engine::sync_wait(shard.engine_for_read());
+		});
+		std::fprintf(stderr, "  linearizable read: %d %s\n", int(read.status), read.text.c_str());
+		CHECK_TRUE(read.engine_error);
+		CHECK(read.kind == engine::errc::busy);
+		CHECK_TRUE(read.leader.has_value());
+		CHECK_EQ(int(read.status), int(HTTP_STATUS_SERVICE_UNAVAILABLE));
+		const auto ready = raised([&] { group.catch_up(); });
+		std::fprintf(stderr, "  ready point's read: %d %s\n", int(ready.status), ready.text.c_str());
+		CHECK(ready.kind == engine::errc::busy);
+		CHECK_TRUE(ready.leader.has_value());
+		CHECK_EQ(int(ready.status), int(HTTP_STATUS_SERVICE_UNAVAILABLE));
+	});
+}
+
+// The ready point's refusal is raised on the group's loop and read by the blocked caller: it reaches the caller as
+// the only owner, so the caller reads and frees it while the loop keeps no reference (TSan sees no race on it).
+void test_a_ready_point_s_refusal_is_its_caller_s_alone() {
+	at_a_leaderless_replica([](DatabasePool&, auto&, ShardGroup& group) {
+		constexpr int rounds = 300;
+		int refused = 0;
+		for (int round = 0; round < rounds; ++round) {
+			const auto ready = raised([&] { group.catch_up(); });
+			refused += ready.kind == engine::errc::busy && ready.leader.has_value() && !ready.text.empty() &&
+				ready.status == HTTP_STATUS_SERVICE_UNAVAILABLE;
+		}
+		CHECK_EQ(refused, rounds);
+	});
+}
+
 }  // namespace
 
-TEST_MAIN(test_each_refusal_answers_what_it_means, test_a_leaderless_replica_answers_its_reads_503)
+TEST_MAIN(test_each_refusal_answers_what_it_means, test_a_leaderless_replica_answers_its_reads_503,
+	test_a_ready_point_s_refusal_is_its_caller_s_alone)

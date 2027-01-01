@@ -28,7 +28,8 @@
 // - A kill -9 at each step of a delete leaves it whole after the restart: the start alone erases its record, and no
 //   documents, no settings, a recreate typed anew, no intent left (F3; one-delete A2).
 // - The start's leaves (index_delete::reconcile) end at once with no tombstone to leave, and at the server's stop.
-// - A stale leave at the last holder, after the first one erased the tombstone, leaves a re-created index alone (R6).
+// - A second leave at the last holder waits at the gate the first acks under, acks nothing, and leaves a re-created
+//   index alone (R6).
 // - A DELETE after the cluster server's stop answers 503 and touches nothing (N13); a read answers 503 (N17).
 // - A closed cluster of one's drain, after its quiesce, reads its own root: a write, a create and a DELETE complete
 //   there, whole after a restart (N20).
@@ -308,7 +309,8 @@ bool whole(const std::string& index) {
 }
 
 // A write whose schema lives in another user index (`_foreign`) saves it there, a write of that index: it holds that
-// index's gate, so it waits for a delete of it, then makes it anew, settings and all, never shards without settings.
+// index's gate, so it waits for a delete of it, its leave's ack included, then makes it anew, settings and all, never
+// shards without settings.
 void test_a_foreign_schema_save_during_a_delete_waits_for_it() {
 	const auto made = call("PUT", "/fa/", R"({"_schema": {"_type": "foreign/object", "_foreign": "fs/schema1"}})");
 	show("foreign", made);
@@ -319,10 +321,15 @@ void test_a_foreign_schema_save_during_a_delete_waits_for_it() {
 	CHECK_EQ(call("GET", "/fs/schema1").status, 200);
 	task::event reached;
 	task::event go;
+	task::event acking;
+	task::event ack;
 	index_delete::step = [&](std::string_view step) -> task::task<void> {
 		if (step == "dropped") {
 			reached.set();
 			co_await go;
+		} else if (step == "acking") {
+			acking.set();
+			co_await ack;
 		}
 	};
 	Response deleted;
@@ -337,6 +344,10 @@ void test_a_foreign_schema_save_during_a_delete_waits_for_it() {
 	std::this_thread::sleep_for(500ms);
 	CHECK_FALSE(written.load());   // the save waits for the delete of fs
 	go.set();
+	CHECK(eventually([&] { return acking.is_set(); }));
+	std::this_thread::sleep_for(500ms);
+	CHECK_FALSE(written.load());   // and for its ack, which erases the tombstone the save would meet
+	ack.set();
 	deleter.join();
 	writer.join();
 	index_delete::step = nullptr;
@@ -938,51 +949,55 @@ void test_two_founders_of_a_replica_both_answer() {
 
 // ---- R6 ----
 
-// Two leaves at the last holder read one tombstone: the DELETE's own leave, paused at its ack (its replicas dropped,
-// its gate released), and a second leave, which then drops nothing and pauses at its ack too. The first erases the
-// record, a write re-creates the index, and the second's ack, at the stamp it read, conflicts: the new record and its
-// replica stay. An erase or a drop by path loses them.
+// Two leaves at the last holder: the DELETE's own, paused at its ack under its remove gate (its replicas dropped), and
+// a second, which waits at that gate. The first's ack erases the record and frees the gate; the second then reads the
+// erased or re-created record and acks nothing, and a write re-creates the index: the new record and its replica stay.
+// A second leave that reads the tombstone while the first's ack is pending acks it again: two acks, or a stale erase.
 void test_a_stale_leave_keeps_a_recreated_index() {
 	auto* manager = XapiandManager::manager().get();
 	CHECK(manager->cluster_server->port() != 0);   // an open cluster: a delete is a tombstone its holders leave
 	write_old("again");
 	std::atomic<int> ackings{0};
-	task::event first_at, first_go, second_at, second_go;
+	task::event first_at, first_go, second_waits;
 	index_delete::step = [&](std::string_view step) -> task::task<void> {
-		if (step != "acking") {
-			co_return;
-		}
-		const int n = ackings++;
-		if (n == 0) {
+		if (step == "acking" && ackings++ == 0) {
 			first_at.set();
 			co_await first_go;
-		} else if (n == 1) {
-			second_at.set();
-			co_await second_go;
 		}
+	};
+	index_delete::counted = [&](std::string_view) -> task::task<void> {
+		if (first_at.is_set()) {
+			second_waits.set();   // the second leave counted at the gate the first holds
+		}
+		co_return;
 	};
 	Response deleted;
 	std::thread deleter([&] { deleted = call("DELETE", "/again/"); });
 	CHECK(eventually([&] { return first_at.is_set(); }));
 	auto& pool = *manager->database_pool;
+	CHECK(pool.gates().deleting("again"));   // the first acks under its gate
 	std::atomic<bool> second_ended{false};
-	pool.run_detached([](DatabasePool& pool, std::atomic<bool>& ended) -> task::task<void> {
+	std::atomic<bool> second_left{true};
+	pool.run_detached([](DatabasePool& pool, std::atomic<bool>& ended, std::atomic<bool>& left) -> task::task<void> {
 		try {
-			co_await index_delete::run(pool, "again", cluster::unrequested, {}, false);
+			left = co_await index_delete::run(pool, "again", cluster::unrequested, {}, false);
 		} catch (const std::exception& exc) {
 			std::fprintf(stderr, "  the second leave: %s\n", exc.what());
 		}
 		ended = true;
-	}(pool, second_ended));
-	CHECK(eventually([&] { return second_at.is_set(); }));
+	}(pool, second_ended, second_left));
+	CHECK(eventually([&] { return second_waits.is_set(); }));
+	CHECK(!second_ended.load());   // it waits: the first holds the gate
 	first_go.set();
 	deleter.join();
 	show("delete", deleted);
 	CHECK_EQ(deleted.status, 204);
 	check_recreated("again");
-	second_go.set();
 	CHECK(eventually([&] { return second_ended.load(); }, 20s));
 	index_delete::step = nullptr;
+	index_delete::counted = nullptr;
+	CHECK(!second_left.load());   // it left nothing: the tombstone no longer named this node
+	CHECK_EQ(ackings.load(), 1);  // and acked nothing
 	XapiandManager::invalidate_settings("again");
 	const auto doc = call("GET", "/again/1");
 	show("the re-created document", doc);
