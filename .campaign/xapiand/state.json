@@ -63245,6 +63245,8 @@
     "replica-missing-prefix": {
       "accepted": {},
       "after": [],
+      "base": "934bc371f0956d3ef293484d9628be2cba0793a0",
+      "branch": "quest/xapiand/replica-missing-prefix",
       "checks": [
         {
           "cmd": "ci:Build + unit + smoke",
@@ -63269,9 +63271,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "A replica never serves later writes while missing earlier acknowledged ones",
-      "updated": "2027-01-01T10:35:43"
+      "updated": "2027-01-01T10:36:12",
+      "worktree": "../Xapiand-wt/xapiand/replica-missing-prefix"
     },
     "repo-split": {
       "accepted": {},
