@@ -22758,6 +22758,19 @@
       "id": "msg-1756",
       "notice": "skill landed 30c5e10198bb5c4f4085572f9a980ee54b14ad7f",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, installed here: agent-campaign:30c5e10 campaign: land ci-check-names (#107)"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T15:24:25",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T15:24:25",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "duplicate install notice of msg-1756",
+      "id": "msg-1757",
+      "notice": "skill installed 30c5e10198bb5c4f4085572f9a980ee54b14ad7f",
+      "text": "campaign skill: agent-campaign:30c5e10 installed here, 1 commit: agent-campaign:30c5e10 campaign: land ci-check-names (#107)"
     }
   ],
   "pins": [
