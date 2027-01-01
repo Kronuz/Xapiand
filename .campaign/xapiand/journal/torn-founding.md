@@ -1,6 +1,6 @@
 # torn-founding: journal
 
-State: waiting on jobs 261231-173453-75a6bf 261231-173454-922a4c 261231-173454-0f17e2 (evidence round at fda176918): the lead's reruns of A2 456b9b, the Linux build d438e3 and A4 seed 1 69bf21 after the master merges and the allowlist row (harness/async_allowlist.tsv joins the file set once put-fresh-409, its holder, lands); fails-without a06b42 at mutant cea346a77 failed as it must; durability review running.
+State: waiting on jobs 261231-183711-aaef8b 261231-183715-bbaeb9 and CI (the lead's): the Linux build at -j3 (922a4c and d438e3 ran out of memory in the VM at -j4) and A4 seed 1 after it. A2 75a6bf passed at fda176918; fails-without a06b42 failed as it must; durability review accepted. harness/async_allowlist.tsv joins the file set once put-fresh-409, its holder, lands.
 Quest: .campaign/xapiand/quests/torn-founding.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
