@@ -132,10 +132,10 @@
       "extend": 3
     },
     "cluster-gate": {
-      "at": 1798685567.4119911,
+      "at": 1798773126.139956,
       "base": {
-        "correctness": 0,
-        "design": 0
+        "correctness": 2,
+        "design": 2
       },
       "decisions": [
         {
@@ -154,9 +154,18 @@
           "at": "2026-12-30T20:52:48",
           "was": "converge cluster-gate: its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept cluster-gate design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge cluster-gate --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/cluster-gate-architecture.md (templates/architecture.md), which the decision cites",
           "what": "split A4 into cluster-gate-sim"
+        },
+        {
+          "architecture": "a6bd25bbbf574e60b8bf50fcb6ccd20d71103704",
+          "at": "2026-12-31T21:12:09",
+          "was": "converge cluster-gate: a blocking correctness finding of class 'check fails closed' again, after an earlier round's. Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge cluster-gate --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/cluster-gate-architecture.md (templates/architecture.md), which the decision cites",
+          "what": "ruling: Per the architecture review at Xapiand:a6bd25bbb (.campaign/xapiand/reviews/cluster-gate-architecture.md): delete the report's hand-written verdict (the Rows table's State column, Gate sample, Jobs, Verdict); add no generator. The tool's fail-closed criteria are the gate's only verdict: each sample tier is one job whose exit is the tier's verdict (kill9 and SIGSTOP seeds 1-20 each as one job, partition seeds 1-5, power loss seeds 3 and 4 in one job); a failure clears only by a code change or a recorded land --waive. C10's class ends by keying gate builds by their builder: the build key covers gate.sh and gate_linux.sh, key() fails when git fails, every job that runs a gate-built binary declares that list in --inputs; selftest mode buildkey proves both. The harness and the verdict-free report land now as an increment (land --upto) after a master merge, CI and the cluster check; F10 splits to its own release quest, root cause first; the verdict run waits on F10's quest and deposed-turn-held; G2 (tier bounds) is the owner's.; the count resets after a design-lens APPROVE reviewed after it"
         }
       ],
-      "evidence": 6
+      "evidence": 11,
+      "ruling": {
+        "text": "Per the architecture review at Xapiand:a6bd25bbb (.campaign/xapiand/reviews/cluster-gate-architecture.md): delete the report's hand-written verdict (the Rows table's State column, Gate sample, Jobs, Verdict); add no generator. The tool's fail-closed criteria are the gate's only verdict: each sample tier is one job whose exit is the tier's verdict (kill9 and SIGSTOP seeds 1-20 each as one job, partition seeds 1-5, power loss seeds 3 and 4 in one job); a failure clears only by a code change or a recorded land --waive. C10's class ends by keying gate builds by their builder: the build key covers gate.sh and gate_linux.sh, key() fails when git fails, every job that runs a gate-built binary declares that list in --inputs; selftest mode buildkey proves both. The harness and the verdict-free report land now as an increment (land --upto) after a master merge, CI and the cluster check; F10 splits to its own release quest, root cause first; the verdict run waits on F10's quest and deposed-turn-held; G2 (tier bounds) is the owner's."
+      }
     },
     "consensus-snapshot-progress": {
       "at": 1798086999.131606,
@@ -28537,7 +28546,7 @@
       "risk": "critical",
       "status": "active",
       "title": "The release's cluster gate",
-      "updated": "2026-12-31T19:37:29",
+      "updated": "2026-12-31T21:12:09",
       "worktree": "../Xapiand-wt/xapiand/cluster-gate"
     },
     "cluster-gate-rows": {
