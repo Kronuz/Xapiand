@@ -22530,6 +22530,21 @@
         "todo": "1a019971"
       },
       "text": "to do, critical path first:\ntodo: resume token-join-multicast (its jobs ended: waiting on CI at the pushed head (code identical to 9f4055fde: the port fix 86a51cdea reverted to its own quest, test-ports-below-ephemeral, after the re-check found its FreeBSD window falls back to port 0); new): `campaign status token-join-multicast`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T11:36:59",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T11:36:59",
+      "by": "campaign",
+      "closed": "answered in replica-missing-prefix's thread; C1 waits on the owner, C2 proceeds",
+      "id": "msg-1741",
+      "settles": {
+        "todo": "51925412"
+      },
+      "text": "to do, critical path first:\ntodo: answer replica-missing-prefix (its journal waits on the lead: blocked on lead: the read contract at a holder that has not caught up (options under Blocked on); file set to widen; it asks: Lead: A1 names source files and a user-visible contract. The cause (A1 row below) is C1, a default read at a holder served from whatever its replica applied; C2, the ~60 s install, only makes C1's window outlast the test's 30 s.; new): `campaign status replica-missing-prefix`, answer it (`campaign message replica-missing-prefix TEXT`), or park it with a reason"
     }
   ],
   "pins": [
