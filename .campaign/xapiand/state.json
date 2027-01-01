@@ -63275,7 +63275,8 @@
         "tests/test_stop_quorum*",
         "tests/test_replica_prefix*",
         "docs/dev/flakes.md",
-        "docs/mechanisms/shard-groups.md"
+        "docs/mechanisms/shard-groups.md",
+        "src/cluster/groups.cc"
       ],
       "landed": [],
       "lenses": [
@@ -63288,7 +63289,7 @@
       "risk": "high",
       "status": "active",
       "title": "A replica never serves later writes while missing earlier acknowledged ones",
-      "updated": "2027-01-01T10:36:12",
+      "updated": "2027-01-01T11:33:51",
       "worktree": "../Xapiand-wt/xapiand/replica-missing-prefix"
     },
     "repo-split": {
