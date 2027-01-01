@@ -1,6 +1,6 @@
 # tsan-unit-races: journal
 
-State: waiting on jobs 261231-183435-ea82df 261231-183438-665a03 and CI (the lead's): A3 cause 1's mutant 50215a passed 2 of 2 runs (no race seen, so it proves nothing); ea82df runs the mutant 24 times, 4 at once, stalled (must FAIL), 665a03 the same at the control (must pass). If the mutant still passes, A3 cause 1 needs another mutant shape (the lead decides). The other round jobs passed: ae003f, 7e3b1c, f9aaec, ff23ff, 7633f5, control 9706b6.
+State: waiting on jobs 261231-203328-4cba63 261231-203330-0d164c: A3 cause 1's fails-without at mutant/tsan-unit-races-1b (fe5502465, must FAIL) and its control probe/tsan-unit-races-fix-late-1b (73e17d672, must pass), both under Linux's TSan interceptor defaults. Mutant 1 (50215a 2/2, ea82df 24/24 passed) is superseded: its pause ran before the root's unlink. The other round jobs passed: ae003f, 7e3b1c, f9aaec, ff23ff, 7633f5, control 9706b6; CI at the head is the lead's.
 Quest: .campaign/xapiand/quests/tsan-unit-races.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -37,11 +37,36 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   613738; the mutant 559044 failed as it must); rerun at the merged head.
   Mutant mutant/tsan-unit-races-1 (b561b7e8f): master's run_blocking, its done callback pausing 5 ms after it
   signals. Probe probe/tsan-unit-races-fix-late (4fb8e3e94): the fix with the same 5 ms pause at the same point.
+- Why mutant 1 passed (50215a 2/2, ea82df 24/24), first reason: macOS's TSan runtime hides both accesses. The CI report (run 52944193108, job 163917606445 "Unit tests under TSan", x86_64 Linux gcc-13, the
+  master arm64 rows are not TSan: their failure, 53020106011, is test_index_delete_node, cause 2) pairs:
+  "Write of size 8 ... by thread T2: operator delete ... ~basic_string ... engine::Error::~Error() error.h:118 ...
+  ~NotLeader ... exception_ptr::_M_release ... operator() shard_group.cc:891 ... ~task ... run_then
+  coroutine.hh:174" with "Previous read of size 8 ... by main thread: memcpy ... basic_string::append ...
+  operator() http_utils.h:62 ... raised test_linearizable_rejected.cc:89". Both sides are interceptor accesses
+  (operator delete, memcpy), and on Darwin TSan defaults ignore_interceptors_accesses=1 and
+  ignore_noninstrumented_modules=1 (Linux: 0 and 0); libc++'s string copy and append also run in libc++.dylib.
+  Model (~/.scratch/xapiand/tsan-unit-races/mini/mini3.cc, master's shape, 5 ms late drop): 0 of 30 runs report at
+  the Darwin defaults (30 runs, the caller copying, comparing or looping over the text); with both flags 0, 30 of
+  30 report the worker's free against the caller's read.
+- The second reason mutant 1 passed: its pause ran before the root's unlink. run_then's frame ends with its promise
+  (~promise_type unlinks from the root list under its mutex, task coroutine.hh:227-241) before its parameters (the
+  work task `t`, whose promise keeps the error, and `done`). In the 5 ms the caller already spawned its next round,
+  linking under that mutex, so TSan orders the caller's read before the loop's free. Locally (build-tsan, Ninja,
+  private deps dir), mutant 1 with Linux's interceptor defaults: 0 of 8 fail.
+- Mutant 1b (mutant/tsan-unit-races-1b, fe5502465, pushed): master's run_blocking, `done` carrying a LateDrop copy
+  of the error that sleeps 5 ms in its destructor, so the last reference drops past the unlink. Control
+  probe/tsan-unit-races-fix-late-1b (73e17d672): the fix with the same LateDrop in spawn's done (it gets no error).
+  Local, the stress harness ~/.scratch/xapiand/tsan-unit-races/stress-x.sh: mutant 1b at Darwin defaults 0 of 4
+  fail; with TSAN_EXTRA=ignore_interceptors_accesses=0:ignore_noninstrumented_modules=0, 8 of 8 fail, each with
+  CI's pair ("Write of size 8 by thread T2: operator delete, NotLeader::~NotLeader shard_group.h:360,
+  __cxa_decrement_exception_refcount, run_then<... run_blocking ...>" vs "Previous read by main thread:
+  __tsan_memmove, basic_string::__init_copy_ctor_external, test_linearizable_rejected.cc:182"); the control with
+  the same flags 0 of 8 fail.
 
 ## Next
 
-1. Read the round's jobs (State); a failure is fixed at its cause, its test first. Then the lead's correctness
-   review covers both fixes.
+1. Read 4cba63 (must FAIL with the NotLeader pair) and 0d164c (must pass). If 4cba63 passes, the job checkout's
+   binary differs from the local one: compare its log's TSan options line before another mutant shape.
 
 ## Blocked on
 
@@ -78,7 +103,7 @@ Fix 1 diff (as proposed for A4; committed at ccec0e249 with the work in a named 
 |---|---|
 | A1 | [artifact] `.campaign/xapiand/journal/tsan-unit-races.md` Doing and `.campaign/xapiand/journal/tsan-unit-races-history.md` (cause 1): 1 at shard_group.cc:804-822 (CI 52944193108 stack; not reproducible on macOS libc++: 075454-a4aa24, 082035-80f0d9); 2 at index_delete.cc:770 vs :774-779 (083521-1b1bf5 fails 4/4 at master's leave, 083522-ef98ea passes 8/8 acking under the gate); 3 moved to hunt.md by the lead (075504-7e2acd 0/20, 082337-266fae rules out a commit flight) |
 | A2 | round 2 at 65ae73537 (pending): cause 1, test_linearizable_rejected (with the 300-round refusal stress) 50x, 4 copies stalled, TSan 261231-161334-ae003f; cause 2, foreign-save test 50x 261231-161350-7e3b1c, R6 test 50x 261231-161355-f9aaec, whole test_index_delete_node 4x 261231-161402-ff23ff (TSan, 4 copies stalled); test_index_delete_node + test_index_delete + test_index_delete_http + test_linearizable_rejected under ASan 261231-161409-7633f5. Round 1 at 6ef1bac80 passed: 8d3255, b39990, df4319, 613738 |
-| A3 | cause 1: the refusal stress test at mutant/tsan-unit-races-1 (b561b7e8f, master's run_blocking, the loop dropping its references 5 ms after it signals) must FAIL, --fails-without, TSan 261231-161341-50215a; control: the fix with the same 5 ms pause, 10x, must pass, probe 261231-161345-9706b6; the plain runs at head: 161334-ae003f. Cause 2: the foreign-save test at mutant/tsan-unit-races-2 (cc3dc54bd) failed as it must, 261231-091529-559044 (index_delete.cc unchanged since); the plain run at head 261231-161350-7e3b1c |
+| A3 | cause 1: test_linearizable_rejected at mutant/tsan-unit-races-1b (fe5502465, master's run_blocking, its last error reference dropped 5 ms past the root's unlink) must FAIL, --fails-without, TSan with TSAN_EXTRA=ignore_interceptors_accesses=0:ignore_noninstrumented_modules=0 (Linux's defaults), 261231-203328-4cba63 (pending); control: the fix with the same late drop, 8x must pass, probe 261231-203330-0d164c (pending); local 8/8 fail vs 0/8 (Doing). The plain runs at head: 161334-ae003f. Superseded: mutant 1 (50215a, ea82df passed; its pause ran before the unlink). Cause 2: the foreign-save test at mutant/tsan-unit-races-2 (cc3dc54bd) failed as it must, 261231-091529-559044 (index_delete.cc unchanged since); the plain run at head 261231-161350-7e3b1c |
 | A4 | [artifact] `.campaign/xapiand/journal/tsan-unit-races.md` Blocked on 1: the shard_group.cc diff |
 | A5 | CI at the pushed head 65ae73537+ (pending) |
 
@@ -97,6 +122,12 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Rulings I made
 
+- A3 cause 1's mutant 1b sets Linux's TSan interceptor defaults through the job's env (stress-x.sh's TSAN_EXTRA),
+  not in the test: Darwin's defaults hide both accesses (a free and libc++'s string copy are interceptor accesses),
+  and a test change would void the round's A2 jobs (inputs tests/**). CI's Linux TSan uses those defaults already.
+  The harness script must stay unchanged until 4cba63 and 0d164c end (its bytes are the jobs' identity).
+- Local builds use a private FETCHCONTENT_BASE_DIR (~/.scratch/xapiand/tsan-unit-races/deps): the home .deps
+  subbuilds are Unix Makefiles (Ninja refuses them) and its sources are behind this branch's pins (datetime).
 - A3's mutant for cause 1 pauses master's done callback 5 ms after it signals: unpaused, the loop drops its
   references before the caller reads on macOS (0 of 20, 082035-80f0d9), so CI's slow loop is modeled by the
   pause; the probe at the fix with the same pause at the same point is its control.
