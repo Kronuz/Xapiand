@@ -63242,6 +63242,37 @@
       "updated": "2026-11-20T18:29:15",
       "worktree": ""
     },
+    "replica-missing-prefix": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:Build + unit + smoke",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "tests/test_stop_quorum*",
+        "tests/test_replica_prefix*",
+        "docs/dev/flakes.md",
+        "docs/mechanisms/shard-groups.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "A replica never serves later writes while missing earlier acknowledged ones",
+      "updated": "2027-01-01T10:35:43"
+    },
     "repo-split": {
       "accepted": {},
       "after": [],
