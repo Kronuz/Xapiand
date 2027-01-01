@@ -1,6 +1,6 @@
 # token-join-multicast: journal
 
-State: waiting on CI at the pushed head (code identical to 9f4055fde: the port fix 86a51cdea reverted to its own quest, test-ports-below-ephemeral, after the re-check found its FreeBSD window falls back to port 0)
+State: waiting on jobs (evidence round at 8c67a75dc, the master merge bringing blob-get-after-relaunch; ids follow)
 Quest: .campaign/xapiand/quests/token-join-multicast.md (the lead's; never edit it)
 
 ## Doing
