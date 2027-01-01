@@ -1,80 +1,105 @@
 # cluster-gate review: correctness
 
-Commit: Xapiand:a93e42475683f1ab7711bd52c26881f1a4723aa9
+Commit: Xapiand:b2ad6664efd3774aedfac8de8ae184ca1909b090
 Verdict: CHANGES
 Date: 2026-12-31
 
-The quest's code is harness only (`harness/cluster/gate*`, `cluster.py`'s connection reuse,
-`power_loss_check.sh`'s mkfs mark) plus the report. The round at the head (21 jobs at Xapiand:ddee24d72, whose code
-is the head's) was 20 queued and 1 running when I started, so I judged the checks and the report against the gate
-sample's jobs at the code they ran (product key 2da1c7bcadb9: Xapiand:c5dcd6317, 52772cf8f, 37a93c21a). Five of
-the gate's checks can pass what they claim to fail, and the report's verdict that the sample passes is wrong.
+Round 2, a scoped re-check of fix round 1 (`git diff a93e42475..b2ad6664e -- harness docs`, the journal's "Review
+round 1" table). The harness fixes hold: each of C1, C2, C3 and C5 is closed at `file:line`, and a job at the fixed
+code shows it, with a fails-without job at a93e42475's harness. The checks now fail what they must, and the round's
+own jobs show it. Three of its fault jobs fail, on the product. The report and the journal do not carry those
+results (C9). Power-loss seed 4 ran the Linux binary that the lead rebuilt because it could hold another tree's
+objects (C10).
 
 ## Evidence I relied on
 
-- R1: 261231-124115-1a18ef (processes) and 261231-123958-6e61af (VMs), logs read: 7 of 7 items at each size, the
-  report's timings and operation counts match.
-- R2/R3, every attempt of: kill9 261231-124201-58ca7c, -124207-a88098, -124214-87640a, 261230-200027-cae68c; SIGSTOP
-  261230-200045-7b62f7, -200046-889d9a, -200047-84c40a, -200047-0a53ed; partition 261231-124002-6b4fcd. The
-  report's totals match the final attempts (kill9 196,064 writes, 661,441 ops, 75.6-173.7 s; SIGSTOP 171,825,
-  763,911, 73.8-252.3 s; partition 13,323, 57,293, 118.9-164.6 s). The retained histories and node logs of the
-  process seeds were read too; the partition tier keeps neither (C1).
-- Power loss: 261231-130050-90be14 (seed 3), -130050-9bd687 (4), -130145-321290 (13): 60 of 60 replays, 0 failed;
-  -130051-b39126 (1): exit 78 at a replay's start (F7). R9: 261231-124038-e571d5, -124046-e5206f, -124056-4858d7:
-  the report's runs, exec/s, units and cov match. A13: 261231-124104-8c1e04, exit 65 at both starts.
-- faultlab's checker at the pin (faultlab:a452a8c5 `python/faultlab/history.py`): its written, prefix and
-  linearizable checks are sound for what the harness records; an acknowledged `quorum` write lost before the final
-  `linearizable` read of its key is a violation. Writes classify conservatively (`fail` only when never sent or
-  answered 4xx; `info` when sent without an answer or 5xx).
+Host jobs at Xapiand:b31807063 (code of 1346ff323; the head adds only `gate_linux.sh`, which they do not run). VM
+jobs at Xapiand:f8b1fc448 (code of 0798ac914 = the head's). Each log read under `~/.scratch/campaign/jobs/<id>/a1/`.
+
+- Selftest 261231-182730-7f390d: 11 of 11 modes PASS (leaders, minority, answers, verdict, control, crash,
+  nowrites, nemesis, stuck 90.0 s, budget 133.0 s of 168, stalejournal).
+- Fails-without 261231-182733-33742e (the same modes, `--harness $JOB_REF_OLD` = a93e42475): 9 of 9 FAIL. leaders
+  sees no split. minority and answers have no judgment. crash, nowrites and nemesis exit 0. budget has no
+  `--budget`. stalejournal exits 0 and claims a refusal for both stubs.
+- kill9 1-24: 261231-182745-c52dbd (1-6, exit 1), -182748-b9f4e1 (7-12, 0), -182751-37fc5f (13-18, 1),
+  -182755-a6dc64 (19-24, 0). SIGSTOP 1-24: -182759-75f083, -182803-d92fd2, -182812-1997c1 (0), -182808-baf304
+  (13-18, 1). One attempt each, none voided.
+- A13 261231-182827-57976d: exit 65 and the refusal line at both starts, 27 files byte-equal, RESULT ok.
+- Cluster check 261231-182834-3d2d92: 7 of 7 items on 3 and 5 processes, GREEN.
+- VM rerun: Linux build 261231-193607-a3c6e0 (rebuilt at 19:40, `b600bea670e7/xapiand`, 627,616,880 bytes).
+  Partition 1-5 261231-193607-430b09, 5 of 5 ok. VM checklist 261231-193607-7e9fe1, 7 of 7 items at 3 and 5
+  guests, GREEN. Power loss seed 3 261231-193608-9cdd21 PASS. Seed 4 261231-182944-94121a PASS, on the old
+  binary (C10).
 
 ## What I checked myself
 
-Scripts in `~/.scratch/xapiand/review-cluster-gate/` (the lead's path), each rerunnable:
+`round2_scan.py` in `.scratch/xapiand/review-cluster-gate-correctness/` (home checkout) prints, for each seed of
+the named jobs, the verdict fields, R3 recomputed from the node logs with the fixed regex, busy refusals per node
+and the cut side's outcomes. Rerun it with `python3 -I round2_scan.py <job ids>`. No probe job was run.
 
-- `scan_seeds.py`: every seed line of every attempt of the quest's jobs. Five SIGSTOP jobs of the round at
-  Xapiand:c5dcd6317 hold a FAIL inside an attempt quiet voided, then read done exit 0 (C3, C4).
-- `count_outcomes.py`, `dispatch_errors.py`: outcomes and 5xx answers per seed of the sample's histories and node logs
-  (C2, C4).
-- `split_scan.py`: R3's leader check redone with the node's name taken out of the index string, over the 762
-  retained process seeds: 0 splits, so the sample's conclusion holds where logs exist; the check itself cannot fail
-  (C1).
-- Probe job 261231-172712-241890 (`probe_verdict.sh`, the head's harness, the sample's host build): asserts what a
-  correct verdict must do; exit 1 when a check passes what it must fail. Result: PENDING (see "Not run").
-- Acceptance job 261231-172714-3bd683 (after the head's host build 261231-165027-5fdbcf, product key b600bea670e7):
-  `gate.sh faults` kill9 seed 257 and SIGSTOP seed 3, recounted by `analyze_dir.py`. Result: PENDING.
+- C1: on real logs the regex keys by path. kill9 seed 1 gives `('gate', 1): node1`, `('gate', 2): node3`,
+  `('gate', 3): node1`. Partition seed 3 has gate terms 1-4 on three nodes. 0 splits in every seed of the round.
+- G1 and the partition job: operations inside a cut, per seed, were 981, 3,646, 1,148, 24 and 4,085. None was
+  answered `ok` inside its cut. Four cut-side `ok` answers (seed 4: one write; seed 5: one write, then a read and a
+  write) were each invoked inside a cut and answered after its `healing` line. That is legitimate, and faultlab's
+  checker judges them with the rest of the history.
+- Acknowledged counts are real: `ok` answers from the history (for example, kill9 seed 1: 9,595 of 10,867 writes).
+  The per-index count covers the `w*` clients' writes after the first fault.
+- SIGSTOP seed 17 (job -182808-baf304) fails on F5's signature only. node2 logs 25 "its turn did not come in time"
+  refusals and 2 "HTTP is busy" lines, its final SIGTERM exit is -9 (it outlived the grace), and "gate/k1: no write
+  acknowledged after healing in 90 s". The seed took 176.5 s, and the job exited 1 inside its bound.
+- kill9 seeds 1 and 14 fail on a 500 that is new to the gate (F10 below). Seed 6 was not run: "142 s left of the
+  14-minute budget".
+- `gate_linux.sh:42` `tar -xmf` stamps the tree with the time it was unpacked. Every source is then newer than
+  every object in the persistent `~/cg/build`, so ninja recompiles each unit, and ccache keys by content, so no
+  other tree's object can return. The change is correct. The timeline below (C10) shows the defect it fixes was
+  live for this quest's own binary.
+- `gate_selftest.py` review: each mode feeds a bad input to the real code, and none can pass vacuously.
+  - The pure modes call `gate_faults.leaders`, `minority`, `answers_5xx` and `verdict` on planted data. The split
+    uses the product's own line format, and each mode has a negative control: two terms, refused writes, writes
+    after healing, majority writes, 503 and 504.
+  - `control` requires a real kill9 seed to pass.
+  - `crash` aborts node2's first launch under `sigstop`, so the nemesis never kills, and it requires exit 1 and an
+    "unasked" crash.
+  - `nowrites` patches the module globals that `put` calls.
+  - `nemesis` raises from `Cluster.kill9`.
+  - `stuck` and `budget` pause node2 for good at converge.
+  - `stalejournal` runs the real probe against stubs.
+  - One weakness: each run mode goes through `--one` in a fresh interpreter, so its patches die with it. A mode
+    that raises prints FAIL rather than PASS.
 
 ## Findings
 
 | ID | Blocking | Kind | Introduced | Where | Finding | Evidence | Fix | Class | Regression |
 |---|---|---|---|---|---|---|---|---|---|
-| C1 | yes | defect | this branch | `harness/cluster/gate_faults.py:65`, `:226-233`; `harness/cluster/gate.sh:128`; `tools/vm/cluster.sh:64` | R3's "no group with two leaders in one term" cannot fail. `LEADS` captures the index as the node prints it, `'xapiand://node1/gate'` on node1 and `'xapiand://node2/gate'` on node2 (`src/database/shard.cc:435`, `:683` log `to_string()`), so `leaders()` keys every (index, term) per node and two nodes leading one group in one term never share a key. "No split term in all 53 seeds" (report :290) was vacuous. The partition tier's node logs and histories are not kept: `vm-faults` passes no `--out`, so `cluster.sh run` writes `build/cluster-vm/` inside the job's checkout, which is deleted with it, and its R3 cannot be redone. | Sample node logs, 261231-124201-58ca7c `seed-1` (node1 `'xapiand://node1/gate' ... term 1`, node2 `'xapiand://node2/gate' ... term 3`); probe 261231-172712-241890 mode `leaders`; `split_scan.py` (0 real splits in 762 process seeds; the partition seeds cannot be checked) | Key by the index path without the node (`xapiand://<node>/<path>` to `<path>`); keep the VM run's output under `$JOB_OUT` (`--out "$JOB_OUT/vm"`, as `power_loss_check.sh` does). Test: the probe's `leaders` mode passes, its control still passes | check fails closed | |
-| C2 | yes | defect | this branch | `gate_faults.py:280-297`, `:247`, `:253-254`, `:266`, `:110`, `:131`; `cluster.py:174`, `:341` | The verdict judges only the history, the digests and the leader lines, so a seed passes when (a) a node died that the nemesis did not kill (the heal loop relaunches it; `Node.exits` is recorded and never read, nor the SIGTERM exits at close); (b) no write was acknowledged after the first fault (nothing requires one); (c) the nemesis raised (`gather(..., return_exceptions=True)` drops it, and faults stop); (d) nodes answered 500 (a 500 is `info`, and `unanswered` counts only status 0, so result.json, the log and the report never see it). The sample shows (d): 6 GETs of stored blobs answered 500 "A stored blob's record ends before its locator's size" (kill9 seeds 3, 5, 13, 15, 18; SIGSTOP seed 3), the `engine::errc::corrupt` that `blob-read-at-catchup` fixed after the sample's code, and 15 writes answered 500 "another term's entry committed at the placement" (`consensus::superseded` reaching the HTTP dispatch, F1's class) in SIGSTOP seeds 1, 6, 8, 10, 12, 14, 15, 23, 24. A crash under faults, the release line's "a crash" (D247), passes every tier. | Probe 261231-172712-241890 modes `crash`, `nowrites`, `nemesis`; `count_outcomes.py` and `dispatch_errors.py` over the sample (for example 261231-124214-87640a `seed-15` node1, GET `/gate_blobs/b2` at 12:57:30) | A seed fails, or is a harness error, on: a node exit the nemesis did not cause; a SIGTERM exit at close that is not 0 within the grace; a nemesis exception, or no fault healed and `ready` (its result is dropped at `:183`); no acknowledged write per index after the last heal (write one fresh value per key in `converge` and read it back on every node); a 5xx other than 503 and 504 (count them in result.json by status and message). Test: the probe's three modes pass | check fails closed | |
-| C3 | yes | defect | this branch | `gate_faults.py:201-208`, `:213-219`; campaign `jobs.py:611` | A failing seed becomes a voided attempt, and the job reads done exit 0. Converge's "no linearizable read in 60 s" is 60 tries of a request with a 10 s timeout, 1 s apart, and each node's digest read waits 60 s per key, so a stuck node makes a seed take 411 to 634 s (8 of the 9 failing attempts past 620 s); six seeds then overrun the 15-minute job bound, quiet voids the attempt ("its result is invalid"), the tool requeues it (up to two voids), and a rerun in which the flaky seed passes is the job's result. It happened in 5 jobs of the round at Xapiand:c5dcd6317, one of them in the gate sample: 261230-200045-7b62f7 attempt 1, seed 3 FAIL "gate_blobs/b0: no linearizable read in 60 s" (623.4 s; node1 logged "The index is busy: its turn did not come in time" on 88 lines, F5), done exit 0 at attempt 2. The others: -200051-d502a4 (seed 57), -200052-88b0d5 (62), -200055-8d0218 (92), -200105-9f4486 (159, attempt 2 of 3), each F5's signature (one node logs 51 to 187 busy refusals), each done exit 0; the journal's waiver list (:68-77) names none of them. The `--later` tiers run the same loop, so a failure there costs a void, not a red check. | `scan_seeds.py`; the attempts' logs and node logs | One wall-clock deadline for the whole converge phase (for example 90 s), so a failing seed ends in about a minute and its job exits 1 inside its bound. Test: a seed against a node that never answers (node1 stopped for good) FAILs within the bound. Send campaign-v3 the case: an attempt voided after printing a FAIL line is a failure, not a requeue (5 jobs here) | check fails closed | |
-| C4 | yes | defect | this branch | `docs/gates/cluster-release.md:145`, `:243-257`, `:283-290` | The report's gate sample is not what the jobs show. It counts SIGSTOP seeds 1-24 "24 of 24 ok" and its Verdict says the sample passes, but sample seed 3 failed with F5's signature (C3), so the SIGSTOP sample fails at Xapiand:c5dcd6317 until F5's quests land. F5 is "seen in SIGSTOP seeds 146 and 151" and "not reproduced on a quieter host" (report :247, :253-254), and the journal files it "past the gate sample" (:39, :77), but it hit 7 seeds in 9 attempts (3, 57, 62, 92, 146 twice, 151 twice, 159). "0 of 381,212 `quorum` writes lost" counts write invocations, `fail` and `info` included (`gate_faults.py:262`): the kill9 sample acknowledged 171,588 of its 196,064. The 500s of C2 are not among the findings. The other rows match their logs (see "Evidence I relied on"). | The jobs' attempts and histories (C2, C3) | Build the sample rows from every attempt. SIGSTOP: FAIL (F5, seed 3), rerun at F5's quests' landing (`deposed-turn-held` A4 already names seeds 1-24). Count acknowledged writes. List the blob-locator 500s (blob-read-at-catchup, landed, so the head's rerun shows whether they are gone) and the superseded 500s (a hunt row by D247's line, F1's class) | report matches every attempt | |
-| C5 | yes | defect | this branch | `harness/cluster/gate_stalejournal_probe.py:174-176`, `:243`; `gate.sh:135` | A13's probe takes any failed start for a refusal: it sets `refused_all` when the node is not up, whatever its exit, and `gate.sh` greps only "refused with the index untouched: True". A crash at the stale journal's open, a release-breaking crash, passes A13. The sample's run exited 65 at both starts (261231-124104-8c1e04), so its evidence holds; the rerun at the head (261231-165042-a090c1) is judged by the same grep. | `file:line`; 261231-124104-8c1e04's log | Require exit 65 and the journal-behind refusal line at both starts. Test: a stub binary that exits 70, or aborts, at the third start fails the probe | check fails closed | |
+| C1 | yes | defect | this branch | `harness/cluster/gate_faults.py:77`, `:133-140`, `:515` | **Closed.** Leaders are keyed by the index path without `xapiand://<node>/`. A job's seeds keep their history and node logs under `$JOB_OUT`, ahead of `CLUSTER_VM_OUT`. | Selftest `leaders` PASS 261231-182730-7f390d, FAIL at a93e42475 (261231-182733-33742e). Real logs: 261231-182745-c52dbd seed 1. Partition logs kept: 261231-193607-430b09 `out/partition/seed-*/node*/node.log` | Done | check fails closed | |
+| C2 | yes | defect | this branch | `cluster.py:269-280`, `:347`, `:361-367`; `gate_vm.py:155`, `:171`; `gate_faults.py:118-130`, `:371`, `:399`, `:421-470`, `:492` | **Closed.** Any exit the harness did not cause counts as a crash. Exits at the final SIGTERM must be 0. A nemesis or client that raises, or no healed fault, is a harness error. Each index must acknowledge writes under faults, and each key one fresh write after healing. A 5xx other than 503, 504 or `superseded` fails the seed. | Selftest `crash`, `nowrites`, `nemesis`, `answers`, `verdict` PASS at the head; `crash`, `nowrites` and `nemesis` exit 0 at a93e42475. At work in the round: kill9 seeds 1 and 14 fail on a 500 (F10), and SIGSTOP 17 on an exit of -9 | Done | check fails closed | |
+| C3 | yes | defect | this branch | `gate_faults.py:78`, `:306-346`, `:481`, `:523` | **Closed.** Converge runs inside one 90 s deadline, each seed has a bound, and `--budget` skips seeds that no longer fit, with exit 2. A failing seed now ends its job red inside the bound. | Selftest `stuck` (converge 90.0 s), `budget` (exit 1 after 133.0 s of 168, seed 917 exit 2), `budget` argparse FAIL at a93e42475. SIGSTOP 17 failed in 176.5 s, one attempt, no void | Done | check fails closed | |
+| C4 | yes | defect | this branch | `docs/gates/cluster-release.md:158-185`, `:318-343` | **Closed for the sample it describes.** Every attempt is counted (SIGSTOP FAIL on F5, seed 3), acknowledged writes are counted (171,588 and 162,202), and F8 and F9 are listed. The round at the fixed harness is C9. | The rows match the jobs' attempts (round 1's `scan_seeds.py`, `count_outcomes.py`) | Done | report matches every attempt | |
+| C5 | yes | defect | this branch | `gate_stalejournal_probe.py:32-34`, `:99-105`, `:261` | **Closed.** A start that never answers counts as a refusal only with exit 65 and the refusal's line. | Selftest `stalejournal` PASS (stubs exiting 70 and aborting: probe exit 1, no claim); at a93e42475 exit 0 claiming a refusal. A13 261231-182827-57976d: exit 65 and the line at both starts | Done | check fails closed | |
 | C6 | no | gap | this branch | `harness/power_loss_check.sh:158-159` | A replayed document counts as present on status 200 alone, so one that reads back with other content passes. The write is `{"i": i}`; compare it. | `file:line` | Compare the body | power loss judged by value | |
-| C7 | no | nit | this branch | `gate_faults.py:209-224` | "Digests" are a convergence check: each node's `prefix` reads are polled until they equal node1's `linearizable` value, so "equal" means every node served the final value within 60 s per key, not a digest of the replica (documents outside the 12 keys, or other fields, are never compared). Enough for this workload; say so in the report's R3 row. | `file:line` | Name it in R3's procedure | | |
-| C8 | no | nit | this branch | `docs/gates/cluster-release.md:147`, `:289` | The power-loss sample is seeds 3 and 4, chosen while the harness sampled entries before mkfs (journal ruling 12); at the fixed harness, 3 of the 4 seeds run pass and seed 1 fails (F7). The report discloses F7; state the 3 of 4. | 261231-130051-b39126 | One sentence | | |
-
-What holds: R1's checklist judges values (counts, sums, averages, reads by value, a history at its own levels); the
-power-loss accounting is right (acknowledged = the `a` marks at or before the replay point; present must be the
-prefix 1..m with m at least that; entries sampled after the `mkfs` mark); writes and reads classify conservatively;
-the leader log is appended across launches (`cluster.py` opens it `ab`); the kill9 sample is not vacuous (171,588
-acknowledged writes, 90,108 `ok` linearizable reads, 6 to 8 faults a seed).
+| C7 | no | nit | this branch | `gate_faults.py:209-224` | "Digests" are a convergence check: each node's `prefix` reads are polled until they equal node1's `linearizable` value, so "equal" means every node served the final value within 60 s per key, not a digest of the replica (documents outside the 12 keys, or other fields, are never compared). Enough for this workload; say so in the report's R3 row. | `file:line` | Name it in R3's procedure (done in round 1) | | |
+| C8 | no | nit | this branch | `docs/gates/cluster-release.md:147`, `:289` | The power-loss sample is seeds 3 and 4, chosen while the harness sampled entries before mkfs (journal ruling 12); at the fixed harness, 3 of the 4 seeds run pass and seed 1 fails (F7). The report discloses F7; state the 3 of 4. | 261231-130051-b39126 | One sentence (done in round 1) | | |
+| C9 | yes | gap | this branch | `docs/gates/cluster-release.md:158-185`, `:318-343`; journal State and "Review round 1" | The round at the fixed harness is in neither the report nor the journal, and the Verdict "passes except F5 and F7" is not what the head's jobs show. (1) kill9 seeds 1 and 14 FAIL on a 500 that matches no finding (F10): a `prefix` GET of `gate_blobs/b3`, on a node 0.5 to 4 s after its kill9 relaunch, is answered "journal file requires exclusive ownership and a singly linked regular inode". The node log calls it an "unhandled exception in GET /gate_blobs/b3". (2) kill9 seed 6, inside D247's 1-20, was not run: the 14-minute budget left 142 s after five seeds of 112 to 165 s. (3) SIGSTOP seed 17 FAILs on F5 (25 busy refusals on node2, SIGTERM exit -9). This is new evidence, not a repeat of round 1's miscount, but its class is C4's. | 261231-182745-c52dbd seed 1 (node1 launch 5, 53.6 s); 261231-182751-37fc5f seed 14 (node2 launch 3, 57.2 s; node2 healed at 53.1 s); seed 6 "HARNESS seeds 6-6 not run"; 261231-182808-baf304 seed 17; `round2_scan.py` | (a) Add the round's rows to the report: kill9 22 of 23 run seeds pass, with F10 in seeds 1 and 14 and seed 6 unrun; SIGSTOP 23 of 24 pass, F5 in seed 17; partition 5 of 5; power loss 3 and 4. (b) File F10 with its evidence. Whether it becomes a release quest or a hunt row is the lead's call by D247 (the product's code, on main). (c) Run kill9 seed 6 in a job sized for the budget: at 75 to 172 s a seed, 4 seeds fit 14 minutes. (d) Set the Verdict from (a). Test: the report's rows match `round2_scan.py` over the round's jobs | report matches every attempt | round 1 (seed 6 only: the `--budget` jobs' sizing) |
+| C10 | yes | gap | this branch | `harness/cluster/gate_linux.sh:42` (before 0798ac914); journal State "seed 4 94121a kept (its inputs unchanged)" | Power-loss seed 4 261231-182944-94121a (started 19:09) ran the `b600bea670e7` binary from build 261231-182928-7201d0, attempt 2 (19:01 to 19:09). That build predates `tar -m`. Its tree was stamped with b31807063's commit time (18:27:13), and the persistent VM build already held torn-founding's objects, from 261231-173454-922a4c at fda1769184 (18:24 to 18:34, built after that stamp). fda1769184 differs from the head's product code in `src/cluster/identity.cc` and `identity.h`: torn-founding's fix for F7, the power-loss founding path. So ninja could keep torn-founding's objects in that binary. This is the defect 0798ac914 fixes, and the reason the lead rebuilt it. The job's declared inputs did not change, but the binary it ran is not known to be the head's code. | Job timelines (`state.json` began and ended); `git diff b31807063 fda1769184 -- src`; a3c6e0 rebuilt the path at 19:40 | Rerun power-loss seed 4 on the rebuilt binary: one light VM job, about 5 minutes | evidence runs the code it names | |
 
 Non-blocking notes, for the lead:
 
-- F6 (report :259-265, :278-279): D141 is the owner's ruling that multicast yields seeds for the zero-flag LAN demo,
-  and the Xapian-era cluster discovered by multicast; by D247's line a parity behavior that does not work is release
-  work. The report's default ("after the release") needs the owner's word or a quest. Options in the design review.
-- The 15 superseded 500s are F1's class (`consensus::superseded`, a write whose entry another term replaced, answered 500 as
-  "consensus call rejected" was before Xapiand:26725890b): a hunt row by D247.
+- `campaign status` reads 261231-182733-33742e as "its log shows no failed test". The selftest prints
+  `SELFTEST <mode>: FAIL ...`, not a line that starts with `FAIL`, yet the log shows 9 of 9 modes failing at
+  a93e42475. Either the selftest also prints `FAIL <mode>`, or this is a campaign-v3 case. Otherwise
+  `campaign accept --confirm` may refuse the job.
+- `stuck` is not in the fails-without set. At a93e42475 it would take the old 60 s-per-key converge, so it is left
+  out for time. Its fix shows only at the head (90.0 s), and `budget`'s fails-without covers the bound half of C3.
+- F10 is product code on main, a hunt candidate unless the lead makes it a release quest. A read answered 500 is
+  an error, not a lost or wrong answer. The unhandled exception reaching the HTTP dispatch is F1's and F9's shape.
+- The `superseded` tolerance (`gate_faults.py:82`) narrows the 5xx check to the D247 ruling on F9, as round 1's
+  note asked. One superseded 500 appears in partition seed 5, and it is correctly not failing.
 
 ## Not run
 
-- The partition tier and the VM checklist at any commit (VM jobs); C1's partition half rests on `file:line`.
-- The power-loss tier beyond reading its logs and code; C6 was not probed.
-- Probe 261231-172712-241890 and acceptance 261231-172714-3bd683 (both at Xapiand:a93e42475683, 60 minutes) were
-  queued behind 15 jobs at 17:49 when this was written: their results are the next round's required evidence.
-  C2's (a) to (c) rest on `file:line` until the probe reports; a probe that passes what it must fail confirms them.
-- The round at the head (ddee24d72: host build done, the rest queued) and CI at the head (running).
+- No probe job. Every conclusion above reads the round's jobs.
+- CI at the head (running when this was written).
+- The `--later` tiers at any commit. Power-loss seed 4 on the rebuilt binary (C10's fix). kill9 seed 6 (C9's fix).
+- The root cause of F10 in the product: whether it is a race between a relaunch's journal check and a link or
+  rename elsewhere in strata.
