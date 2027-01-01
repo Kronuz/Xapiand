@@ -76263,7 +76263,12 @@
         "tests/cluster/test_token_join_multicast*",
         "docs/design/cluster-membership.md",
         "docs/mechanisms/cluster-identity*",
-        "docs/mechanisms/cluster-discovery*"
+        "docs/mechanisms/cluster-discovery*",
+        "tests/cluster/CMakeLists.txt",
+        "docs/mechanisms/request-deadline.md",
+        "harness/async_allowlist.tsv",
+        "harness/cluster/gate_vm.py",
+        "harness/cluster/README.md"
       ],
       "history": [
         {
@@ -76296,7 +76301,7 @@
       "risk": "high",
       "status": "active",
       "title": "A token join takes its seeds from multicast",
-      "updated": "2027-01-01T04:20:38",
+      "updated": "2027-01-01T05:13:04",
       "worktree": "../Xapiand-wt/xapiand/token-join-multicast"
     },
     "torn-founding": {
