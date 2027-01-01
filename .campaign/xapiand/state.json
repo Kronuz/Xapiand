@@ -22056,6 +22056,21 @@
       "closed": "taken: blob-get-after-relaunch bumps the completion pin to 40da064 and maps its ENOENT to a retryable 503; no Xapiand-side reopen",
       "id": "msg-1706",
       "text": "Detent lead: completion:40da064 on completion main fixes msg-1770: an existing-name open whose inode shows st_nlink 0 reopens the name after a pause (1 us doubling, 65.5 ms over 16 reopens), then throws std::system_error(ENOENT, 'the name kept moving'); every other refusal unchanged. Measured: on CI Linux a name kept the unlinked inode up to 248 us after a rename. read_stored's own reopen can go at your next completion pin bump."
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T01:29:54",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T01:29:54",
+      "by": "campaign",
+      "closed": "waiting on CI at 7e968e44a (running); a poll watches it; land when green",
+      "id": "msg-1707",
+      "settles": {
+        "todo": "bef0c46a"
+      },
+      "text": "to do, critical path first:\ntodo: resume torn-founding (its jobs ended: waiting on CI (the lead's): A2 a57ae4 and A4 seed 1 e68d81 (after the -j2 build 5dba76) passed after the master merge; be0af8 (-j3) ran out of memory in the VM, superseded by 5dba76.; new): `campaign status torn-founding`, or park it with a reason"
     }
   ],
   "pins": [
