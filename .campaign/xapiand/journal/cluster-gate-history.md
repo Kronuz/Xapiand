@@ -47,3 +47,38 @@ Doing entries trimmed from the journal, oldest first.
   host/2da1c7bcadb9/xapiand`, harness, not product): 4 (200031-8b0c09, 200033-44936e, 200035-17a0e0, 200035-b7b6c4),
   rerun after 086f34 passed as 261230-201740-a707db, -201741-379fec, -201741-f2dd98, -201742-8daddd.
 
+- Round 3 triage (2026-12-31, lead's assignment). Every non-passing job of the round, classified:
+  1. VM checklist 261230-200539-269f04 and partition canary 261230-200554-c92c4e (seeds 1-5 "never answered:
+     ['node2', 'node3']"): harness. Reproduced under quiet light: node2 and node3 log "cluster: joining
+     d5efab37...: no seed to ask" and stop; a token join asks only its seeds (`src/cluster/identity.cc:503-504`),
+     multicast is never asked. Not the host-process death of root-close's 261231-101622-0ca9d5 (there the node
+     got past "Servers listening"). Fix Xapiand:8f091a7a3: nodes 2-N run the command `token create` prints
+     (token and `--seed`); local 3-guest checklist GREEN, every item pass. The design gap is F6 (hunt).
+  2. Power loss, 12 of 13 (seeds 1, 2, 5, 8, 9, 11, 12, 14, 16-19): harness. "mount -o loop .../replay.img:
+     wrong fs type, bad superblock" at the first random-entry replay: `rng.sample(range(entries))` draws entries
+     before the log's `mkfs` mark (#111 in the seed-13 probe), a device mkfs had not finished. Replaying the
+     harness RNG offline reproduces the passing seeds' entry lists exactly (3, 4, 15); every passing seed's
+     smallest entry is 127 or more, every failing seed's under 100 (9 and 17 depend on the log's length).
+     The fix (sample after the `mkfs` mark) is in `harness/power_loss_check.sh`, outside my file set: Blocked on 1.
+  3. Power loss seed 13 (261230-200549-f28ceb): "the node exited 78 at start on /home/cluster/replayed" at mark
+     a4. Unexplained: the harness keeps no node log (stderr goes to the guest's ~/node.log, never collected);
+     the guest journal shows only clean ext4 recoveries. A probe copy that keeps the log ran seed 13 five
+     times (12-31): PASS each, 60 replays. Not a product finding until reproduced; Blocked on 1 asks for the log.
+  4. Kill9 61-66, 73-78, 91-96, 97-102 at c5dcd6317 (exit 1): harness, FileNotFoundError on the host binary at
+     the new key (journal round 3); reruns 201740-a707db, 201741-f2dd98, 201742-8daddd pass, 201741-379fec
+     timed out with seeds 73-77 ok (146.8-164.5 s each): host load. All past the gate sample (seeds 1-20).
+  5. SIGSTOP 109-114 (200058-4ab0fb), 115-120 (200059-82daf6): host-load timeouts, 5 seeds ok each at 82-220 s.
+     SIGSTOP 145-150 (200103-e5223c) and 151-156 (200104-f58831): product finding F5, "seed 146 sigstop: FAIL
+     digests differ: ['node2 gate/k0: None != s146-w2-4790', ...]" (633.2 s) and seed 151 the same (625.6 s);
+     node2's `gate` turn never released after its SIGSTOP as the group's leader (report F5). Repro on a quieter
+     host: seeds 146 and 151 pass (102.9 s, 77.6 s). Past the gate sample, but it fails R3 in the full tier
+     `release` requires: release-breaking by D247 (a replica that stops serving an index is a crash in effect,
+     and the --later tier cannot pass). For the lead: a product quest; not fixed here.
+  6. A9 fuzz and A13 probe: passed in round 2 (261230-043700 .. -043740) at other code; requeued at the head.
+
+Lead, 2026-12-31: the power-loss reruns at b5bb3ef95: seeds 3 (90be14), 4 (9bd687) and 13 (321290) pass; seed 1
+(b39126) fails on a product finding the fixed harness now shows, a torn founding: a replay during the lone node's
+first start restarts into "holds a join key and no certificate" (identity.cc:581), exit 78. Quest torn-founding
+takes it (release work, D247); seed 1 reruns at its landing.
+
+

@@ -16,8 +16,8 @@ Xapian-era cluster; the 30- and 300-node rows after the release (D35).
 | Row | Target | Procedure | State |
 |---|---|---|---|
 | R1 Parity | Section 1's checklist, items 1 to 6 and the history check | `run.sh check` on 3 and 5 processes (the `cluster` check); `gate.sh vm-check 3` and `5` on VMs | Pass at Xapiand:52772cf8f: every item on 3 and 5 processes (261231-124115-1a18ef) and 3 and 5 VMs (261231-123958-6e61af); see "Gate sample" |
-| R2 No acknowledged loss | Zero `quorum` writes lost; `quorum` writes and `linearizable` get-by-id linearizable, `prefix` get-by-id a consistent prefix (D4) | The gate sample (D247): seeds 1-20 of 60 s for `kill -9` and `SIGSTOP` on processes, seeds 1-5 of partitions on 3 VMs (`gate_faults.py`), two VM power-loss runs (`harness/power_loss_check.sh`). The full tiers (200 seeds each, 20 power-loss runs) are `--later` checks `release` requires | Sample pass: kill9 seeds 1-24, SIGSTOP 1-24, partition 1-5, 0 violations; power loss seeds 3 and 4, 60 of 60 replays each. Full tiers: F5 (SIGSTOP) and torn-founding (power loss) fail them until their quests land |
-| R3 No split brain | At most one leader per group per term; every node's digest per group, stored blobs included, equal after healing | The same runs' checker output: node logs' "leads its group in term" lines, and each node's `prefix` reads of every key after healing | Sample pass: no split term, digests equal, in all 53 seeds; F5 fails the digests in SIGSTOP seeds 146 and 151 |
+| R2 No acknowledged loss | Zero `quorum` writes lost; `quorum` writes and `linearizable` get-by-id linearizable, `prefix` get-by-id a consistent prefix (D4) | The gate sample (D247): seeds 1-20 of 60 s for `kill -9` and `SIGSTOP` on processes, seeds 1-5 of partitions on 3 VMs (`gate_faults.py`), two VM power-loss runs (`harness/power_loss_check.sh`). The full tiers (200 seeds each, 20 power-loss runs) are `--later` checks `release` requires | Sample, every attempt: kill9 seeds 1-24 and partition 1-5 pass, 0 violations; SIGSTOP fails on F5 (seed 3, attempt 1 of 261230-200045-7b62f7); power loss seeds 3 and 4 pass, seed 1 fails on F7. Full tiers: F5 (SIGSTOP) and F7 (power loss) fail them until their quests land |
+| R3 No split brain | At most one leader per group per term; every node's digest per group, stored blobs included, equal after healing | The same runs' checker output: node logs' "leads its group in term" lines, and each node's `prefix` reads of every key after healing | Sample: no split term in the 48 process seeds once R3 keys leaders by group (the sample's check keyed them by node, so it could not fail; reviewer's recount); the partition seeds' logs were not kept. F5 fails the convergence check in 7 SIGSTOP seeds over 9 attempts ("Gate sample") |
 | R4 Simulation | 10^7 steps over 1,000 seeds, 3 and 5 voters, every fault class | `group-heal`'s simulator rows | Moved to quest `cluster-gate-sim` (the simulator's seed range, "R4") |
 | R5 Failover | Write unavailability after a leader kill, p99 over 100 kills, against the old 300 s stall plus a 10 to 30 s election | 100 kills on 3 VMs | Moved to quest `cluster-gate-rows` |
 | R6 Migration | `cluster`'s migration run (its A6) under the load that broke `detent:consensus-fetch-macos`, on macOS | `cluster`'s A6 jobs | Needs a rerun: see "R6" |
@@ -26,7 +26,7 @@ Xapian-era cluster; the 30- and 300-node rows after the release (D35).
 | R9 Every gate | CI's sanitizers green at the gated commit; one CPU-hour of fuzzing per new decoder (the RPC lane, the shard RPC, index patterns); fixtures; coverage | CI, and light jobs | Smokes pass, 0 crashes: 600 s of each decoder ("Gate sample"); sanitizers are CI's at the gated commit; the CPU-hour per decoder is a `--later` check (D247) |
 | R10 Scale statement | Per-group memory, descriptors, idle CPU at 10^4 groups per node; first-write latency; retained turn log; keepalives per second; the root's and a node's costs and index creations per second against index and shard counts | One `exclusive` job of at most 10 minutes per row, and the statement | Moved to quest `cluster-gate-rows` |
 | A11 Scope | Q4 | D113 | Decided: 3 to 5 local VMs, R8 against the Xapian-era cluster, scale rows after the release (D35) |
-| A13 Stale journal | `strata-journal-behind` in the release; the stale-journal probe refuses with every file byte-equal | Pins checked; the probe at the gated commit (`gate.sh stalejournal`) | Pass: strata b0d2321f and b0e267e7 contain a16bd14f; probe 261231-124104-8c1e04 at Xapiand:52772cf8f refused twice (exit 65), the 27 files outside the journal (6 the index's) byte-equal. Refusal text wrong: F3 (quest stale-journal-refusal, after the release by D247) |
+| A13 Stale journal | `strata-journal-behind` in the release; the stale-journal probe refuses with every file byte-equal | Pins checked; the probe at the gated commit (`gate.sh stalejournal`) | Pass: strata b0d2321f and b0e267e7 contain a16bd14f; probe 261231-124104-8c1e04 at Xapiand:52772cf8f refused twice (exit 65, the refusal's line each time), the 27 files outside the journal (6 the index's) byte-equal. Refusal text wrong: F3 (quest stale-journal-refusal, after the release by D247) |
 
 ## R1
 
@@ -45,10 +45,32 @@ document-gate's VM, the base image the guests boot, libstdc++ static).
 `gate_faults.py`, one 60 s run per seed on a fresh 3-node cluster. Indexes `gate` (8 keys) and `gate_blobs` (4
 keys of 32 KiB stored blobs), one shard on every node. Three writers PUT unique values at the default `quorum`
 ack, one in five a blob; two readers get by id at `linearizable` and `prefix`; clients pick nodes outside the
-current fault. The nemesis faults one node at a time every 2 to 6 s, seeded. After healing, each key is read at
-`linearizable`, then at `prefix` on every node until it returns that value, and the nodes' digests compare. A
-seed passes on zero checker violations, equal digests and no group with two leaders in one term; a run whose
-logs hold no leadership line is a harness error, not a pass.
+current fault. The nemesis faults one node at a time every 2 to 6 s, seeded. On VMs, while a node is cut, a
+writer and a `linearizable` reader send to that node itself (3 s timeouts, so a cut holds several). After
+healing, one fresh value is written to each key, read at `linearizable`, then at `prefix` on every node until it
+returns that value, inside one 90 s deadline; the nodes' digests of those reads compare. This is a convergence
+check of the 12 keys: every node serves each key's final value, not a digest of the replica (documents outside
+the keys, or other fields, are never compared). Every node then stops by SIGTERM. A seed passes when
+(`gate_faults.py` docstring):
+
+1. the history checker finds no violation;
+2. the cut node acknowledges no write and answers no `linearizable` read (a 404 included) inside its cut;
+3. the convergence check holds;
+4. no group has two leaders in one term: the "leads its group in term" lines of every node log, keyed by the index
+   path without the node (the product logs `xapiand://<node>/<path>`);
+5. every node exit is one the harness caused (a kill, or the final SIGTERM), and each node exits 0 within 10 s of
+   that SIGTERM;
+6. both indexes acknowledge writes under faults, and every key one after healing;
+7. no request is answered 5xx other than 503, 504 and `superseded` (F9, an error-code nuance by D247);
+8. the seed ends within its bound (420 s, or less when the job's `--budget` leaves less).
+
+A run that cannot judge is a harness error (exit 2), not a pass: nodes that never formed, a nemesis or client
+that raised, no fault that healed with its node answering, no leadership line, or, on VMs, no operation sent
+inside a cut. `result.json` counts acknowledged writes per index, 5xx answers by status and kind, and the exits.
+`gate_selftest.py` plants one defect per check (a split term in the product's line format, a cut node that
+acknowledges, a 500 of each kind, a node that aborts, writes refused after the first fault, a nemesis that raises,
+a node stopped for good before converging, a seed longer than its budget, a stale start that exits 70 or aborts)
+and requires its verdict.
 
 Writes carry no `node` in the history: the node a client sends a write to may only forward it, so it is not
 the node that acknowledges it, and the checker's "a node never reads behind a `quorum` write it acknowledged"
@@ -72,7 +94,9 @@ exhaustion failed outright are in "Jobs".
 
 The partition tier runs on VMs only. A process-tier node dials its peers at the addresses they advertise, so
 the proxy mesh carries only the seed link and cannot cut member-to-member traffic; the guests' L2 cuts are
-`guest/net.py partition`, both directions.
+`guest/net.py partition`, both directions. The host reaches a cut guest through its SSH forward, outside the L2,
+so the cut side's clients reach it. A job keeps each seed's history and node logs under `$JOB_OUT`; the guests'
+system journals go to `cluster.sh run`'s own output, inside the job's checkout.
 
 VM power loss is `harness/power_loss_check.sh`, one node on one guest, 20 seeds, each a job after the Linux
 build.
@@ -134,22 +158,23 @@ fuzz-build`, `gate.sh fuzz`, `gate.sh consensus-fuzz-build`, `gate.sh consensus-
 ## Gate sample
 
 The rows D247 makes the gate's, at Xapiand:52772cf8f (code of Xapiand:8f091a7a3: master 42af96e31 plus the
-harness) unless noted; every job exit 0 but power-loss seed 1. "0 violations" is the history checker on every
-operation; a seed passes on 0 violations, equal digests, no split term and at least one leadership line.
+harness) unless noted, judged by the harness before review round 1's fixes ("R2 and R3" lists today's checks).
+Every attempt counts: an attempt quiet voided after a seed printed FAIL is a failure, not a retry to pass. "0
+violations" is the history checker on every operation; "acknowledged" counts `ok` answers to `quorum` writes.
 
 | Row | Job | Result |
 |---|---|---|
 | R1, 3 and 5 processes | 261231-124115-1a18ef (`cluster` check, 14.7 min) | 7 of 7 items pass at each size; new leader 3.0 s (3 nodes) and 1.0 s (5) after the leader's kill, a write through a survivor 3.0 s and 1.1 s after; replay 40 of 40 on every node; history 89 and 93 operations on 82 keys, 0 violations |
 | R1, 3 and 5 VMs | 261231-123958-6e61af (after Linux build 261230-200539-2fa606) | 7 of 7 items pass at each size; new leader 1.5 s and 1.4 s, write 1.6 s and 1.6 s after the kill; replay 40 of 40; history 89 and 93 operations, 0 violations |
-| R2/R3 `kill -9`, seeds 1-24 | 261231-124201-58ca7c (1-6), -124207-a88098 (7-12), -124214-87640a (13-18); 261230-200027-cae68c (19-24, at Xapiand:c5dcd6317) | 24 of 24 ok: 196,064 `quorum` writes, 661,441 operations, 0 violations, digests equal, no split term; 75.6 to 173.7 s a seed |
-| R2/R3 `SIGSTOP`, seeds 1-24 | 261230-200045-7b62f7 (1-6), -200046-889d9a (7-12), -200047-84c40a (13-18), -200047-0a53ed (19-24), at Xapiand:c5dcd6317 | 24 of 24 ok: 171,825 writes, 763,911 operations, 0 violations, digests equal, no split term; 73.8 to 252.3 s a seed |
-| R2/R3 partitions on 3 VMs, seeds 1-5 | 261231-124002-6b4fcd | 5 of 5 ok: 13,323 writes, 57,293 operations, 0 violations, digests equal, no split term; 118.9 to 164.6 s a seed |
-| R2 VM power loss, two runs | 261231-130050-90be14 (seed 3), -130050-9bd687 (seed 4), at Xapiand:37a93c21a (harness fix b5bb3ef95) | 60 of 60 replays each (20 acknowledged writes, the marks and random entries past `mkfs`): every acknowledged write present, 0 failed |
+| R2/R3 `kill -9`, seeds 1-24 | 261231-124201-58ca7c (1-6), -124207-a88098 (7-12), -124214-87640a (13-18); 261230-200027-cae68c (19-24, at Xapiand:c5dcd6317) | 24 of 24 ok: 171,588 `quorum` writes acknowledged of 196,064 sent, 661,441 operations, 0 violations, digests equal, no split term (recounted by group); 75.6 to 173.7 s a seed. 500s: 5 blob-locator GETs (seeds 3, 5, 13, 15, 18; F8) |
+| R2/R3 `SIGSTOP`, seeds 1-24 | 261230-200045-7b62f7 (1-6), -200046-889d9a (7-12), -200047-84c40a (13-18), -200047-0a53ed (19-24), at Xapiand:c5dcd6317 | FAIL (F5): attempt 1 of 261230-200045-7b62f7, seed 3, "gate_blobs/b0: no linearizable read in 60 s" (623.4 s; node1 logs 88 busy refusals), then quiet voided the attempt at its bound and attempt 2 passed. The final attempts: 162,202 writes acknowledged of 171,825, 763,911 operations, 0 violations; 73.8 to 252.3 s a seed. 500s: 1 blob-locator GET (seed 3, F8), 15 superseded writes (seeds 1, 6, 8, 10, 12, 14, 15, 23, 24; F9) |
+| R2/R3 partitions on 3 VMs, seeds 1-5 | 261231-124002-6b4fcd | 5 of 5 ok: 13,323 writes sent (acknowledged not counted: the job kept no history), 57,293 operations, 0 violations, digests equal; 118.9 to 164.6 s a seed. Clients never sent to the cut node, and R3 cannot be recounted (no logs) |
+| R2 VM power loss, two runs | 261231-130050-90be14 (seed 3), -130050-9bd687 (seed 4), at Xapiand:37a93c21a (harness fix b5bb3ef95) | 60 of 60 replays each (20 acknowledged writes, the marks and random entries past `mkfs`): every acknowledged write present, 0 failed. At the fixed harness 3 of the 4 seeds run pass; seed 1 fails (F7, next row) |
 | R2 VM power loss, outside the sample | 261231-130145-321290 (seed 13), 261231-130051-b39126 (seed 1) | Seed 13: 60 of 60. Seed 1: FAIL, "the node exited 78 at start on /home/cluster/replayed" after 42 replays passed: F7 |
 | R9 shard RPC | 261231-124038-e571d5 (build 261231-124032-4ee566) | `fuzz_rpc_methods` 600 s: 1,988,152 runs, 3,308 exec/s, 247 new units, 0 crashes |
 | R9 index patterns | 261231-124046-e5206f (build 4ee566) | `fuzz_index_pattern` 600 s: 711,565 runs, 1,183 exec/s, 2,395 new units, 0 crashes |
 | R9 RPC lane | 261231-124056-4858d7 (build 261231-124050-615df8, consensus 1f288fc1) | `consensus_fuzz_rpc` 612 s at `-fork=2`: 3,520,546 runs, cov 1464, 0 oom/timeout/crash |
-| A13 stale journal | 261231-124104-8c1e04 | Refused at start twice (exit 65), the 27 files outside the journal byte-equal (changed, removed, added: none) |
+| A13 stale journal | 261231-124104-8c1e04 | Refused at start twice (exit 65, "a layout no release wrote" each time: F3's text), the 27 files outside the journal byte-equal (changed, removed, added: none) |
 
 ## Jobs
 
@@ -244,8 +269,10 @@ R1's process rows run that command as job 261230-010415-c4925d.
 released: every later request and autocommit on it answers "The index is busy: its turn did not come in time"
 (`src/database/pool.cc:411`) for 10 minutes, until SIGTERM, whose shutdown then hangs on "HTTP is busy"
 (`src/manager.cc:1039`). The other two nodes agree, so R3's digests differ at the stopped node only; no
-acknowledged write is lost. Seen in SIGSTOP seeds 146 (job 261230-200103-e5223c) and 151 (261230-200104-f58831)
-at c5dcd6317, both under the round's full host load: node2 leads `gate` in term 1, is stopped with a `gate`
+acknowledged write is lost. At c5dcd6317 it hit 7 SIGSTOP seeds in 9 attempts: 3 (the gate sample,
+261230-200045-7b62f7), 57, 62, 92, 146 twice, 151 twice and 159, each with one node logging 51 to 187 busy
+refusals, each attempt then voided at its job's bound and requeued. Seeds 146 (job 261230-200103-e5223c) and
+151 (261230-200104-f58831), under the round's full host load: node2 leads `gate` in term 1, is stopped with a `gate`
 request in flight (seed 151: a prefix GET /gate/k7 at 09:10:57 that never answers, "Request taking too long
 ~10002.8ms"), node1 leads term 2 four seconds later, and node2 resumes as the deposed leader; its prefix
 reads answer 503 64 times in the converge check (seed 146), 177 busy refusals in seed 151. The holder waits on
@@ -265,6 +292,16 @@ multicast path and every VM row failed on it (round 3's checklist 261230-200539-
 261230-200554-c92c4e); the VM rows now run the printed command.
 
 
+**F8 (blob-locator 500s).** Six GETs of stored blobs answered 500 "A stored blob's record ends before its
+locator's size" (`engine::errc::corrupt`) in the sample: kill9 seeds 3, 5, 13, 15 and 18, SIGSTOP seed 3 (the
+reviewer's recount of the node logs). `blob-read-at-catchup` fixes this class after the sample's code; the
+harness now fails a seed on one, so the rerun at the gated commit shows whether any remain.
+
+**F9 (superseded 500s).** Fifteen `quorum` writes answered 500 "another term's entry committed at the placement"
+(`consensus::superseded` reaching the HTTP dispatch) in SIGSTOP seeds 1, 6, 8, 10, 12, 14, 15, 23 and 24. The
+write did not commit and its outcome stays unknown (`info`), so no acknowledged write is lost: an error-code
+nuance by D247 (F1's class, a retryable status wanted), a hunt row; the harness counts it and fails no seed on it.
+
 **F7 (torn founding).** A power loss during a lone node's first start, before any write, leaves a directory that
 never starts: VM power-loss seed 1 (261231-130051-b39126, harness fixed at Xapiand:b5bb3ef95) replays the log
 to such an entry and the restart exits 78, "cluster: refused: token (.xapiand/cluster holds a join key and no
@@ -280,25 +317,30 @@ pending the owner (default: after the release; the printed join command works). 
 
 ## Verdict
 
-**The gate sample passes** (A2 and A9 as D247 defines them), at the code before the merge of master at
-Xapiand:45ff1ddf5:
+**The gate sample passes except F5 and F7, each a release quest** (A2 and A9 as D247 defines them), at the code
+before the merge of master at Xapiand:45ff1ddf5, every attempt counted:
 
 | Row | Status |
 |---|---|
 | R1 Parity | Pass: 3 and 5 processes, 3 and 5 VMs, every item |
-| R2 No acknowledged loss | Sample pass: `kill -9` seeds 1-24 and `SIGSTOP` 1-24 (the sample is 1-20), partitions 1-5, power loss seeds 3 and 4; 0 of 381,212 `quorum` writes lost, 0 violations |
-| R3 No split brain | Sample pass: no split term, digests equal in all 53 seeds |
+| R2 No acknowledged loss | `kill -9` seeds 1-24 and partitions 1-5 pass; `SIGSTOP` fails on F5 (seed 3, attempt 1), its final attempts pass; power loss seeds 3 and 4 pass, seed 1 fails on F7. 0 of the 333,790 acknowledged process-tier `quorum` writes lost, 0 violations |
+| R3 No split brain | No split term in the 48 process seeds (recounted by group); convergence fails on F5 in SIGSTOP seed 3's first attempt; the partition seeds cannot be recounted (no logs kept) |
 | R4 Simulation | Quest `cluster-gate-sim` |
 | R5, R8, R10 | Quest `cluster-gate-rows` |
 | R6 Migration | Open: needs `cluster`'s A6 rerun under the `consensus-fetch-macos` load ("R6") |
 | R7 The journal's cost | Open: T11, T12 and Q14 were never run ("R7") |
 | R9 Every gate | Smokes pass (three decoders, 600 s each, 0 crashes); sanitizers are CI's at the gated commit |
 | A11 Scope | Decided (D113) |
-| A13 Stale journal | Pass |
+| A13 Stale journal | Pass (the refusal's exit and line at both starts) |
 
 The merge at Xapiand:45ff1ddf5 changes the inputs of every row but the RPC lane's (strata pin b0e267e7,
 `src/cluster/`, `src/database/`, `CMakeLists.txt`), so the sample's jobs rerun there before the gate lands; the
 numbers above are the sample's at the code it ran.
+
+The sample's harness could not fail on a split term, a node crash, zero acknowledged writes, a nemesis
+exception or a 500, and never sent to a cut node (review round 1's C1, C2, G1); those checks exist now and the
+rows rerun at the gated commit. A seed stuck on F5 ended in a void and a requeue (C3); now it fails within its
+converge deadline and its seed bound, and the job exits 1 inside its own bound.
 
 The full tiers stay `--later` checks that `release` requires green at its own commit: `r2-kill9`,
 `r2-sigstop`, `r2-partition`, `r2-powerloss`, `r9-fuzz`, `r9-consensus-fuzz`. `r2-sigstop` cannot pass until
