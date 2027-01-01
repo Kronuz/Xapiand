@@ -12,7 +12,20 @@ round at <sha>, waiting on jobs <ids>, ready for review, fixing <findings>, bloc
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- <The current step, precisely enough for a fresh contributor to continue it.>
+- A1 (cause). Repro 270101-104111-2733e9 (frozen, 18 rounds beside 4 busy loops, at d9e8aa55f): round 5 of 18
+  FAILED, missing [0, 1], the CI shape exactly (94.4 s). Failed root kept at
+  ~/.scratch/xapiand/replica-missing-prefix/stop_quorum_frozen.wn9xgc22-105435.
+- What its files show: node3/kept/strata/seg-1.sx is byte-identical to node1's (cmp) and holds d0-d19; node3's
+  manifest-2 is an install's (node1 and node2 hold manifest-1). node3's seg-1.sx is written 10:54:32 and manifest-2
+  10:54:34, but node3's third life was Ready at 10:53:31.24. So node3's replica held no document of kept for ~61 s
+  after Ready: the reads of d0 and d1 (30 s each, `landed` retries only 2xx/503) met an empty replica and answered
+  404; the install landed at ~10:54:31, and d2-d19 read fine after it. No gap: an empty replica answering reads.
+- node3's kept closes with "at most 0 bytes" in all three lives, passing rounds too: it never applies a command
+  from the log (it stops before the writes reach it), it only installs. Passing round 4: install in the second
+  life (frozen stop), "2 entries applied". Failing round: nothing in the second life, the install ~60 s into the
+  third (consensus Timing::snapshot_timeout = 60000, include/consensus/types.h:116).
+- Probe 270101-110219-fcd31f (queued): the same run with every /kept/ read at node3 and node{1,2,3}/kept's files
+  timestamped (probe.py in the scratch dir), to place the install's start and the 60 s.
 
 ## Next
 
