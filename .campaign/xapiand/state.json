@@ -22086,6 +22086,21 @@
         "todo": "69f49a11"
       },
       "text": "to do, critical path first:\ntodo: land tsan-unit-races (nothing keeps it from landing; new): `campaign land tsan-unit-races`"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T02:29:18",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T02:29:18",
+      "by": "campaign",
+      "closed": "answered: file set widened (shard_group.cc/.h, CMakeLists.txt); a fresh contributor is running with the completion:40da064 design; its journal's Blocked on clears in its first commit",
+      "id": "msg-1710",
+      "settles": {
+        "todo": "c3c7d93d"
+      },
+      "text": "to do, critical path first:\ntodo: answer blob-get-after-relaunch (its journal waits on the lead: blocked on lead: widen the file set to src/database/shard_group.cc (the fix's one function; Blocked on); it asks: The lead: the fix is in src/database/shard_group.cc, outside the set (src/database/blob* matches no file). Options: 1. Widen the set to src/database/shard_group.cc (recommended): read_stored and read_file are the two Xapiand sites of the class; one helper, no header change, no other file. 2. Move t\u2026; new): `campaign status blob-get-after-relaunch`, answer it (`campaign message blob-get-after-relaunch TEXT`), or park it with a reason"
     }
   ],
   "pins": [
