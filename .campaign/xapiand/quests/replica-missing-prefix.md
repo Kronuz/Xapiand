@@ -30,7 +30,7 @@ a replica never applies an entry past a gap.
   (served by the replica or by the forward), never 404, within the request's bound; with the leader unreachable the
   answer is a bounded 503, never 404. It fails without the fix (a job with a FAIL line at the base or a mutant).
   Get-by-id, exists, metadata, search and count take the barrier; `read=prefix` keeps today's stale read, and
-  `read=linearizable` today's leader read.
+  `read=linearizable` is the default's synonym.
 - A3 stop_quorum_frozen and its siblings in tests/test_stop_quorum.py pass 20x in a loaded suite at the fix (beside
   busy loops, as the hunt row's run), with no missing write.
 - A4 The consensus pin is at snapshot-begin-resend's landed commit (D249), and A1's probe rerun at the fix shows no
@@ -54,6 +54,9 @@ None.
 - Owner, 2027-01-01 (D248): the default read at a follower is the barrier with a forward to the leader;
   `read=prefix` stays opt-in; the barrier's cost is measured against D198 before landing.
 - Owner, 2027-01-01 (D249): C2's fix is consensus's, quest snapshot-begin-resend; this quest bumps the pin (A4).
+- Lead, 2027-01-01: `read=linearizable` becomes a synonym of the default read: the barrier takes the leader's read index
+  (the leader confirms its term with a quorum), so a barrier read is linearizable, and the forward goes to the
+  leader's read; one mechanism, no three-way setting. The docs say both names mean the same.
 - Lead: src/database/shard*.cc and CMakeLists.txt are held by deposed-turn-held; this quest takes them once it
   lands (the lead widens the set). Start with the files already in the set: the views, the search host, the route,
   the test switch and the tests.
