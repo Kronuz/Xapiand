@@ -46,6 +46,10 @@ None changed. Consumes completion's journal files (posix.h `validate_file`).
   to a retryable 503 at the read; no reopen of its own. The file set gains CMakeLists.txt (the pin) and
   src/database/shard_group.cc/.h once their holders land.
 
+- Lead, on review F1 (2027-01-01): a lost volume must not answer 503 forever. Completion's give-up gets its own
+  errno (ESTALE asked of Detent, msg to detent); Xapiand maps only that to 503 and keeps ENOENT (an absent
+  volume) on its logged 500. Fallback if completion declines: the same split by the errno completion chooses.
+
 ## May land early
 
 None.
