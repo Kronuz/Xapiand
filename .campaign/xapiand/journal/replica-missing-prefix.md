@@ -1,6 +1,6 @@
 # replica-missing-prefix: journal
 
-State: evidence round at 51531b4ae
+State: waiting on jobs (evidence round at 51531b4ae; ids follow) 270101-161025-d2defd 270101-161032-1b3164
 Quest: .campaign/xapiand/quests/replica-missing-prefix.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -32,8 +32,8 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 
 ## Next
 
-1. Read the jobs: the fails-without at 43ac8e138 must fail at the 404 checks (not at the control, the commit or the
-   start); the head probe must show 503s within the bound and no 404.
+1. Read the jobs: 270101-161025-d2defd (fails-without at 43ac8e138) must fail at the 404 checks (not at the control, the commit or the
+   start); probe 270101-161032-1b3164 at the head must show 503s within the bound and no 404.
 2. When the lead widens the set (Blocked on): the shard side's half-bound refusal, the ctest registration, then the
    A2 plain run, A3 (stop_quorum 20x loaded), A6 docs, A5 measurement, A4 pin bump after snapshot-begin-resend.
 
@@ -71,7 +71,7 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 | [artifact] `.campaign/xapiand/journal/replica-missing-prefix.md`, "A1: the cause" below |
-| A2 | <pending: fails-without at 43ac8e138 (ids under State)> |
+| A2 | pending: 270101-161025-d2defd (fails-without at 43ac8e138, the switch and test before the barrier); the plain run waits the shard side |
 | A3 | <no evidence yet> |
 | A4 | <no evidence yet> |
 | A5 | <no evidence yet> |
