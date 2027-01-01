@@ -22347,6 +22347,19 @@
         "todo": "af71a666"
       },
       "text": "to do, critical path first:\ntodo: resume token-join-multicast (its journal waits on jobs 270101-051159-7cf532, 270101-051204-4afe61, 270101-052129-8c0bbc, 270101-063408-0a2f27, 270101-063423-f2d9f1 and 270101-063426-73c85b, which passed 71 min ago; new): `campaign status token-join-multicast`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T09:40:08",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T09:40:08",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "read: agent-campaign:27fd567 installed",
+      "id": "msg-1728",
+      "notice": "skill landed 27fd56775475a069e686bc42c68048dec0c1428e",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, installed here: agent-campaign:27fd567 campaign: land gate-callers-rest (#102)"
     }
   ],
   "pins": [
