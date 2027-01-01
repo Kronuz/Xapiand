@@ -22813,6 +22813,28 @@
         "todo": "252bce10"
       },
       "text": "to do, critical path first:\ntodo: answer snapshot-begin-resend (its journal waits on the lead: blocked on lead: the resend interval's source needs include/consensus/driver.h and driver_install.h, outside the file set (see Blocked on); code at consensus:2a07db0, no evidence submitted; it asks: Lead: where the resend interval comes from. The quest says \"each rpc_timeout\"; the channel learns a group's `rpc_timeout` only through its constructor, which the Driver calls in `include/consensus/driver.h:311` (`Install(Worker& worker, std::uint64_t timeout) : channel(worker, timeout)`) and `inclu\u2026; new): `campaign status snapshot-begin-resend`, answer it (`campaign message snapshot-begin-resend TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T15:04:46",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T15:04:46",
+      "by": "campaign",
+      "closed": "superseded",
+      "id": "msg-1753",
+      "items": {
+        "compat-xapiand": "frees CMakeLists.txt for compat-xapiand",
+        "deposed-turn-held": "deposed-turn-held (until propose-wait-bounded met: `campaign set deposed-turn-held status=active`)"
+      },
+      "settles": {
+        "start": [
+          "compat-xapiand",
+          "deposed-turn-held"
+        ]
+      },
+      "text": "propose-wait-bounded landed: unlocks deposed-turn-held (until propose-wait-bounded met: `campaign set deposed-turn-held status=active`); frees CMakeLists.txt for compat-xapiand"
     }
   ],
   "pins": [
@@ -56486,8 +56508,7 @@
       ],
       "consumes": [],
       "files": [
-        "tests/cluster/test_cluster_parity_parts*",
-        "docs/dev/flakes.md"
+        "tests/cluster/test_cluster_parity_parts*"
       ],
       "landed": [],
       "lenses": [
@@ -56500,7 +56521,7 @@
       "risk": "high",
       "status": "planned",
       "title": "cluster_parity_parts never crashes",
-      "updated": "2027-01-01T17:43:58"
+      "updated": "2027-01-01T17:44:37"
     },
     "parity-rows": {
       "accepted": {
