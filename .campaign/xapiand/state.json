@@ -22602,6 +22602,21 @@
         "todo": "86ea0fd3"
       },
       "text": "to do, critical path first:\ntodo: answer propose-wait-bounded (its journal waits on the lead: blocked on lead: the file set lacks strata's CMakeLists.txt, where the new test registers (code at strata:7a2ce763, verified locally; no jobs queued); it asks: The lead: add strata's `CMakeLists.txt` to the quest's file set (the test's registration, six lines above). Recommendation: replace the non-existent `test/group/CMakeLists.txt` with `CMakeLists.txt`. A `test/group/*.cmake` glob like `test/index/*.cmake` would still need one line in CMakeLists.txt,\u2026; new): `campaign status propose-wait-bounded`, answer it (`campaign message propose-wait-bounded TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T12:40:43",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T12:40:43",
+      "by": "campaign",
+      "closed": "resumed: a contributor places and fixes C2 (the ~60 s install); C1 (the read default) waits on the owner",
+      "id": "msg-1746",
+      "settles": {
+        "todo": "e0cbb822"
+      },
+      "text": "to do, critical path first:\ntodo: resume replica-missing-prefix (msg-1 answers it, unread since 2027-01-01T11:37:08: blocked on lead: the read contract at a holder that has not caught up (options under Blocked on); file set to widen; new): `campaign status replica-missing-prefix`, or park it with a reason"
     }
   ],
   "pins": [
