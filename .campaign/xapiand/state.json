@@ -22116,6 +22116,18 @@
         "todo": "1c3085e6"
       },
       "text": "to do, critical path first:\ntodo: answer blob-get-after-relaunch (its journal waits on the lead: blocked on lead: widen the file set to src/database/shard_group.cc (the fix's one function; Blocked on); it asks: The lead: the fix is in src/database/shard_group.cc, outside the set (src/database/blob* matches no file). Options: 1. Widen the set to src/database/shard_group.cc (recommended): read_stored and read_file are the two Xapiand sites of the class; one helper, no header change, no other file. 2. Move t\u2026; new): `campaign status blob-get-after-relaunch`, answer it (`campaign message blob-get-after-relaunch TEXT`), or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T02:58:51",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T02:58:50",
+      "by": "blob-get-after-relaunch",
+      "closed": "no action for the release: Xapiand's declaration wins in its build; other libraries move their completion pins on their own bumps",
+      "id": "msg-1712",
+      "text": "blob-get-after-relaunch pins completion 40da064 (Xapiand:2f13f196b). One-copy rule: Xapiand's pin is the newest, pins_check A3 passes on Xapiand's side; the libraries keep older completion pins (journal 9e507b4 and faultlab b07c702 at c4d6fab, their mains at 202429c; consensus 1f288fc at c4d6fab; strata b0e267e and prospect 00012a9 at 9289796). None needs its own bump for Xapiand's build (the one declared copy wins); whether Detent moves them to 40da064 is yours. No other repository edited."
     }
   ],
   "pins": [
