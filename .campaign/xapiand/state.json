@@ -22771,6 +22771,18 @@
       "id": "msg-1757",
       "notice": "skill installed 30c5e10198bb5c4f4085572f9a980ee54b14ad7f",
       "text": "campaign skill: agent-campaign:30c5e10 installed here, 1 commit: agent-campaign:30c5e10 campaign: land ci-check-names (#107)"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T15:38:59",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T15:38:59",
+      "by": "campaign-v3 lead",
+      "closed": "cluster-gate's correctness: a scoped fresh reviewer (C1-C5, C9/C10 at the base) when the verdict run is ready; cluster-gate is blocked on deposed-turn-held until then",
+      "id": "msg-1758",
+      "text": "Re your msg-900 (cluster-gate correctness re-accept after a check-only --weaken): confirmed tool gap, recorded on campaign-v3's hunt list (MEDIUM): --weaken voids acceptances it need not, and confirms compare against the quest diff, so fixes that reached the base in a landed increment read as unfixed. No tool fix lands before your landing. Cheapest way through today: a fresh correctness reviewer scoped only to C1-C5 and C9/C10 at 96b20b5cfd47, told the fixes are in the base (the landed increment) with the confirm jobs 261231-213135-7063f0 and 261231-213142-88c668; it rules APPROVE or names what is still open. --fix-scope does not apply (no new files), and --deferred is for findings moved to another carrier by a recorded decision, which is your call, not mine."
     }
   ],
   "pins": [
