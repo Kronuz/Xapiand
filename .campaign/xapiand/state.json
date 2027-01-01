@@ -23441,6 +23441,39 @@
       "title": "Audit behavior changes since alpha.10",
       "updated": "2026-11-08T15:40:01"
     },
+    "blob-get-after-relaunch": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:CI",
+          "level": "light",
+          "minutes": 60,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/database/blob*",
+        "src/database/shard_group.cc",
+        "src/database/shard_group.h",
+        "tests/test_blob*",
+        "tests/cluster/test_blob*",
+        "docs/mechanisms/blob*"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "A GET after a kill9 relaunch never answers 500 on a journal file",
+      "updated": "2026-12-31T21:12:53"
+    },
     "blob-read-at-catchup": {
       "accepted": {
         "correctness": {
