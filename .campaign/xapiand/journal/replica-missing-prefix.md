@@ -1,6 +1,6 @@
 # replica-missing-prefix: journal
 
-State: blocked on lead: C2 is consensus's (a lost Begin that nothing resends, open a quest there); C1 waits on the owner (msg-1)
+State: evidence round at 51531b4ae
 Quest: .campaign/xapiand/quests/replica-missing-prefix.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,64 +12,52 @@ round at <sha>, waiting on jobs <ids>, ready for review, fixing <findings>, bloc
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- So C2: the transport lost one Begin between node1's HostTransport::send (Bulk lane, consensus
-  transport/host_transport_send.h:8, whose drops are counted and "Raft resends", host_transport.h:405-408) and
-  node3's deliver, and the snapshot channel sends a Begin once and waits for its Accepted
-  (consensus snapshot_channel.h:168-171, snapshot-channel.md "Nothing in the channel retransmits"), so only the
-  flight's timeout recovers it (core_drive.h:161, Timing::snapshot_timeout 60000, types.h:116). Not Xapiand's:
-  groups.cc handed the frame to the transport (the send line), and node3's Groups got nothing for it. The exact
-  drop inside the transport (the node3 link's rotation at its admission, 19.246, is the candidate) is consensus's to
-  place with its stats. A held-frames draft for groups.cc's wake drop (D6) is kept as
-  ~/.scratch/xapiand/replica-missing-prefix/held-transfers-draft.patch, not committed: the one transfer the wake
-  dropped (Cancel 8d) cost nothing, and a Begin resent by the channel would cover that site too.
+- Round 1 (D248, option 2), merged master at cbcd15561. 43ac8e138: the test switch and the A2 test.
+  src/cluster/groups.cc: XAPIAND_INSTALL_FETCH_DELAY_MS (test builds only, XAPIAND_CLUSTER_TEST_SWITCHES) holds every
+  install fetch until the process has run that long. tests/test_replica_prefix.py: node3 stops, 4 writes with
+  commit=true and a POST :commit cut the leader's log, node3 restarts with a 40 s hold; read=prefix at node3 must 404
+  (the control: the replica is empty), then GET and HEAD of each write and :count at node3, concurrently, must answer
+  the write within 8 s + 4 s; with node1 and node2 SIGSTOPped a GET must answer 503 within the same bound.
+- 51531b4ae: the default read takes the barrier. search_views.cc: query_field_maker's QUERY_FIELD_VOLATILE sets
+  `primary` (the barrier) by default, read=prefix and ?volatile=false clear it; read_flags() is DB_OPEN plus
+  DB_LINEARIZABLE unless prefix, at get, HEAD (now parses read=), metadata, index GET (retrieve_database), info,
+  dump (document and database), search, count. Each in-place view's first read goes through first_read(), which
+  returns a NotLeader refusal; read_at_leader() routes it to the leader (routed_elsewhere with to_leader: Node::route
+  with read=false, route_write's leader path) or rethrows it for a relayed read (HttpRelay's not_leader makes its
+  router follow). relay_shard: a part refused at a holder goes to the leader once. search_host.cc PoolShards: a part
+  whose barrier raises NotLeader answers "not held", so the asker moves on to the next replica.
+- Until the shard side (Blocked on) raises NotLeader at half the bound, a replica awaiting its install waits the
+  whole bound in ShardEndpoint::caught_up (pool.cc:445) and answers 503 errc::not_available: bounded, never 404. So
+  the A2 test fails at 51531b4ae by design (503 instead of 200); the probe at the head shows it.
 
 ## Next
 
-1. Lead: open the consensus quest for C2 (below) and message its lead; this quest then bumps consensus's pin (A4).
-2. After the owner rules C1 and the lead widens the file set: the A2 switch and test, then C1's fix (planned diff
-   below). A2's install-delay switch is not needed for C2.
+1. Read the jobs: the fails-without at 43ac8e138 must fail at the 404 checks (not at the control, the commit or the
+   start); the head probe must show 503s within the bound and no 404.
+2. When the lead widens the set (Blocked on): the shard side's half-bound refusal, the ctest registration, then the
+   A2 plain run, A3 (stop_quorum 20x loaded), A6 docs, A5 measurement, A4 pin bump after snapshot-begin-resend.
 
 ## Blocked on
 
-Lead: A1 names source files and a user-visible contract. The cause (A1 row below) is C1, a default read at a
-holder served from whatever its replica applied; C2, the ~60 s install, only makes C1's window outlast the test's
-30 s.
-
-Options for C1 (a read at a holder that does not lead):
-1. Follower read barrier by default: open with DB_LINEARIZABLE (the existing `read=linearizable`, D4:
-   Shard::engine_for_read -> caught_up -> group.read_applied, consensus follower-read.md) unless the client asked
-   `read=prefix`; a barrier not reached by the request's bound answers 503 Retry-After "the shard's replica here
-   has not caught up". Cost: one small read-index RTT to the leader per follower read; no data moves.
-2. Option 1, and a barrier that misses half the deadline forwards the read to the leader (route_write's path with
-   read=true), so a replica awaiting an install answers 200 from the leader instead of 503 for the install's length.
-3. Keep stale prefix reads by default, refuse only while the replica has not heard the current leader since its
-   open or awaits an install. Cheapest, but an acknowledged write can still be missing one heartbeat behind: does
-   not meet the quest's "never 404 for an acknowledged write".
-Recommendation: 2 (1 alone leaves a 60 s install as 60 s of 503s, and A3 reads for 30 s).
-
-Planned diff (option 2), files to widen:
-- src/server/search_views.cc: query_field's read mode tri-state (default, prefix, linearizable; :3440-3460 parse);
-  the views that open a cluster index's shard for a read at a holder take DB_LINEARIZABLE by default:
-  retrieve_document_view :2614-2618, document_exists_view :981, retrieve_metadata_view :1587/1599,
-  info_view :1742/1757, retrieve_database_view :1927, dump_document_view :2160, fan_view's read parts (:1299,
-  info :1773, dump_database :2217, check_database :2559).
-- src/cluster/search_host.cc:489 (PoolShards): a search's or count's shard reads take the barrier by default too.
-- src/database/shard.cc:1674 and src/database/shard_group.cc:1199 `caught_up` (held by deposed-turn-held): the
-  barrier's bound from the request (it takes `cancel` only today) and its miss as busy 503 naming the catch-up.
-- src/cluster/node.cc:901-913 Node::route: a read the holder's barrier refused goes to the leader once
-  (option 2), or the view retries route_write with read=true.
-- A2's held step: a test switch in src/cluster/groups.cc:328 (the fetch lane binding), XAPIAND_INSTALL_FETCH_DELAY_MS,
-  delaying a learner's install fetches, so a restarted replica awaits its install for as long as the test holds it.
-- docs/mechanisms/shard-groups.md "Where the HTTP side routes" (in the set): the read row.
-C2 (the ~60 s) is consensus's (A4), for the lead to open there with this finding: an install's Begin lost below
-Groups (HostTransport, Bulk lane) is resent by nobody, so the flight waits its whole snapshot_timeout (60 s). Probe
-270101-125452-b417a8 round 22: Begin a9 sent 13:18:20.846, never delivered, Cancel 13:19:20.850; the next flight
-installs in 80 ms. Options there: 1. the sender resends its Begin until Accepted, each rpc_timeout or heartbeat
-(install-request.md already resends its request each heartbeat; a repeated identical Begin is taken,
-snapshot_channel.h:238-247); 2. a flight with no Accepted by an election timeout ends early (Unavailable) and
-retries; 3. the transport keeps a Bulk data frame across the link's rotation. Recommendation: 1, which also covers
-Xapiand's own drop of a transfer frame at a closed group's wake (groups.cc:355-367, D6). Also worth placing there:
-which transport step dropped it (stats.dropped per lane at node1, around node3's admission rotation).
+Lead: widen the file set when deposed-turn-held lands. Exactly what the shard side needs (planned diff):
+- src/database/pool.cc ShardEndpoint::caught_up (:445) and pool.h (:360): a read barrier's variant
+  (engine_for_read's, not take_turn's ack=none catch-up at :432, which keeps the whole bound). At a replica that does
+  not lead (`co_await leadership(*group_)`, term 0), its expiry is half of what remains of the bound
+  (`now + (bound.deadline() - now) / 2`); at that expiry it raises `NotLeader(leader, "The shard's replica here has
+  not caught up with its group by half the request's bound")`, the leader its driver knows (0 for none). At the leader,
+  or with no group, the whole bound and today's errc::not_available 503.
+- src/database/shard.cc:1675 Shard::engine_for_read: calls that read variant with DB_LINEARIZABLE.
+- src/database/shard_group.cc:1200 caught_up: unchanged (it takes the token; the expiry is pool.cc's).
+- tests/cluster/CMakeLists.txt: register `replica_prefix` (python3 tests/test_replica_prefix.py $<TARGET_FILE:xapiand>,
+  TIMEOUT 300, SKIP_RETURN_CODE 77) beside stop_quorum; the file set has tests/test_replica_prefix* but not the
+  registration.
+- Optional, my recommendation no: src/database/utils.h rename `query_field_t::primary` to `barrier` (it now means the
+  read takes the barrier); the views are its only users.
+Lead, a question (decision): read=linearizable now names the same read as the default (the barrier, with the
+forward once the shard side lands). The quest says "read=linearizable today's leader read": today it is the same
+follower barrier at a holder (only info routed it to the leader). Options: 1. one read, linearizable a synonym of
+the default (what 51531b4ae does: same guarantee, a refusal forwards instead of a 503); 2. linearizable keeps the
+whole bound with no forward (needs a tri-state in utils.h). Recommendation: 1.
 
 ## Evidence
 
@@ -82,11 +70,17 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | [artifact] this journal, "A1: the cause" below; repro 270101-104111-2733e9 (round 5 of 18 FAILED, missing [0, 1]), probe 270101-110219-fcd31f (the 404s before each install), probe 270101-125452-b417a8 (C2: round 22 FAILED, the lost Begin's 60 s) |
-| A2 | <no evidence yet> |
+| A1 | [artifact] `.campaign/xapiand/journal/replica-missing-prefix.md`, "A1: the cause" below |
+| A2 | <pending: fails-without at 43ac8e138 (ids under State)> |
 | A3 | <no evidence yet> |
 | A4 | <no evidence yet> |
-| A5 | CI green at 9576c37dc10e (carried to d9e8aa55f502 across clean merges) |
+| A5 | <no evidence yet> |
+| A6 | <no evidence yet> |
+| A7 | <CI at the landed commit> |
+
+Jobs examined for A1 (failed by design, a repro and a probe): repro 270101-104111-2733e9 (round 5 of 18 FAILED,
+missing [0, 1]); probe 270101-112801-fbaf61 (the 404s before each install; it replaces 270101-110219-fcd31f, the same
+probe forced once more); probe 270101-125452-b417a8 (C2: round 22 FAILED, the lost Begin's 60 s).
 
 ### A1: the cause
 
@@ -133,6 +127,15 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 (docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
 
 ## Rulings I made
+
+- Round 1: the forward reuses Node::route's leader path (read=false, route_write, which follows a not_leader to the
+  leader it names); no node.cc change: an entry taking the refusal's leader as a hint would need src/cluster/server.h
+  (the server's seam), outside the set, and route_write's first target is the hinted leader or the record's first.
+- A metadata write opens DB_OPEN | DB_WRITABLE with no barrier: it is served at the leader past its ready point.
+  DB_WRITABLE no longer rides on reads (it gated only writes and schema writes). check_database_view is unchanged: a
+  check of the replica here.
+- The A2 test runs directly in jobs (python3 tests/test_replica_prefix.py build/bin/xapiand): its ctest registration
+  is tests/cluster/CMakeLists.txt, outside the set (Blocked on).
 
 - msg-1 answered: C2 only in this session; C1's files untouched until the owner rules.
 - Probe instrumentation lives on a local off-branch commit (probe/replica-missing-prefix-transfers, fa49e5135, a child
