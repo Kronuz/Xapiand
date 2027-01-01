@@ -1,6 +1,6 @@
 # cluster-gate: journal
 
-State: evidence round at 7a10838b1
+State: waiting on jobs (evidence round at 7a10838b1; ids follow): increment per the converge ruling: 261231-213104-51ba62 261231-213135-7063f0 261231-213142-88c668 261231-213149-7b69b5 (host build, selftest all modes, buildkey fails-without at a93e42475's harness, `cluster` check); CI on the push
 Quest: .campaign/xapiand/quests/cluster-gate.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -78,8 +78,8 @@ Jobs prove criteria by their tags (`--for A1`). Earlier rounds' ids are in clust
 
 | Criterion | Evidence |
 |---|---|
-| A1 | this round: `cluster` check (ids in State); VMs at the verdict run |
-| A2 | this round: selftest all modes and `buildkey` fails-without at a93e42475's harness (ids in State); tiers at the verdict run |
+| A1 | this round: `cluster` check 261231-213149-7b69b5; VMs at the verdict run |
+| A2 | this round: selftest all modes 261231-213135-7063f0 (after host build 261231-213104-51ba62), `buildkey` fails-without at a93e42475's harness 261231-213142-88c668; tiers at the verdict run |
 | A3 | the verdict run's three fault tiers |
 | A6 | open: cluster's A6 jobs at Xapiand:63b37b04e ran under no consensus-fetch-macos load (report "R6"); the lead scopes the rerun |
 | A7 | open: no T11/T12/Q14 job exists (report "R7"); verdict run or speed-floor (review section 4) |
