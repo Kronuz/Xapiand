@@ -22029,6 +22029,21 @@
       "by": "campaign",
       "closed": "a newer to-do replaced it",
       "id": "msg-1704"
+    },
+    {
+      "announced": {
+        "at": "2026-12-31T23:33:23",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2026-12-31T23:33:22",
+      "by": "campaign",
+      "closed": "landed Xapiand:a5d7b187c",
+      "id": "msg-1705",
+      "settles": {
+        "todo": "4cf06ab8"
+      },
+      "text": "to do, critical path first:\ntodo: land put-fresh-409 (nothing keeps it from landing; new): `campaign land put-fresh-409`"
     }
   ],
   "pins": [
