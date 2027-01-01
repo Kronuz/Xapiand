@@ -1,6 +1,6 @@
 # blob-get-after-relaunch: journal
 
-State: waiting on jobs (evidence round at de6fb547d; ids follow) 270101-045940-e0bc91 270101-045945-c5da37 270101-045950-ab126a 270101-050013-1dbb01 270101-050014-155e9a 270101-050015-c11804 270101-050016-8eb607 270101-050017-20a0bb 270101-050018-b70e16
+State: waiting on jobs (evidence round at d7243013c, the master merge bringing torn-founding; ids follow)
 Quest: .campaign/xapiand/quests/blob-get-after-relaunch.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
