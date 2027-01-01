@@ -22515,6 +22515,21 @@
         "todo": "694fef34"
       },
       "text": "to do, critical path first:\ntodo: resume deposed-turn-held (nothing moved it for 18 h: blocked on adopt-answers-waiters (strata fix), blob-read-at-catchup and tsan-unit-races (file sets); see Blocked on.; new): `campaign status deposed-turn-held`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T10:37:14",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T10:37:14",
+      "by": "campaign",
+      "closed": "token-join-multicast waits on CI: the failed ASan job (stop_quorum_frozen, pre-existing, now quest replica-missing-prefix) is rerunning in run 53153239849; lands when green",
+      "id": "msg-1740",
+      "settles": {
+        "todo": "1a019971"
+      },
+      "text": "to do, critical path first:\ntodo: resume token-join-multicast (its jobs ended: waiting on CI at the pushed head (code identical to 9f4055fde: the port fix 86a51cdea reverted to its own quest, test-ports-below-ephemeral, after the re-check found its FreeBSD window falls back to port 0); new): `campaign status token-join-multicast`, or park it with a reason"
     }
   ],
   "pins": [
