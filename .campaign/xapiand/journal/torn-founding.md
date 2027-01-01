@@ -1,6 +1,6 @@
 # torn-founding: journal
 
-State: waiting on jobs 261231-233822-a57ae4 261231-233823-be0af8 261231-233824-319e71 and CI (the lead's reruns after merging master with put-fresh-409 landed, Xapiand:a5d7b187c).
+State: waiting on jobs 261231-233822-a57ae4 261231-235045-5dba76 261231-235051-e68d81 and CI (the lead's reruns after merging master with put-fresh-409 landed): A2, the Linux build at -j2 (be0af8 ran out of memory at -j3 on the full rebuild tar -m forces) and A4 seed 1 after it.
 Quest: .campaign/xapiand/quests/torn-founding.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
