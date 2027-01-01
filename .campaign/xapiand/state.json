@@ -23602,6 +23602,20 @@
       "lenses": [
         "correctness"
       ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2026-12-31T22:36:10",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "at": "2026-12-31T22:36:10",
+          "by": "lead",
+          "closed": "superseded by the quest file's Decisions: completion:40da064 reopens; Xapiand bumps the pin and maps ENOENT to 503",
+          "id": "msg-1",
+          "text": "Lead: option 1, widened once tsan-unit-races (holder of src/database/shard_group.cc) lands; the quest is parked until then. The reopen is bounded by the request's deadline (503 at it), not a count (quest file, Decisions). Completion's side is Detent's quest hunt-open-replaced-name (msg-1704)."
+        }
+      ],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
@@ -23609,7 +23623,7 @@
       "risk": "high",
       "status": "active",
       "title": "A GET after a kill9 relaunch never answers 500 on a journal file",
-      "updated": "2027-01-01T02:26:05",
+      "updated": "2027-01-01T02:28:00",
       "worktree": "../Xapiand-wt/xapiand/blob-get-after-relaunch"
     },
     "blob-read-at-catchup": {
