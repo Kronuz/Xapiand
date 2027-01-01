@@ -63822,7 +63822,8 @@
         "src/cluster/node.h",
         "src/cluster/search_host.cc",
         "src/server/search_views.cc",
-        "src/server/search_views.h"
+        "src/server/search_views.h",
+        "tests/cluster/CMakeLists.txt"
       ],
       "landed": [],
       "lenses": [
@@ -63835,7 +63836,7 @@
       "risk": "high",
       "status": "active",
       "title": "A replica never serves later writes while missing earlier acknowledged ones",
-      "updated": "2027-01-01T15:40:27",
+      "updated": "2027-01-01T16:11:52",
       "worktree": "../Xapiand-wt/xapiand/replica-missing-prefix"
     },
     "repo-split": {
