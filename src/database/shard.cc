@@ -37,6 +37,7 @@
 #include <mutex>                  // for std::lock_guard
 #include <optional>                // for std::optional
 #include <sys/types.h>            // for uint32_t, uint8_t, ssize_t
+#include <unistd.h>               // for unlink
 
 #include "at_end.h"               // for at_end::assert_none
 #include "database/data.h"        // for Locator
@@ -1302,6 +1303,20 @@ ShardEndpoint::placed_in_turn(task::task<strata::group::answer> proposing)
 }
 
 
+// A test's switch (XAPIAND_TURN_HOLD names a file): a group write that finds the file removes it and waits
+// XAPIAND_TURN_HOLD_MS (2000) in its turn, past its schema record read and its prepare, before its proposal.
+static std::chrono::milliseconds
+turn_hold()
+{
+	static const char* const path = std::getenv("XAPIAND_TURN_HOLD");
+	static const auto hold = [] {
+		const char* text = std::getenv("XAPIAND_TURN_HOLD_MS");
+		return std::chrono::milliseconds(text != nullptr ? std::strtoull(text, nullptr, 10) : 2000);
+	}();
+	return path != nullptr && ::unlink(path) == 0 ? hold : std::chrono::milliseconds(0);
+}
+
+
 task::task<strata::group::answer>
 ShardEndpoint::propose_in_turn(const Command& command, strata::group::ack level, ChunkedUpload* upload)
 {
@@ -1347,6 +1362,10 @@ ShardEndpoint::write_document(engine::Shard& eng, engine::WriteOp op, engine::do
 		command.writes.push_back(id_high_write(high));
 	}
 	const auto level = ack_of(at_placement);
+	if (const auto hold = turn_hold(); hold.count() != 0) {
+		L_INFO("The index {} holds a write's turn for {} ms before its proposal (XAPIAND_TURN_HOLD)", repr(to_string()), hold.count());
+		(void)co_await task::sleep_for(hold, task::cancel_token{});
+	}
 	const auto answer = co_await propose_in_turn(command, level, upload);
 	id_high_logged_ = std::max(id_high_logged_, high);
 	if (at_placement) {

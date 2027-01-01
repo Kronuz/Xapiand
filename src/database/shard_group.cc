@@ -1153,6 +1153,10 @@ propose_entry(ShardGroup& shard_group, std::string entry, strata::group::ack lev
 			out.emplace(co_await shard_group.group.propose(entry, level, cancel));
 		} catch (const cs::closed&) {
 			error = std::make_exception_ptr(engine::Error(engine::errc::not_available, "The shard's group is closing"));
+		} catch (const cs::compacted&) {
+			// An install's image covered the placement unapplied here: the entry there may be this write's or another
+			// term's, so the write's outcome is unknown (a 503, like a relayed write's lost answer).
+			error = std::make_exception_ptr(engine::Error(engine::errc::not_available, "The shard's group lost the write's outcome: an install covered its placement, and the write may have applied"));
 		} catch (const cs::rejected& rejected) {
 			if (rejected.reason == cs::RejectReason::LogFull) {
 				full = true;

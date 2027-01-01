@@ -111,6 +111,22 @@ waits: an open in flight, a turn holder, and the group's loop and chore.
 
 The open lock's holders wait only on loops, and no loop waits on a closer, so no cycle forms.
 
+## A deposed turn holder
+
+A write's turn is held across its proposal: `propose_entry` (shard_group.cc) awaits strata's `group::propose`, whose
+quorum waiter ends only when this replica applies the placement's index, or at close, fence or damage. A step-down
+does not end it. A deposed leader whose log holds the write's entry alone either truncates it by the new leader's
+append (the waiter answers `superseded`), or, when the new leader's checkpoint cut its log past it, installs an
+image that covers the index unapplied. The install's activation answers every quorum waiter its image covers with
+consensus's `compacted` (strata `answer_covered`, install-activation.md there): the entry at that index is this
+write's or another term's, unknown here. `propose_entry` answers it 503 (`not_available`, the write's outcome is
+unknown), so the turn passes on and the replica serves as a follower.
+
+The other waits inside a turn end without the leader: `read_applied` wakes at any later applied entry or at an
+install's activation; `read_caught_up` (the ready point) is refused `NotLeader` at step-down; `checkpoint_held`'s
+flight wait ends when consensus releases its snapshot flights at step-down; a refresh waits on the group's chore
+lane, which runs on this replica.
+
 ## Tests
 
 - `tests/test_shutdown_applies.cc`: one node in the old crash test's shape. Slice A is checkpointed, then B goes in
@@ -123,9 +139,10 @@ The open lock's holders wait only on loops, and no loop waits on a closer, so no
   arriving, until 1.5 s past its Stop 3. It exits 0 with no failed assert and no sanitizer report.
 - `tests/test_deposed_turn.py`: three nodes; the node leading `dt` is stopped past an election, then resumed
   deposed, and must read every later write within 16 s and stop within 40 s. CASE random does it each round under
-  load; CASE install holds the leader's turn on a write while both followers are killed, then restarts them behind a
-  checkpoint the deposed node can only install.
+  load; CASE install holds the leader's turn on a write past its schema record read while both followers are killed,
+  so the write places in the leader's log alone, then restarts them behind a checkpoint the deposed node can only
+  install, and the held write must answer.
 - Their switches: `XAPIAND_GROUP_APPLY_DELAY_US` slows each write's apply on the group's chore (shard_group.cc),
   `XAPIAND_CLOSE_COMMIT_HOLD_MS` holds the close chore's commit inside its chore scope (pool.cc, `h.commit`), and
-  `XAPIAND_TURN_HOLD` (a file's path) holds the next write turn taken while that file exists for
-  `XAPIAND_TURN_HOLD_MS` (2000), then removes the file (pool.cc, `take_turn`).
+  `XAPIAND_TURN_HOLD` (a file's path) holds the next group write that finds the file, in its turn before its
+  proposal, for `XAPIAND_TURN_HOLD_MS` (2000), and removes the file (shard.cc, `write_document`).

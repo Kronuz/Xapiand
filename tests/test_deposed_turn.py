@@ -94,10 +94,10 @@ def serves(p: tcp.Process, what: str, value: str | None = None) -> bool:
 
 
 def deposed_while_placed(nodes: dict[str, tcp.Process], start: Callable[[str], tcp.Process]) -> None:
-    """CASE install: the leader holds its turn on a write while both followers are killed; it stops, the restarted
-    followers elect a leader whose checkpoint cuts the log, and it resumes behind the cut, so an install catches it
-    up. The write's schema record read in its turn needs the root's quorum, so at master the write is refused before
-    its placement: placing it in the leader's log alone needs the hold past that read (shard.cc, write_document)."""
+    """CASE install: the leader holds its turn on a write past its schema record read (shard.cc, write_document)
+    while both followers are killed, so the write places in its log alone; it stops, the restarted followers elect a
+    leader whose checkpoint cuts the log, and it resumes behind the cut, so an install covers the write's placement.
+    The install answers the write's waiter (strata 3fc4fb58), so its turn passes on and the deposed node serves."""
     name = leader(nodes)
     if not tcp.check(name is not None, "some node logs that it leads dt"):
         return
@@ -116,7 +116,7 @@ def deposed_while_placed(nodes: dict[str, tcp.Process], start: Callable[[str], t
     marker.touch()
     writer = threading.Thread(target=held, daemon=True)
     writer.start()
-    # The write removes the marker once its turn is taken, past its root lookup, then holds the turn TURN_HOLD.
+    # The write removes the marker past its schema record read, then holds its turn TURN_HOLD before it proposes.
     tcp.check(tcp.until(lambda: not marker.exists(), 30.0, 0.01), f"the held write takes {old.name}'s turn")
     # Killed, not stopped: a stopped follower's socket would buffer the append and take it at its resume.
     followers = [n for n in nodes if n != name]
@@ -162,7 +162,10 @@ def deposed_while_placed(nodes: dict[str, tcp.Process], start: Callable[[str], t
         if not serves(old, f"the deposed leader, after write {i}", f"after{i}"):
             break
     writer.join(SERVE_BOUND)
-    tcp.check(bool(answered), f"the write the deposed leader held answers ({answered[:1]})")
+    tcp.check(
+        bool(answered) and answered[0][0] != 0 and BUSY not in answered[0][1],
+        f"the write the deposed leader held answers ({answered[:1]})",
+    )
 
 
 def test(binary: str, root: Path, case: str) -> None:

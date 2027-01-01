@@ -1,6 +1,6 @@
 # deposed-turn-held: journal
 
-State: blocked on adopt-answers-waiters (strata fix), blob-read-at-catchup and tsan-unit-races (file sets); see Blocked on.
+State: working
 Quest: .campaign/xapiand/quests/deposed-turn-held.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -53,49 +53,23 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   strata main :1735) stores applied = P_b without answering a waiter at <= P_b, and `answer_waiter` (:1322) answers
   only the exact index of each later entry. Kept at ~/.scratch/xapiand/deposed-turn-held/seed150-run2.
 
+- Round 2 (after the lead lifted the block): merged master (clean); strata pin b0e267e7 -> 3fc4fb58 (its own pins
+  unchanged between the two: only tests and group.hh changed); propose_entry maps `cs::compacted` to
+  `not_available` (503, the write's outcome unknown); the XAPIAND_TURN_HOLD switch moves from take_turn (before the
+  schema record read) to write_document (after it, before the proposal), so CASE install places the write in the
+  leader's log alone; pool.cc is back to master's. How it works: docs/mechanisms/pool-shutdown.md "A deposed turn
+  holder". tests/test_deposed_turn_stress.sh: RUNS x COPIES with stalls, fails on a FAIL or a TSan report (A3).
+
 ## Next
 
-1. After the lead's ruling: at a strata pin with the fix, a hold past the write's schema record read (shard.cc
-   write_document, before `propose_in_turn` :1303; or a strata `placed` hook) so CASE install places the write in
-   the leader's log alone; run it at the old pin for the FAIL line (A2), then A3/A4 jobs.
+1. Local CASE install at the fix (build at strata 3fc4fb58); then the round's commit, State "evidence round at <sha>",
+   and the jobs: A2 (CASE install at the fix; --fails-without at the mutant, the old strata pin), A3 (TSan stress of
+   test_pool*, test_shard_group and CASE install/random), A4 (gate_faults.py sigstop seeds 146, 151, 1-24).
 
 ## Blocked on
 
-Lead, 2026-12-31: answered. Option 1 is the fix, in strata quest adopt-answers-waiters (its own quest, not folded
-into install-activation-reads, which has landed); this quest lands after it. When it lands and blob-read-at-catchup
-has landed, the lead adds CMakeLists.txt (the strata pin), src/database/shard.cc (the A2 hold after the schema
-record read) and src/database/shard_group.cc (compacted -> 503 at propose_entry; after tsan-unit-races, which also
-takes shard_group.cc) to the file set. A2 here is the Xapiand-level test; the strata unit tests are that quest's.
-
-The holder and its fix are in strata (another repository; the quest's file set has no strata path). Lead: open a
-strata quest (or fold into install-activation-reads, which changes the same activation path on strata main), then
-bump Xapiand's strata pin; this quest's A2/A3/A4 run at that pin.
-
-Cause (strata b0d2321f; same on main b0e267e7): include/strata/group/group.hh `adopt` (:1673; main :1735), an
-install's activation via `activate_image` (:2071), stores `applied_ = P_b` and answers no quorum waiter at an index
-<= P_b. `answer_waiter` (:1322) answers by `equal_range` on each later applied entry's own index, so a waiter the
-image covered is never answered; `propose`'s `co_await p` (:404) ignores its token after placement, so the turn
-holder (Xapiand shard.cc:1303 -> shard_group.cc:1077) waits forever. A step-down never wakes it: step-down refuses
-consensus's own read and staged waiters (core_election.h:28-31), not strata's `waiters_`; only `fail_waiters`
-(close, fence, damage) does. `adopt_damaged` ends in `enter_damaged` -> `fail_waiters`: not affected.
-
-Proposed diff (strata group.hh), recommendation option 1:
-1. In `adopt`, after `published_.store(b.position)`: `answer_covered(b.position);` where
-   `answer_covered(through)` under `mu_` answers every `waiters_` entry at <= through with
-   `cs::compacted{}` (consensus's own answer for a committed placement below its retained log,
-   driver_waiters.h:172: the image holds that index's entry or another term's, unknown here), erases them, records
-   `covered_ = through`; then `wake_readers(through)` (readers at <= P_b otherwise wait for the next entry).
-   `pending::await_ready`/`await_suspend` answer `compacted` too when `placement.index <= covered_` and `recent_`
-   has no outcome (a proposal placed but not yet registered at the activation).
-2. Rejected: answering `superseded` (a lie when the entry committed in its term: a client retry would apply a
-   non-idempotent write twice); a Xapiand-side token on the wait (a widened bound on an unbounded wait, not the
-   mechanism).
-Xapiand follow-up after the pin: map `kronuz::consensus::compacted` from a write's proposal to an indeterminate
-503 like `shard rpc: aborted` (shard_group.cc propose_entry, held by blob-read-at-catchup).
-A2: a strata unit test (test/group: a quorum waiter, then an image activation past its index, must answer) is the
-deterministic one. Xapiand's CASE install does not reach the placement at master (run11: the held write's schema
-record read, schemas_lru.cc:396, needs the root's quorum and refuses 503 before placing), so it needs a hold past
-that read in shard.cc write_document (held by blob-read-at-catchup) before it can fail without the fix.
+Nothing. The lead's 2026-12-31 answer stands: the fix is strata 3fc4fb58 (adopt-answers-waiters, landed on strata
+main); the file set now has CMakeLists.txt, shard.cc, shard_group.cc/.h.
 
 ## Evidence
 
