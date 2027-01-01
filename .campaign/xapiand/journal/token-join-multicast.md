@@ -1,6 +1,6 @@
 # token-join-multicast: journal
 
-State: evidence round at 86a51cdea (fix round 1: CI's cluster_server bind flakes)
+State: waiting on jobs (evidence round at 86a51cdea; ids follow) 270101-080346-923cc6 (fix: ports + cluster_server x5 + crossed/placement x20), 270101-080348-79d68f (mutant must fail), 270101-080405-728bbc (hog probe at master 9576c37dc), 270101-080407-ffc1d5 (hog probe at the fix), CI at the pushed head (A5)
 Quest: .campaign/xapiand/quests/token-join-multicast.md (the lead's; never edit it)
 
 ## Doing
@@ -95,7 +95,7 @@ None. msg-1723 answered by the lead (file set widened).
 | A2 | 270101-063408-0a2f27 (join, off, forged; the rerun of 270101-051159-7cf532 at the head); fails without: 270101-051204-4afe61 (mutant Xapiand:e656890d6) |
 | A3 | 270101-052129-8c0bbc (async_check --strict, test_request_deadline_waits.py at 7da2486ba); A2's test asserts the bound and the directory (270101-051159-7cf532) |
 | A4 | 270101-063426-73c85b (vm-check 3, guest 3 launched with no --seed; checklist out under JOB_OUT), after the Linux build 270101-063423-f2d9f1. 270101-052124-18d8f0 never ran: its literal `build/` path read as an unbuilt build dir |
-| A5 | CI at the pushed head 0faf035e8+ (pending) |
+| A5 | CI at the pushed head (pending). Fix round 1 probes (A5 takes no job: [ci]): 270101-080346-923cc6 at the fix; 270101-080348-79d68f mutant Xapiand:2b1205054 (passes when `ports` fails); cause: 270101-080405-728bbc (master) vs 270101-080407-ffc1d5 (fix) |
 
 ## Result
 
