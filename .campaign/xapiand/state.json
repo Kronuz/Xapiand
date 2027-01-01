@@ -22617,6 +22617,19 @@
         "todo": "e0cbb822"
       },
       "text": "to do, critical path first:\ntodo: resume replica-missing-prefix (msg-1 answers it, unread since 2027-01-01T11:37:08: blocked on lead: the read contract at a holder that has not caught up (options under Blocked on); file set to widen; new): `campaign status replica-missing-prefix`, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T13:01:38",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T13:01:37",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "read: agent-campaign:e71997e landed, install pending",
+      "id": "msg-1747",
+      "notice": "skill landed e71997e10275037eb445ec4bdcb4d55a765360a0",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:e71997e campaign: land fails-without-gap (#106)"
     }
   ],
   "pins": [
