@@ -23954,42 +23954,15 @@
       "updated": "2026-11-08T15:40:01"
     },
     "blob-get-after-relaunch": {
-      "accepted": {
-        "correctness": {
-          "at": "2027-01-01T05:05:44",
-          "base": "4ca7e649ad753d94e0466d79c64e25c17c2db416",
-          "blobs": {
-            "CMakeLists.txt": "100644:0619aebc20108f9313ec4f061df11a69c1f5e2b3",
-            "docs/mechanisms/blob-volume-reads.md": "100644:d6d7e55630ab4d024a7c1a1f513cd1dce04c1464",
-            "src/database/shard_group.cc": "100644:60f8add624ae8ca4d7c93cdbd92af9b936be63bf",
-            "src/database/shard_group.h": "100644:c0e118c6f6723852ee2981a01fec5f7a44406612",
-            "tests/test_blob_replaced.cc": "100644:8c8d1172e69625a7921b197931cc57ce9f56867f"
-          },
-          "by": "review",
-          "commit": "0b62563df3880fd821f090f46d748ef91226e63b",
-          "criteria": "13357a07e6ff605e",
-          "diffs": {
-            "CMakeLists.txt": "57e5e238d86dfd71",
-            "docs/mechanisms/blob-volume-reads.md": "1425ad6eca24f91b",
-            "src/database/shard_group.cc": "23874952616100d0",
-            "src/database/shard_group.h": "941fa6439697bb92",
-            "tests/test_blob_replaced.cc": "226a0ee09bc5be9a"
-          },
-          "findings": {},
-          "note": "",
-          "review": "7ee238bd23e68909649bee09e80785df11856956",
-          "reviewed": "de6fb547da9c8f8f805e0ec470ca213cc1cd42c0",
-          "verdict": "APPROVE"
-        }
-      },
+      "accepted": {},
       "after": [],
       "base": "28684dcbfd823bc82e5631b12ed1495f521df326",
       "branch": "quest/xapiand/blob-get-after-relaunch",
       "checks": [
         {
-          "cmd": "ci:CI",
+          "cmd": "ci:Build + unit + smoke",
           "level": "light",
-          "minutes": 60,
+          "minutes": 30,
           "name": "build-test"
         }
       ],
@@ -24002,6 +23975,36 @@
         "src/database/shard_group.cc",
         "src/database/shard_group.h",
         "CMakeLists.txt"
+      ],
+      "history": [
+        {
+          "at": "2027-01-01T10:05:07",
+          "checks": [
+            [
+              {
+                "cmd": "ci:CI",
+                "level": "light",
+                "minutes": 60,
+                "name": "build-test"
+              }
+            ],
+            [
+              {
+                "cmd": "ci:Build + unit + smoke",
+                "level": "light",
+                "minutes": 30,
+                "name": "build-test"
+              }
+            ]
+          ],
+          "reason": "corrects a check that never matched: ci:CI names no CI job (jobs are named 'Build + unit + smoke' etc.; the workflow is CI); A5 [ci] still requires every CI job green",
+          "voided": [
+            "correctness"
+          ],
+          "weakened": [
+            "gate check build-test changed"
+          ]
+        }
       ],
       "landed": [],
       "lenses": [
@@ -24028,7 +24031,7 @@
       "risk": "high",
       "status": "review",
       "title": "A GET after a kill9 relaunch never answers 500 on a journal file",
-      "updated": "2027-01-01T05:05:44",
+      "updated": "2027-01-01T10:05:07",
       "worktree": "../Xapiand-wt/xapiand/blob-get-after-relaunch"
     },
     "blob-read-at-catchup": {
