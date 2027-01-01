@@ -35932,7 +35932,11 @@
         "tests/test_pool*",
         "tests/test_deposed_turn*",
         "docs/mechanisms/pool-shutdown.md",
-        "docs/mechanisms/index-registry-and-lease.md"
+        "docs/mechanisms/index-registry-and-lease.md",
+        "CMakeLists.txt",
+        "src/database/shard.cc",
+        "src/database/shard_group.cc",
+        "src/database/shard_group.h"
       ],
       "landed": [],
       "lenses": [
@@ -35940,17 +35944,12 @@
       ],
       "milestone": "first-release",
       "needs": [],
-      "parked": "2026-12-31T15:46:28",
       "provides": [],
-      "reason": "its follow-up (strata pin to 3fc4fb58, compacted to 503) needs CMakeLists.txt and src/database/shard_group.cc, held by blob-get-after-relaunch (completion pin bump); it starts when that lands",
       "repo": ".",
       "risk": "high",
-      "status": "blocked",
+      "status": "active",
       "title": "A deposed leader's index turn is released: a SIGSTOP never wedges an index",
-      "until": [
-        "blob-get-after-relaunch"
-      ],
-      "updated": "2027-01-01T02:27:54",
+      "updated": "2027-01-01T10:08:14",
       "worktree": "../Xapiand-wt/xapiand/deposed-turn-held"
     },
     "dir-shared-lock": {
