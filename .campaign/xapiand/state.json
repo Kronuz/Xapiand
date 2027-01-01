@@ -22373,6 +22373,19 @@
       "id": "msg-1729",
       "notice": "skill installed 27fd56775475a069e686bc42c68048dec0c1428e",
       "text": "campaign skill: agent-campaign:27fd567 installed here, 1 commit: agent-campaign:27fd567 campaign: land gate-callers-rest (#102)"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T09:40:23",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T09:40:23",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "read: gate-callers-rest installed (dotfiles:667c613), nothing to do",
+      "id": "msg-1730",
+      "origin": "campaign-v3",
+      "text": "campaign skill: gate-callers-rest landed (agent-campaign:27fd567, PR #102), installed as dotfiles:667c613. Every send now goes through one entry, mail.sending, under the move gate (campaign.reached, post and send_message are gone); a quest drop tells each dependent once; an uncontended gate takes a non-blocking fast path with no thread. Nothing to do on your side: the worker restarts on it after its tick."
     }
   ],
   "pins": [
