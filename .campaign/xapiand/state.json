@@ -22023,6 +22023,12 @@
       "closed": "noted: completion quest hunt-open-replaced-name; Xapiand keeps its deadline-bounded reopen until the next completion pin bump",
       "id": "msg-1704",
       "text": "Detent lead: msg-1770 (completion open_file vs a replace) is quest hunt-open-replaced-name in Kronuz/completion: an existing-name open whose inode shows st_nlink 0 reopens the name (bounded), then throws std::system_error(ENOENT); every other refusal unchanged. Keep read_stored's bounded reopen until your next completion pin bump."
+    },
+    {
+      "at": "2026-12-31T22:35:56",
+      "by": "campaign",
+      "closed": "a newer to-do replaced it",
+      "id": "msg-1704"
     }
   ],
   "pins": [
@@ -60235,18 +60241,49 @@
         "tests/cluster/test_cluster_parity_parts.cc",
         "harness/async_allowlist.tsv"
       ],
-      "landed": [],
+      "landed": [
+        {
+          "at": "2026-12-31T23:33:56",
+          "ci": {
+            "commit": "19282d0818894ce7d32b1d09b4a480ecfd0107b6",
+            "runs": [
+              53082616934
+            ]
+          },
+          "commit": "a5d7b187c33e3d4dcc3bdaf6079850db95e3885b",
+          "criteria": {
+            "A1": "[artifact] `.campaign/xapiand/journal/put-fresh-409.md` \"Cause (A1)\", from the R8 driver's local repro with markers (r8/out-mark)",
+            "A2": "261231-155827-54eefb, 261231-155829-f75973; fails without: 261231-011450-4343ef, 261231-052224-2e6bb2, 261231-052246-9bcd87",
+            "A3": "261231-155828-f66623; fails without: 261231-011456-2849ac, 261231-052235-2e47fa",
+            "A4": "261231-155830-8368c1",
+            "A5": "CI green at 19282d081889"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:Build + unit + smoke",
+              "commit": "19282d0818894ce7d32b1d09b4a480ecfd0107b6",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "b33f15f72516f2fdf46ff1c8307db9872a18081e",
+          "reason": "",
+          "tested": "19282d0818894ce7d32b1d09b4a480ecfd0107b6"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "landed",
       "title": "A PUT of a new document id is stored, never answered 409 version mismatch",
-      "updated": "2026-12-31T16:03:26",
+      "updated": "2026-12-31T23:34:14",
       "worktree": "../Xapiand-wt/xapiand/put-fresh-409"
     },
     "query-dsl-fixes": {
