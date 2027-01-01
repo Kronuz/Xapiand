@@ -188,7 +188,8 @@ NodeIdentity join_cluster(const std::filesystem::path& dir, const std::string& t
 // The identity a run starts as, by its state directory and `token` (empty: none), as the table in
 // docs/design/cluster-membership.md ("Commands and directory states") reads: a saved identity runs,
 // ignoring a token of its own cluster; nothing founds without a token and joins with one; a saved
-// key alone needs the token; a retired marker refuses either way (`retired`). Throws
+// key alone needs the token; a retired marker refuses either way (`retired`). A torn founding
+// (ca.key and no node.pem) is discarded first, ca.key last (docs/mechanisms/cluster-identity.md). Throws
 // std::runtime_error naming the refusal, in `name (detail)` form:
 // `cluster` (another cluster's token), `token` (a key and no token), or the join's (`malformed`,
 // `expired`, `revoked`, `used`, `token`, `ca`, `cluster`). No message holds the token's secret.

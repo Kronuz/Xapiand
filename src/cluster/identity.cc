@@ -473,6 +473,21 @@ void erase_ca_key(const std::filesystem::path& dir) {
 		identity_io(dir).sync_directory();
 }
 
+namespace {
+
+// A founding a cut tore: ca.key and no node.pem (found_cluster publishes ca.key before node.key; a join never writes
+// it), before any port or token could name its cluster. Erased, ca.key last, so a cut in between leaves it torn still.
+void discard_torn_founding(const std::filesystem::path& dir) {
+	if (!std::filesystem::exists(dir / "ca.key"))
+		return;
+	for (const char* name : {"node.key", "ca.pem"})
+		std::filesystem::remove(dir / name);
+	identity_io(dir).sync_directory();
+	erase_ca_key(dir);
+}
+
+} // namespace
+
 std::optional<ClusterRecord> founder_record(const std::filesystem::path& dir, std::string name) {
 	if (!std::filesystem::exists(dir / "ca.key"))
 		return std::nullopt;
@@ -577,6 +592,7 @@ Resolved resolve_identity(const std::filesystem::path& dir, const std::string& t
 		r.identity = std::move(*saved);
 		return r;
 	}
+	discard_torn_founding(dir);  // from here the directory reads as empty
 	if (!wanted) {
 		if (std::filesystem::exists(dir / "node.key"))
 			throw std::runtime_error("cluster: refused: token (" + dir.string() +
