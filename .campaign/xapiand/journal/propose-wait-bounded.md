@@ -1,6 +1,6 @@
 # propose-wait-bounded: journal
 
-State: evidence round at 44af49ee3e6b
+State: waiting on jobs (evidence round at 44af49ee3e6b; ids follow) 270101-123124-95340f 270101-123130-80b1d3 270101-123135-f30431 270101-123141-201f26 270101-123147-3b3702
 Quest: .campaign/xapiand/quests/propose-wait-bounded.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -18,15 +18,14 @@ round at <sha>, waiting on jobs <ids>, ready for review, fixing <findings>, bloc
 - Local iteration (quiet light, Release, build/rel): all four cases pass. Mutant `pending p{*this, {}}`
   (the wait ignores the token, the base's behavior): deadline, early, late FAIL ("unanswered");
   read passes (read_applied needed no change). Neighbors adopt_waiters, lifetime, voters,
-  close_mode at the fix: NEIGHBORS_RESULT.
+  close_mode at the fix: 12/12 ctest rows pass (local, Release).
 - msg-1 (lead widened the file set to strata's CMakeLists.txt): registration committed at
   strata:44af49ee. Mutant for fails-without: strata:02603477 on branch
   mutant/propose-wait-bounded-token (child of 44af49ee; `pending p{*this, {}}`).
 
 ## Next
 
-1. Evidence round at strata:44af49ee: A1 (four cases), A1 fails-without (deadline, early, late at
-   the mutant), A3 TSan 25x; then push the strata branch.
+1. When the jobs end: paste `campaign brief`'s Evidence table; on all green set State "ready for review".
 
 ## Blocked on
 
@@ -36,10 +35,12 @@ Nothing.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | <no jobs yet: blocked on the registration> |
-| A2 | [artifact] include/strata/group/group.hh (`propose`'s and `read_applied`'s comments), docs/mechanisms/group-propose-wait.md ("The answer: task::cancelled", "read_applied") at strata:7a2ce763 |
-| A3 | <no jobs yet> |
-| A4 | <CI at the landed commit> |
+| A1 | 270101-123124-95340f (four cases at the fix); fails without at mutant strata:02603477: 270101-123130-80b1d3 (deadline), 270101-123135-f30431 (early), 270101-123141-201f26 (late) |
+| A2 | include/strata/group/group.hh, docs/mechanisms/group-propose-wait.md |
+| A3 | 270101-123147-3b3702 (TSan 25x: propose_token, adopt_waiters, install*, lifetime, voters, close_mode) |
+| A4 | CI at the landed commit (strata branch pushed at 44af49ee) |
+
+msg-1: answered: registration committed at strata:44af49ee, round submitted.
 
 ## Result
 
