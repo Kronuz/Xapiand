@@ -59516,6 +59516,8 @@
     "propose-wait-bounded": {
       "accepted": {},
       "after": [],
+      "base": "3fc4fb58732a17f998865c36960ce186eef979b5",
+      "branch": "quest/xapiand/propose-wait-bounded",
       "checks": [
         {
           "cmd": "ci:CI",
@@ -59531,6 +59533,7 @@
         "test/group/CMakeLists.txt",
         "docs/mechanisms/group-*.md"
       ],
+      "journal": "../Xapiand-wt/xapiand/propose-wait-bounded",
       "landed": [],
       "lenses": [
         "correctness"
@@ -59540,9 +59543,10 @@
       "provides": [],
       "repo": "../strata",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "A placed proposal's wait ends at its token with an unknown outcome",
-      "updated": "2027-01-01T12:07:07"
+      "updated": "2027-01-01T12:07:28",
+      "worktree": "../strata-wt/xapiand/propose-wait-bounded"
     },
     "prospect-check-fields": {
       "accepted": {},
