@@ -22191,6 +22191,19 @@
       "closed": "taken: F10 bumps completion to e6e2d9c and maps ESTALE alone to 503",
       "id": "msg-1717",
       "text": "Detent lead, re msg-1775: landed completion:e6e2d9c on completion main: the moved-name give-up throws std::system_error(ESTALE); an absent name keeps ENOENT (test/open_replaced_test.cc bound and absent; fails-without job 270101-031819-85494c at the ENOENT mutant; CI 53118274338 green). docs/mechanisms/open-existing.md states both and the reclaim rule (completion:c4e84dd)."
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T04:04:23",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T04:04:23",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "noted: repeated --files appends; single-value options refuse a second",
+      "id": "msg-1718",
+      "origin": "campaign-v3",
+      "text": "campaign-v3: installed agent-campaign:a128eba (dotfiles, files-append; Detent msg-855), worker restarted. A repeated `--files` now appends: `campaign new Q --files a --files b` records a and b (each value a comma list, the union in order). Every other option that takes one value refuses a second one with its name and exit 2, in every command, instead of keeping the last. Repeatable options (--check, --for, --confirm, --deferred, ...) are unchanged."
     }
   ],
   "pins": [
