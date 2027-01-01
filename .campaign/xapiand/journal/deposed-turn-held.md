@@ -1,6 +1,6 @@
 # deposed-turn-held: journal
 
-State: evidence round at 7c186c90d
+State: waiting on jobs (evidence round at 7c186c90d; ids follow) 270101-153248-c714a8 270101-153252-b1475a 270101-153307-64e26f 270101-153313-5c6a7f 270101-153326-944acb 270101-153331-d61c1f 270101-153336-87edca 270101-153340-1f298e 270101-153345-81d826 270101-153350-febbf4 270101-153355-528628 270101-153400-c0cc22 270101-153419-e92569 270101-153424-fe1a5b 270101-153430-2d7477 270101-153436-f45111 270101-153502-ef899c 270101-153506-cd741c 270101-153511-11f205 270101-153515-1c5fbb 270101-153518-f3cd42 270101-153522-bf62e9
 Quest: .campaign/xapiand/quests/deposed-turn-held.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -89,7 +89,9 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 ## Next
 
 1. When the jobs end: fill the Evidence rows; a failed one is investigated before anything else. If all pass and CI
-   is green, State "ready for review".
+   is green, State "ready for review", with the per-finding jobs for the lead: F1 = 270101-153248-c714a8 (CASE
+   install, the exact 504) with fails-without 270101-153307-64e26f; F2 = 270101-153252-b1475a (CASE lost_quorum)
+   with fails-without 270101-153313-5c6a7f (and the review's probe 270101-115955-dadda2 at 40b25917b).
 
 ## Blocked on
 
@@ -106,15 +108,16 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 [artifact] | docs/mechanisms/pool-shutdown.md "A deposed turn holder" (the holder, why a step-down never ends it, the class's other waits with verdicts); this journal's Doing (seed 150 sub-stage proof, file:line) |
-| A2 | 270101-104948-02f439 (CASE install at the fix); 270101-104953-7bfee0 (--fails-without at the mutant quest/xapiand/deposed-turn-held-mutant f97f2e472, the old strata pin) |
-| A3 | TSan, 25x each: 270101-105037-47bd31 (test_pool), 270101-105041-16ae16 (test_pool_name), 270101-105046-4f512f (test_pool_size), 270101-105051-23db3b (test_shard_group), 4 at once with stalls; 270101-105107-7f9584 (CASE install 25x), 270101-105112-a9575b + 270101-105116-f974ef + 270101-105133-58e232 (CASE random 9+8+8x) |
-| A4 | gate_faults.py sigstop: 270101-104958-b0ed33 (seeds 146-151), 270101-105002-5778b1 (1-6), 270101-105007-5a3ef5 (7-12), 270101-105011-cf0d9b (13-18), 270101-105016-7fe9fc (19-24) |
+| A1 [artifact] | docs/mechanisms/pool-shutdown.md "A deposed turn holder" (the wait's four ends, the stop, the class's other waits with verdicts); this journal's Doing (seed 150 sub-stage proof, file:line; the lost-quorum member, F2) |
+| A2 | 270101-153248-c714a8 (CASE install at the fix, F1's exact 504); 270101-153252-b1475a (CASE lost_quorum at the fix, F2); fails-without 270101-153307-64e26f (install at mutant-f1 90687bdef), 270101-153313-5c6a7f (lost_quorum at mutant-f2 cd107ff30) |
+| A3 | TSan 25x, 4 at once with stalls: 270101-153419-e92569 (test_pool), 270101-153424-fe1a5b (test_pool_name), 270101-153430-2d7477 (test_pool_size), 270101-153436-f45111 (test_shard_group); CASE install 270101-153502-ef899c + 270101-153506-cd741c (13+12x), CASE lost_quorum 270101-153511-11f205 (25x), CASE random 270101-153515-1c5fbb + 270101-153518-f3cd42 + 270101-153522-bf62e9 (9+8+8x, seeds 1-3) |
+| A4 | gate_faults.py sigstop, --budget 14: 270101-153326-944acb (146-148), 270101-153331-d61c1f (149-151), 270101-153336-87edca (1-4), 270101-153340-1f298e (5-8), 270101-153345-81d826 (9-12), 270101-153350-febbf4 (13-16), 270101-153355-528628 (17-20), 270101-153400-c0cc22 (21-24) |
 | A5 [ci] | CI at the pushed head |
 
-Builds the jobs wait on: 270101-104934-27bb71 (gate.sh host), 270101-105032-3d6838 (TSan). Local runs (quiet light, not
-evidence): run12-16 under .scratch/xapiand/ (CASE install at the fix: superseded path at one restart, install path
-and 503 after the second restart).
+Builds the jobs wait on: 270101-153242-6d90e1 (gate.sh host), 270101-153414-82b604 (TSan). Examined, superseded:
+round 2's 270101-104948-02f439, 270101-104953-7bfee0, 270101-104958-b0ed33 (passed at the old code), 270101-105002-5778b1
+and 270101-105007-5a3ef5 (harness budget only, seeds 6 and 12 not run; every seed run was ok), the rest cancelled by
+the lead; the review's probe 270101-115955-dadda2 (failed at 40b25917b, as F2 says).
 
 ## Result
 
