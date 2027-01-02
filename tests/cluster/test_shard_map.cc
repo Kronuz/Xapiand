@@ -63,6 +63,7 @@
 #include <cstring>     // for std::strcmp
 #include <filesystem>  // for std::filesystem
 #include <fstream>     // for std::ofstream
+#include <functional>  // for std::function
 #include <future>      // for std::promise
 #include <mutex>       // for std::mutex
 #include <set>         // for std::set
@@ -1124,15 +1125,18 @@ struct Reader {
 	}
 };
 
-// Holds the home loop until release(): what a read posts there waits.
+// Holds the home loop until release(): what a read posts there waits. The held loop reads only its own copy of the
+// gate, so the Hold may go once released; `then` runs on the loop once it holds (a test's pause at that moment).
 struct Hold {
 	std::promise<void> gate;
-	explicit Hold(Root& root) {
+	explicit Hold(Root& root, std::function<void()> then = {}) {
 		std::promise<void> held;
 		auto f = held.get_future();
-		asio::post(root.io, [this, &held] {
+		asio::post(root.io, [&held, g = gate.get_future().share(), then = std::move(then)] {
 			held.set_value();
-			gate.get_future().wait();
+			if (then)
+				then();
+			g.wait();
 		});
 		f.get();
 	}
@@ -1234,6 +1238,14 @@ void test_view_hit_no_post() {
 	hold.release();
 	CHECK(read.get().outcome == membership::RootRead::Outcome::present);
 	CHECK(shards.get().outcome == cluster::IndexShards::Outcome::present);
+	// A Hold released and gone before its loop resumes: the loop reads nothing of it (ASan names a read of it).
+	std::promise<void> gone;
+	{
+		Hold outlived(root, [g = gone.get_future().share()] { g.wait(); });
+		outlived.release();
+	}
+	gone.set_value();
+	drain_loop(root.io);
 	std::printf("view_hit_no_post: answered with the home loop held\n");
 }
 

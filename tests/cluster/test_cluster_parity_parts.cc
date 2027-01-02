@@ -59,6 +59,7 @@
 #include "msgpack.h"
 #include "opts.h"
 #include "server/http_relay.h"
+#include "thread.hh"    // for set_thread_name
 #include "traceback.h"
 
 using namespace std::chrono_literals;
@@ -76,17 +77,21 @@ bool eventually(F&& done, std::chrono::milliseconds limit = 10s) {
 	return done();
 }
 
+// What main() installs: a node's start and a logged error collect the threads' call stacks with SIGUSR2.
+void collect_callstacks_on_sigusr2() {
+	struct sigaction sa;
+	sigemptyset(&sa.sa_mask);
+	sa.sa_flags = SA_RESTART | SA_SIGINFO;
+	sa.sa_sigaction = traceback::collect_callstack_sig_handler;
+	::sigaction(SIGUSR2, &sa, nullptr);
+}
+
 // A node in this process, in the data directory `name` (kept when `keep`, for a restart).
 class RunningNode {
 public:
 	explicit RunningNode(const std::string& name, bool keep = false) : parent_(std::filesystem::current_path()) {
 		::signal(SIGPIPE, SIG_IGN);
-		// What main() installs: a logged error collects the threads' call stacks with SIGUSR2.
-		struct sigaction sa;
-		sigemptyset(&sa.sa_mask);
-		sa.sa_flags = SA_RESTART | SA_SIGINFO;
-		sa.sa_sigaction = traceback::collect_callstack_sig_handler;
-		::sigaction(SIGUSR2, &sa, nullptr);
+		collect_callstacks_on_sigusr2();
 		const auto root = parent_ / name;
 		if (!keep) {
 			std::filesystem::remove_all(root);
@@ -437,6 +442,16 @@ void test_a_kept_intent_never_deletes_a_later_write() {
 	CHECK_EQ(call("GET", "/" + index + "/1"), 404);
 }
 
+// A thread that names itself is registered with traceback's dumper (set_thread_name, as the node's JC, JL, JB, CW and
+// CS threads are) and leaves no slot when it exits: the next node's start snapshot, or a dump, would signal a thread
+// that is gone, and glibc's pthread_kill reads the gone thread's descriptor, freed with its stack.
+void test_an_exited_thread_is_not_signaled() {
+	collect_callstacks_on_sigusr2();
+	std::thread([] { set_thread_name("ppexited"); }).join();
+	const auto dump = traceback::dump_callstacks();
+	CHECK_TRUE(dump.find("ppexited") == std::string::npos);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -446,6 +461,7 @@ int main(int argc, char** argv) {
 		{"test_a_held_pin_answers_by_its_deadline", test_a_held_pin_answers_by_its_deadline},
 		{"test_a_delete_whose_drop_is_held_answers_its_commit", test_a_delete_whose_drop_is_held_answers_its_commit},
 		{"test_a_kept_intent_never_deletes_a_later_write", test_a_kept_intent_never_deletes_a_later_write},
+		{"test_an_exited_thread_is_not_signaled", test_an_exited_thread_is_not_signaled},
 	};
 	for (const auto& c : cases) {
 		if (argc > 1 && std::string(c.name).find(argv[1]) == std::string::npos) {
