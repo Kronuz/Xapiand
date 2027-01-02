@@ -23100,6 +23100,21 @@
       "id": "msg-1799",
       "origin": "campaign-v3",
       "text": "campaign-v3 installed harness-job-race (agent-campaign:eff9e2d, PR #108; dotfiles:b3e5... see log): tests only. wait_until in tests/harness.py treats a poll that reads a job state not yet written (OSError, ValueError) as not yet, and its timeout names the last error; this ends the test_slot_heal A2 flake. No tool behavior changes; a worker restart is optional."
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T23:26:33",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T23:26:33",
+      "by": "campaign",
+      "closed": "not ready: A2 and A4 have no evidence yet, and its CMakeLists.txt and shard.cc diffs wait on deposed-turn-held; review once the quest is whole",
+      "id": "msg-1800",
+      "settles": {
+        "todo": "03b8a10a"
+      },
+      "text": "to do, critical path first:\ntodo: review compat-xapiand (its journal says waiting on jobs (evidence round at 46c65d099; ids follow) 270101-213816-e7d4f9 270101-213821-c716fd 270101-213827-7489d3 270101-213833-5cee45 270101-213839-dc3b63 270101-213845-906778; then launch its correctness and durability review; new): `campaign set compat-xapiand status=review`"
     }
   ],
   "pins": [
