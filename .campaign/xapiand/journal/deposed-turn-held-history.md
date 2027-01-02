@@ -75,3 +75,49 @@ Doing entries trimmed from the journal, oldest first.
   adopt_waiters test proves the answer, and propose_entry maps it with the same errc and text prefix.
 - A4 round-2 jobs 5778b1 and 5a3ef5 "failed" on the harness budget only (seeds 6 and 12 not run: "66 s / 20 s left
   of the 14-minute budget"); seeds 1-5 and 7-11 all ok. This round splits 1-24 into fours.
+- Rounds 1-2 (history file): the holder is strata's `propose` `co_await p` (group.hh:404) at
+  propose_entry (shard_group.cc:1077), an install-covered quorum waiter nobody answered (seed 150, placed=650/2,
+  ~/.scratch/xapiand/deposed-turn-held/seed150-run2); strata adopt-answers-waiters answers it `compacted`.
+
+
+- Round 3 (history file): F2, placed_in_turn links the holder's token to a Host deadline at turn_bound_
+  (ack::quorum only); F1, compacted and cancelled answer 504 errc::timeout "The write's outcome is unknown: ...";
+  CASE install asserts it, CASE lost_quorum added. Locally no test reaches `compacted` (the deadline comes first).
+
+- Mutants (never land): quest/xapiand/deposed-turn-held-mutant-f1 90687bdef (propose_entry's two mappings back to
+  master's: compacted a 503, cancelled raw), -mutant-f2 cd107ff30 (placed_in_turn arms no deadline).
+
+
+- Round 4 (fix round 3; A3 TSan at 2c992a642 failed). Cause 1, "task::sleep_until on a scheduler without timers"
+  (500 at 0.0 s in 13/13 install, 12/12, 25/25 lost_quorum runs): XAPIAND_TURN_HOLD's `task::sleep_for` in
+  write_document (shard.cc:1396 at 2c992a642) arms the current scheduler's wheel (task timing.hh:168). A debug build
+  runs every request view on `engine::Counted` (engine::counted, search_views.cc:4388; host_asio.h:102-207), which
+  forwards posts to the loop but declares no `arm`/`cancel`, so the sleep throws at its first suspend. Release builds
+  (gate.sh host, RelWithDebInfo: NDEBUG) return the work in place on the loop's asio_scheduler, whose wheel has
+  timers: A2 never met it. The deadline in placed_in_turn is `task::deadline<engine::Host>` on Host::current() (the
+  reactor's AsioHost, an asio steady_timer): it has timers in both builds. Fix 32db2ef85: the switch sleeps with
+  `engine::sleep_for` (the host's timer; the resume posts through the scheduler it suspended on), as the request
+  path's other switches do (search_views.cc:1135, 1152, 1290). Allowlist rows split (2 task::sleep_for, 1 engine).
+
+- Cause 2, the TSan race (270101-185534-84bc3c run 4): read by the main thread in asio wait_handler::do_complete of
+  AsioHost::arm's handler (host_asio.h:71-75, the control loop: XapiandManager::run_loop), previous write by T42 (an
+  HTTP reactor, TcpServer::start) in `AsioHost::Armed::~Armed` (host_asio.h:90, `cancelled = true` and
+  timer.cancel()), the State allocated by T42 in AsioHost::arm from `Expiry::Expiry` (index_delete.cc:72) in
+  `IndexGates::write` (index_delete.cc:175). IndexGates arms every bound on one host, `timers_` = the pool's
+  (pool.cc:965, manager.cc:548 `_rx->host`, the control loop), from whatever reactor thread the request runs on
+  (search_views.cc:3197), while AsioHost's timers are its loop thread's only (host_asio.h:86 "the loop's thread
+  only"). It races when the write's gate deadline expires on the control loop as the request's thread drops the
+  Expiry. Not this branch: `git diff master...HEAD -- src/database/index_delete.* src/engine src/server src/manager.cc`
+  is empty; probe job at master (below). Outside the set: Blocked on.
+
+- Sweep 1 (a sleep/wait in the set on a scheduler without task timers; the schedulers without them: engine::Counted
+  in debug builds, engine::BlockingScheduler, scheduler_ref::of(Host)): shard.cc:1396 TURN_HOLD, fixed (request
+  path, Counted). shard.cc:1008 SKIPPED_FLIGHT_HOLD `task::sleep_for`: safe, `use == chore` only, reached by
+  autocommit (shard.cc:2625) run detached (handler.cc:4458 run_detached -> pool.cc:2141 control->spawn, AsioHost ->
+  asio_scheduler, has a wheel). shard.cc:2600 AUTOCOMMIT_DELAY `task::sleep_for(delay, stopping)`: safe, same
+  detached path. shard_group.cc:1248 readable(): engine::sleep_for, host timer, safe. Every deadline in the set is
+  `task::deadline<engine::Host>` on Host::current() or a caller's host: shard.cc:959, :1310, pool.cc:399, :452,
+  :2066, :2219: safe (host timers, armed on the running thread). Thread sleeps (pool.cc:259, :627, shard_group.cc:289,
+  :434) block a worker/main thread, no scheduler: safe. pool.cc:825 PoolExecutor::sleep_until: strata's work-pool
+  executor, a blocking sleep on a worker: safe.
+

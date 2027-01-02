@@ -1,6 +1,6 @@
 # deposed-turn-held: journal
 
-State: waiting on jobs (evidence round at 32db2ef85; ids follow) 270101-214215-2fe5f3 270101-214233-5b585d 270101-214238-c99ec1 270101-214243-3693f0 270101-214247-e6fdad 270101-214452-17c322 270101-214456-808f44 270101-214501-c553dc 270101-214505-3e1f78 270101-214509-61df38 270101-214317-25e44e 270101-214321-bebe8c 270101-214326-332b77 270101-214331-b8ea4c 270101-214336-339f2e 270101-214341-989468 270101-214346-e7aa30 270101-214350-0f58cf (A3 TSan) 270101-214354-d541b3 270101-214359-425fec 270101-214403-60fe60 (A2) 270101-214407-213959 270101-214411-4e86b4 270101-214416-a8de36 270101-214420-bd9593 270101-214424-dda11b 270101-214429-8cde79 270101-214433-d71171 270101-214437-e69002 (A4) 270101-214529-8afc3c (probe at master)
+State: evidence round at 2e44bd1d3
 Quest: .campaign/xapiand/quests/deposed-turn-held.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -12,49 +12,28 @@ round at <sha>, waiting on jobs <ids>, ready for review, fixing <findings>, bloc
 One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
 open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
 
-- Rounds 1-2 (history file): the holder is strata's `propose` `co_await p` (group.hh:404) at
-  propose_entry (shard_group.cc:1077), an install-covered quorum waiter nobody answered (seed 150, placed=650/2,
-  ~/.scratch/xapiand/deposed-turn-held/seed150-run2); strata adopt-answers-waiters answers it `compacted`.
-
-- Round 3 (history file): F2, placed_in_turn links the holder's token to a Host deadline at turn_bound_
-  (ack::quorum only); F1, compacted and cancelled answer 504 errc::timeout "The write's outcome is unknown: ...";
-  CASE install asserts it, CASE lost_quorum added. Locally no test reaches `compacted` (the deadline comes first).
-- Mutants (never land): quest/xapiand/deposed-turn-held-mutant-f1 90687bdef (propose_entry's two mappings back to
-  master's: compacted a 503, cancelled raw), -mutant-f2 cd107ff30 (placed_in_turn arms no deadline).
-
-- Round 4 (fix round 3; A3 TSan at 2c992a642 failed). Cause 1, "task::sleep_until on a scheduler without timers"
-  (500 at 0.0 s in 13/13 install, 12/12, 25/25 lost_quorum runs): XAPIAND_TURN_HOLD's `task::sleep_for` in
-  write_document (shard.cc:1396 at 2c992a642) arms the current scheduler's wheel (task timing.hh:168). A debug build
-  runs every request view on `engine::Counted` (engine::counted, search_views.cc:4388; host_asio.h:102-207), which
-  forwards posts to the loop but declares no `arm`/`cancel`, so the sleep throws at its first suspend. Release builds
-  (gate.sh host, RelWithDebInfo: NDEBUG) return the work in place on the loop's asio_scheduler, whose wheel has
-  timers: A2 never met it. The deadline in placed_in_turn is `task::deadline<engine::Host>` on Host::current() (the
-  reactor's AsioHost, an asio steady_timer): it has timers in both builds. Fix 32db2ef85: the switch sleeps with
-  `engine::sleep_for` (the host's timer; the resume posts through the scheduler it suspended on), as the request
-  path's other switches do (search_views.cc:1135, 1152, 1290). Allowlist rows split (2 task::sleep_for, 1 engine).
-- Cause 2, the TSan race (270101-185534-84bc3c run 4): read by the main thread in asio wait_handler::do_complete of
-  AsioHost::arm's handler (host_asio.h:71-75, the control loop: XapiandManager::run_loop), previous write by T42 (an
-  HTTP reactor, TcpServer::start) in `AsioHost::Armed::~Armed` (host_asio.h:90, `cancelled = true` and
-  timer.cancel()), the State allocated by T42 in AsioHost::arm from `Expiry::Expiry` (index_delete.cc:72) in
-  `IndexGates::write` (index_delete.cc:175). IndexGates arms every bound on one host, `timers_` = the pool's
-  (pool.cc:965, manager.cc:548 `_rx->host`, the control loop), from whatever reactor thread the request runs on
-  (search_views.cc:3197), while AsioHost's timers are its loop thread's only (host_asio.h:86 "the loop's thread
-  only"). It races when the write's gate deadline expires on the control loop as the request's thread drops the
-  Expiry. Not this branch: `git diff master...HEAD -- src/database/index_delete.* src/engine src/server src/manager.cc`
-  is empty; probe job at master (below). Outside the set: Blocked on.
-- Sweep 1 (a sleep/wait in the set on a scheduler without task timers; the schedulers without them: engine::Counted
-  in debug builds, engine::BlockingScheduler, scheduler_ref::of(Host)): shard.cc:1396 TURN_HOLD, fixed (request
-  path, Counted). shard.cc:1008 SKIPPED_FLIGHT_HOLD `task::sleep_for`: safe, `use == chore` only, reached by
-  autocommit (shard.cc:2625) run detached (handler.cc:4458 run_detached -> pool.cc:2141 control->spawn, AsioHost ->
-  asio_scheduler, has a wheel). shard.cc:2600 AUTOCOMMIT_DELAY `task::sleep_for(delay, stopping)`: safe, same
-  detached path. shard_group.cc:1248 readable(): engine::sleep_for, host timer, safe. Every deadline in the set is
-  `task::deadline<engine::Host>` on Host::current() or a caller's host: shard.cc:959, :1310, pool.cc:399, :452,
-  :2066, :2219: safe (host timers, armed on the running thread). Thread sleeps (pool.cc:259, :627, shard_group.cc:289,
-  :434) block a worker/main thread, no scheduler: safe. pool.cc:825 PoolExecutor::sleep_until: strata's work-pool
-  executor, a blocking sleep on a worker: safe.
 - Sweep 2 (a Host timer armed or dropped off its loop's thread): in the set, every Host timer is armed on
   Host::current() from its own thread, or posted to the loop first (pool.cc:556 Timer::after): safe. Outside the set:
   IndexGates' four Expiry sites (index_delete.cc:175, 199, 234, 290), all on the control host from request threads.
+
+- Round 5 (converge, test only; the lead's ruling: one deterministic test per unknown-outcome cause). Code commit
+  2e44bd1d3: tests/test_deposed_turn_install.cc:289 `test_an_install_over_a_held_write_answers_its_outcome_unknown`,
+  three ShardGroups (one cluster::Groups journal host each) in one process, wired through each strata loop's public
+  `send`/`send_transfer`/`fetch` to a test network that cuts one member both ways (strata adopt_waiters_test's
+  shape). The leader writes once (CheckQuorum fresh), is cut, places `Kheld` (quorum, no token) at placed=last+1;
+  the others are woken (`driver().wake`, they rest under quiesce), elect, commit Ka and Kb, apply them and
+  checkpoint (base >= placed); healed and woken, the cut-off replica installs (installs()==1, installed_at >=
+  placed) and propose_entry answers engine::errc::timeout with the exact install text, catch_http_errors 504, not
+  503 (SearchService::on_error gives Retry-After to a 503 alone). Each step waits on state up to 60 s; none is a
+  sleep. Local: debug, 13 runs pass (3-5 s each; placed 3, base 5); at the mutant (line 1159 alone -> 503
+  not_available) it FAILs the kind, text and status checks ("the held write answers 503: The shard's group lost
+  the write's outcome: an install covered its placement").
+- Mutant (never lands): quest/xapiand/deposed-turn-held-mutant-f1-install 79d076346 (2e44bd1d3 with shard_group.cc:1159
+  alone reverted to the 503 not_available).
+- CASE install (tests/test_deposed_turn.py) now asserts its own reason only, "its deadline passed" (the node is
+  stopped past the write's 8 s bound, so the deadline fires at SIGCONT, rounds before an install); unknown_outcome
+  takes one reason. pool-shutdown.md's Tests names the new test; its install row (and this table) say the next
+  holder catches up first (N3).
 
 ## Lifecycle of the held write (round 4)
 
@@ -65,7 +44,7 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
 | placing (ack none, propose_entry -> group loop) | strata's group loop | the request's token (turn_cancel_) | n/a: needs no peer | request cancel | placement refused NotLeader: the refusal | n/a | placement needs no peer |
 | placed, awaiting quorum/apply (strata `co_await p`) | strata's group waiter | task::deadline<engine::Host> at turn_bound_ on the reactor's host, linked to turn_cancel_ (placed_in_turn) | `task::cancelled` -> 504 "its deadline passed"; unapplied_ | by the deadline, inside the stop's bound; group close -> `closed` | no event: ends at truncation (`superseded`), install, or the deadline | `compacted` -> 504 "an install covered its placement" | the deadline -> 504 |
 | answered (propose_entry back on the caller's scheduler) | the request's task | none | - | - | - | - | - |
-| turn released (Turn guard in the request frame) | the pool | none: the next holder runs; after a 504 it catches up first (unapplied_) | - | closers take the turn (Stop 3) | next holder refused NotLeader at its barrier, serves as follower | next holder runs at once | next holder's barrier ends by its own bound |
+| turn released (Turn guard in the request frame) | the pool | none: the next holder runs; after a 504 it catches up first (unapplied_) | - | closers take the turn (Stop 3) | next holder refused NotLeader at its barrier, serves as follower | next holder catches up first (unapplied_, N3) | next holder's barrier ends by its own bound |
 
 ## Next
 
@@ -160,3 +139,9 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 - (superseded by F2) the placed wait is bounded by the holder's deadline through strata's token (e848381a).
 - Round 4: request-path test switches sleep on the host's timer (`engine::sleep_for`), never the current
   scheduler's wheel; the control loop's two `task::sleep_for` stay (their scheduler has a wheel, and one needs a token).
+- Round 5: the C++ test replaces CASE install's install branch, not the case: CASE install keeps proving a deposed
+  node with a held write serves after a real SIGSTOP and an install, and asserts its own reason, the deadline.
+- Round 5: the test drives ShardGroups directly (no DatabasePool) so three members share one process; their
+  transport is the test's, through strata's loop hooks, the seam Groups::wire itself fills. No production code changed.
+- Round 5: A3's TSan suite reruns at 2e44bd1d3 (its inputs name tests/**), with the new test 25x added; A2's two
+  Python cases rerun (test_deposed_turn.py changed); A4's jobs name no tests/ input and still count.
