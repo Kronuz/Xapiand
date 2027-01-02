@@ -78031,20 +78031,50 @@
         "ARCHITECTURE.md",
         "CHANGELOG.md"
       ],
-      "journal": "../Xapiand-wt/xapiand/traceback-frame-on-stack",
-      "landed": [],
+      "journal": "",
+      "landed": [
+        {
+          "at": "2027-01-01T21:35:46",
+          "ci": {
+            "commit": "8a66463586315cebb38c9d4507aab7976dd56255",
+            "runs": [
+              53234849832
+            ]
+          },
+          "commit": "8a66463586315cebb38c9d4507aab7976dd56255",
+          "criteria": {
+            "A1": "270101-201746-72b164, 270101-201808-256444, 270101-201811-d1398a; fails without: 270101-201749-2e9fbb",
+            "A2": "270101-201746-72b164, 270101-201808-256444, 270101-201811-d1398a; fails without: 270101-201752-14f6b1",
+            "A3": "ARCHITECTURE.md \"Which frames the handler reads\" at traceback:0c803a2",
+            "A4": "CI green at 8a6646358631"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:CI",
+              "commit": "8a66463586315cebb38c9d4507aab7976dd56255",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "5783f169bea4e26ece8bb72674075cf252438ef3",
+          "reason": "",
+          "tested": "8a66463586315cebb38c9d4507aab7976dd56255"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": "../traceback",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "The SIGUSR2 stack walk reads only frames on the interrupted thread's stack",
-      "updated": "2027-01-01T20:24:55",
-      "worktree": "../traceback-wt/xapiand/traceback-frame-on-stack"
+      "updated": "2027-01-01T21:35:49",
+      "worktree": ""
     },
     "traceback-name-race": {
       "accepted": {
