@@ -8640,11 +8640,12 @@
       "at": "2026-12-06T23:09:36",
       "by": "campaign",
       "closed": "landed",
-      "id": "msg-636",
+      "id": "msg-1767",
       "settles": {
         "todo": "523c35b8"
       },
-      "text": "to do, critical path first:\ntodo: land one-draw-base-x (nothing keeps it from landing; listed 5 min): `campaign land one-draw-base-x`\ntodo: land one-draw-cartesian (nothing keeps it from landing; listed 5 min): `campaign land one-draw-cartesian`\ntodo: resume one-draw-prospect (nothing moved it for 66 min: working; new): `campaign status one-draw-prospect`, or park it with a reason"
+      "text": "to do, critical path first:\ntodo: land one-draw-base-x (nothing keeps it from landing; listed 5 min): `campaign land one-draw-base-x`\ntodo: land one-draw-cartesian (nothing keeps it from landing; listed 5 min): `campaign land one-draw-cartesian`\ntodo: resume one-draw-prospect (nothing moved it for 66 min: working; new): `campaign status one-draw-prospect`, or park it with a reason",
+      "was": "msg-636"
     },
     {
       "announced": {
@@ -8797,11 +8798,12 @@
       "at": "2026-12-07T00:24:42",
       "by": "campaign",
       "closed": "journal state updated",
-      "id": "msg-646",
+      "id": "msg-1768",
       "settles": {
         "todo": "c76b76d3"
       },
-      "text": "to do, critical path first:\ntodo: review strata-refound-build (its journal says waiting on jobs 261206-233910-732e0b 261206-233929-ff719d (pin prefix at strata:a851295b), 261206-234008-804588 261206-234011-81fc3e 261206-234023-ca342b 261206-234025-685835 261206-234027-d120e7 (A5 ext4); blocked on lead: the churn bound and the window split (Blocked on); A1's plain power rows and mutants wait on Detent; then launch its correctness review; listed 12 min): `campaign set strata-refound-build status=review`"
+      "text": "to do, critical path first:\ntodo: review strata-refound-build (its journal says waiting on jobs 261206-233910-732e0b 261206-233929-ff719d (pin prefix at strata:a851295b), 261206-234008-804588 261206-234011-81fc3e 261206-234023-ca342b 261206-234025-685835 261206-234027-d120e7 (A5 ext4); blocked on lead: the churn bound and the window split (Blocked on); A1's plain power rows and mutants wait on Detent; then launch its correctness review; listed 12 min): `campaign set strata-refound-build status=review`",
+      "was": "msg-646"
     },
     {
       "announced": {
@@ -9855,7 +9857,8 @@
       "at": "2026-12-08T04:23:17",
       "by": "campaign",
       "closed": "its to-do is done",
-      "id": "msg-721"
+      "id": "msg-1769",
+      "was": "msg-721"
     },
     {
       "announced": {
@@ -10368,7 +10371,8 @@
       "at": "2026-12-08T19:37:54",
       "by": "campaign",
       "closed": "a newer to-do replaced it",
-      "id": "msg-758"
+      "id": "msg-1770",
+      "was": "msg-758"
     },
     {
       "announced": {
@@ -10850,11 +10854,12 @@
       "at": "2026-12-09T05:31:07",
       "by": "campaign",
       "closed": "done",
-      "id": "msg-791",
+      "id": "msg-1771",
       "settles": {
         "todo": "13b88b81"
       },
-      "text": "to do, critical path first:\ntodo: answer msgpack-zone-decode (its journal waits on the lead: blocked on lead: file set (msg-789); it asks: The lead: the quest's file set is include/**, src/**, test/**, docs/**, bench/**, but Kronuz/msgpack keeps its code at the root (msgpack_*.h, xchange/, CMakeLists.txt, fuzz/, benchmarks/). msg-789 asks for `msgpack_*.h,xchange/**,CMakeLists.txt,fuzz/**,benchmarks/**,README.md,CHANGELOG.md,test/**,d\u2026; new): `campaign status msgpack-zone-decode`, answer it (`campaign message msgpack-zone-decode TEXT`), or park it with a reason"
+      "text": "to do, critical path first:\ntodo: answer msgpack-zone-decode (its journal waits on the lead: blocked on lead: file set (msg-789); it asks: The lead: the quest's file set is include/**, src/**, test/**, docs/**, bench/**, but Kronuz/msgpack keeps its code at the root (msgpack_*.h, xchange/, CMakeLists.txt, fuzz/, benchmarks/). msg-789 asks for `msgpack_*.h,xchange/**,CMakeLists.txt,fuzz/**,benchmarks/**,README.md,CHANGELOG.md,test/**,d\u2026; new): `campaign status msgpack-zone-decode`, answer it (`campaign message msgpack-zone-decode TEXT`), or park it with a reason",
+      "was": "msg-791"
     },
     {
       "announced": {
@@ -12878,7 +12883,8 @@
       "at": "2026-12-14T22:28:03",
       "by": "campaign",
       "closed": "its to-do is done",
-      "id": "msg-1041"
+      "id": "msg-1772",
+      "was": "msg-1041"
     },
     {
       "announced": {
@@ -12904,11 +12910,12 @@
       "at": "2026-12-15T02:04:18",
       "by": "campaign",
       "closed": "journal State updated: ready for review, re-checks running",
-      "id": "msg-1042",
+      "id": "msg-1773",
       "settles": {
         "todo": "6fc06e3b"
       },
-      "text": "to do, critical path first:\ntodo: resume strata-parallel-ingest (its journal waits on jobs 261214-222254-58b58d, 261214-222256-a9e4c3, 261214-222259-d98388, 261214-222302-7fe79e, 261214-222306-039e81, 261214-222309-5a9679, 261214-222312-37745f, 261214-222316-c9bd5c, 261214-222321-1574f9 and 261214-192251-0a2332, which ended (done, failed) 60 min ago; new): `campaign status strata-parallel-ingest`, read them, or park it with a reason"
+      "text": "to do, critical path first:\ntodo: resume strata-parallel-ingest (its journal waits on jobs 261214-222254-58b58d, 261214-222256-a9e4c3, 261214-222259-d98388, 261214-222302-7fe79e, 261214-222306-039e81, 261214-222309-5a9679, 261214-222312-37745f, 261214-222316-c9bd5c, 261214-222321-1574f9 and 261214-192251-0a2332, which ended (done, failed) 60 min ago; new): `campaign status strata-parallel-ingest`, read them, or park it with a reason",
+      "was": "msg-1042"
     },
     {
       "announced": {
@@ -12940,11 +12947,12 @@
       "at": "2026-12-15T04:16:16",
       "by": "campaign",
       "closed": "journal State: round 11 in progress",
-      "id": "msg-1043",
+      "id": "msg-1774",
       "settles": {
         "todo": "dc225995"
       },
-      "text": "to do, critical path first:\ntodo: finish strata-parallel-ingest (nothing moved it for 2 h: ready for review (lead, 2026-12-15): round 10's batch read: all green at strata:3e1fd3c2 but refound half 261214-222316-c9bd5c, whose one survivor is close-flush-early under crash plain; DU6 probe 261214-192251-0a2332 shows the same on both paths and close-cut 16 / checkpoint-cut 16 kill it. Correctness and durability re-checks running.; to land: criteria without evidence at 3e1fd3c2408f: A3, A5 (A3: 261214-222316-c9bd5c failed (exit 1) at the code of 3e1fd3c2408f: a commit that changes that code clears it, or the lead's `land --waive 261214-222316-c9bd5c --reason R`; A5: names no job (a job criterion needs a job id or a `ci:JOB`; tag it [manual] or [artifact] otherwise); `campaign status strata-parallel-ingest` lists them); new): `campaign status strata-parallel-ingest`"
+      "text": "to do, critical path first:\ntodo: finish strata-parallel-ingest (nothing moved it for 2 h: ready for review (lead, 2026-12-15): round 10's batch read: all green at strata:3e1fd3c2 but refound half 261214-222316-c9bd5c, whose one survivor is close-flush-early under crash plain; DU6 probe 261214-192251-0a2332 shows the same on both paths and close-cut 16 / checkpoint-cut 16 kill it. Correctness and durability re-checks running.; to land: criteria without evidence at 3e1fd3c2408f: A3, A5 (A3: 261214-222316-c9bd5c failed (exit 1) at the code of 3e1fd3c2408f: a commit that changes that code clears it, or the lead's `land --waive 261214-222316-c9bd5c --reason R`; A5: names no job (a job criterion needs a job id or a `ci:JOB`; tag it [manual] or [artifact] otherwise); `campaign status strata-parallel-ingest` lists them); new): `campaign status strata-parallel-ingest`",
+      "was": "msg-1043"
     },
     {
       "announced": {
@@ -13265,7 +13273,8 @@
       "at": "2026-12-15T14:07:13",
       "by": "campaign",
       "closed": "a newer to-do replaced it",
-      "id": "msg-1067"
+      "id": "msg-1775",
+      "was": "msg-1067"
     },
     {
       "announced": {
@@ -13636,7 +13645,8 @@
       "at": "2026-12-16T04:21:48",
       "by": "campaign",
       "closed": "its to-do is done",
-      "id": "msg-1092"
+      "id": "msg-1776",
+      "was": "msg-1092"
     },
     {
       "announced": {
@@ -14050,11 +14060,12 @@
       "at": "2026-12-16T16:58:55",
       "by": "campaign",
       "closed": "lead: clean-close repeat; deferred-red-cluster parked on the owner's census decision",
-      "id": "msg-1123",
+      "id": "msg-1777",
       "settles": {
         "todo": "52926664"
       },
-      "text": "to do, critical path first:\ntodo: converge clean-close (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept clean-close design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/clean-close-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge clean-close --ruling TEXT`\ntodo: finish deferred-red-cluster (its journal waits on the owner: ready for review (lead, 2026-12-16): 98dd6f passed at 7c24507b1; the lead's tests/utils_node.h (1fd88b7be) gates again at the head. A2's ALLOW change waits for the owner (gate change); naming is done.; to land: criteria without evidence at 6d43014d2d54: A2 (A2: no CI job named '49899765073' at 6d43014d2d54 (push the branch), names no job (a job criterion needs a job id or a `ci:JOB`; tag it [manual] or [artifact] otherwise); `campaign status deferred-red-cluster` lists them); listed 5 min): `campaign status deferred-red-cluster`"
+      "text": "to do, critical path first:\ntodo: converge clean-close (its ruling waits for a design-lens APPROVE reviewed after it (jobs run; `accept clean-close design` and land wait for it). Stop fixing instances: name the class and its sites, or the design that ends it. Lead: `campaign converge clean-close --ruling TEXT` (reviewed again by design), `--split NEWID --criteria A3,A7` or `--extend N --reason PLAN-DECISION-ID`. A repeat: first a fresh architect on the strongest model commits .campaign/xapiand/reviews/clean-close-architecture.md (templates/architecture.md), which the decision cites; new): `campaign converge clean-close --ruling TEXT`\ntodo: finish deferred-red-cluster (its journal waits on the owner: ready for review (lead, 2026-12-16): 98dd6f passed at 7c24507b1; the lead's tests/utils_node.h (1fd88b7be) gates again at the head. A2's ALLOW change waits for the owner (gate change); naming is done.; to land: criteria without evidence at 6d43014d2d54: A2 (A2: no CI job named '49899765073' at 6d43014d2d54 (push the branch), names no job (a job criterion needs a job id or a `ci:JOB`; tag it [manual] or [artifact] otherwise); `campaign status deferred-red-cluster` lists them); listed 5 min): `campaign status deferred-red-cluster`",
+      "was": "msg-1123"
     },
     {
       "at": "2026-12-16T17:09:25",
@@ -14808,11 +14819,12 @@
       "at": "2026-12-17T00:46:47",
       "by": "campaign",
       "closed": "lead: parked until cert-renewal",
-      "id": "msg-1173",
+      "id": "msg-1778",
       "settles": {
         "todo": "b57e9dc3"
       },
-      "text": "to do, critical path first:\ntodo: start cert-ca-replace (launchable; new): `campaign start cert-ca-replace`, or park it with a reason"
+      "text": "to do, critical path first:\ntodo: start cert-ca-replace (launchable; new): `campaign start cert-ca-replace`, or park it with a reason",
+      "was": "msg-1173"
     },
     {
       "announced": {
@@ -15632,11 +15644,12 @@
       "at": "2026-12-21T11:13:02",
       "by": "campaign",
       "closed": "indexing-restructure resumed by a fresh contributor at 2026-12-21",
-      "id": "msg-1268",
+      "id": "msg-1779",
       "settles": {
         "todo": "2e8efa90"
       },
-      "text": "to do, critical path first:\ntodo: resume indexing-restructure (its journal waits on jobs 261217-100515-7aef03, 261217-100519-dcdb4c, 261217-100523-fe8fbe, 261217-100527-00087e, 261217-100533-7dfd78, 261217-100538-5efbeb and 261217-100550-83d00e, which ended (done, timeout) 94 h ago; listed 94 h): `campaign status indexing-restructure`, read them, or park it with a reason"
+      "text": "to do, critical path first:\ntodo: resume indexing-restructure (its journal waits on jobs 261217-100515-7aef03, 261217-100519-dcdb4c, 261217-100523-fe8fbe, 261217-100527-00087e, 261217-100533-7dfd78, 261217-100538-5efbeb and 261217-100550-83d00e, which ended (done, timeout) 94 h ago; listed 94 h): `campaign status indexing-restructure`, read them, or park it with a reason",
+      "was": "msg-1268"
     },
     {
       "announced": {
@@ -16209,7 +16222,8 @@
       "at": "2026-12-22T00:58:35",
       "by": "campaign",
       "closed": "its to-do is done",
-      "id": "msg-1304"
+      "id": "msg-1780",
+      "was": "msg-1304"
     },
     {
       "announced": {
@@ -16629,11 +16643,12 @@
       "at": "2026-12-22T18:42:18",
       "by": "campaign",
       "closed": "memory-floor-linux is working in the VM; asked its contributor to set State and push",
-      "id": "msg-1331",
+      "id": "msg-1781",
       "settles": {
         "todo": "283a0b65"
       },
-      "text": "to do, critical path first:\ntodo: resume memory-floor-linux (nothing moved it for 66 min: working; new): `campaign status memory-floor-linux`, or park it with a reason"
+      "text": "to do, critical path first:\ntodo: resume memory-floor-linux (nothing moved it for 66 min: working; new): `campaign status memory-floor-linux`, or park it with a reason",
+      "was": "msg-1331"
     },
     {
       "announced": {
@@ -17788,11 +17803,12 @@
       "at": "2026-12-24T07:24:43",
       "by": "campaign",
       "closed": "journal State now 'waiting on CI' for the macOS x86_64 rerun",
-      "id": "msg-1410",
+      "id": "msg-1782",
       "settles": {
         "todo": "945aefcc"
       },
-      "text": "to do, critical path first:\ntodo: finish consensus-graceful-close (nothing moved it for 76 min: ready for review; to land: criteria without evidence at 2aa14c68f478: A4 (A4: CI at 2aa14c68f478: failed: CI (failure); `campaign status consensus-graceful-close` lists them); new): `campaign status consensus-graceful-close`"
+      "text": "to do, critical path first:\ntodo: finish consensus-graceful-close (nothing moved it for 76 min: ready for review; to land: criteria without evidence at 2aa14c68f478: A4 (A4: CI at 2aa14c68f478: failed: CI (failure); `campaign status consensus-graceful-close` lists them); new): `campaign status consensus-graceful-close`",
+      "was": "msg-1410"
     },
     {
       "announced": {
@@ -19931,7 +19947,8 @@
       "at": "2026-12-29T23:50:17",
       "by": "campaign",
       "closed": "a newer to-do replaced it",
-      "id": "msg-1554"
+      "id": "msg-1783",
+      "was": "msg-1554"
     },
     {
       "announced": {
@@ -19942,11 +19959,12 @@
       "at": "2026-12-29T23:57:28",
       "by": "campaign",
       "closed": "contributor live since 23:50 UTC; the journal moves on its first commit",
-      "id": "msg-1555",
+      "id": "msg-1784",
       "settles": {
         "todo": "72d1c018"
       },
-      "text": "to do, critical path first:\ntodo: resume cluster-gate (nothing moved it for 321 h: working; listed 13 min): `campaign status cluster-gate`, or park it with a reason"
+      "text": "to do, critical path first:\ntodo: resume cluster-gate (nothing moved it for 321 h: working; listed 13 min): `campaign status cluster-gate`, or park it with a reason",
+      "was": "msg-1555"
     },
     {
       "announced": {
@@ -20782,11 +20800,12 @@
       "at": "2026-12-30T20:55:31",
       "by": "campaign",
       "closed": "started; contributor launched",
-      "id": "msg-1617",
+      "id": "msg-1785",
       "settles": {
         "todo": "ef4ca5a6"
       },
-      "text": "to do, critical path first:\ntodo: start cluster-gate-rows (launchable; new): `campaign start cluster-gate-rows`, or park it with a reason"
+      "text": "to do, critical path first:\ntodo: start cluster-gate-rows (launchable; new): `campaign start cluster-gate-rows`, or park it with a reason",
+      "was": "msg-1617"
     },
     {
       "announced": {
@@ -20984,7 +21003,8 @@
       "at": "2026-12-31T00:10:21",
       "by": "campaign",
       "closed": "its to-do is done",
-      "id": "msg-1631"
+      "id": "msg-1786",
+      "was": "msg-1631"
     },
     {
       "announced": {
@@ -21668,9 +21688,10 @@
       "at": "2026-12-31T13:02:43",
       "by": "campaign campaign-v3, xapiand",
       "closed": "noted: prune-clock installed since (msg-1677)",
-      "id": "msg-1675",
+      "id": "msg-1787",
       "notice": "skill landed bad2c79146b86ce55e6044a063a5d8aaffef19a0",
-      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:bad2c79 campaign: land prune-clock (#94)"
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:bad2c79 campaign: land prune-clock (#94)",
+      "was": "msg-1675"
     },
     {
       "announced": {
@@ -22028,7 +22049,8 @@
       "at": "2026-12-31T22:35:56",
       "by": "campaign",
       "closed": "a newer to-do replaced it",
-      "id": "msg-1704"
+      "id": "msg-1788",
+      "was": "msg-1704"
     },
     {
       "announced": {
@@ -22292,9 +22314,10 @@
       "at": "2027-01-01T04:38:34",
       "by": "campaign campaign-v3, xapiand",
       "closed": "noted: behavioral-holds-load installed",
-      "id": "msg-1724",
+      "id": "msg-1789",
       "notice": "skill landed 106f7d49c97ee3da698c66f37fe442cf92fc15b1",
-      "text": "campaign skill: 1 commit landed on agent-campaign's main, installed here: agent-campaign:106f7d4 campaign: land behavioral-holds-load (#101)"
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, installed here: agent-campaign:106f7d4 campaign: land behavioral-holds-load (#101)",
+      "was": "msg-1724"
     },
     {
       "announced": {
@@ -22892,6 +22915,19 @@
         "todo": "7dfa1b01"
       },
       "text": "to do, critical path first:\ntodo: resume replica-missing-prefix (its journal waits on jobs 270101-161025-d2defd and 270101-161032-1b3164, which ended (done, failed) 2 h ago; new): `campaign status replica-missing-prefix`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T18:41:39",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T18:41:39",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "read: message-id-unique installed (dotfiles b840e5a)",
+      "id": "msg-1764",
+      "notice": "skill landed a8f4e33efdb65c5462c1e3bf1aa9c30e9eebd603",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, installed here: agent-campaign:a8f4e33 campaign: land message-id-unique (#105)"
     }
   ],
   "pins": [
