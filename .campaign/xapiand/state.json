@@ -31803,7 +31803,8 @@
         "tests/test_routing_golden.cc",
         "src/database/schema/**",
         "src/stopper.*",
-        "src/server/http_utils.h"
+        "src/server/http_utils.h",
+        "src/engine/error.h"
       ],
       "history": [
         {
@@ -31848,7 +31849,7 @@
       "risk": "high",
       "status": "active",
       "title": "Xapiand's records, cluster level and routing keep one major's window",
-      "updated": "2027-01-01T18:13:21",
+      "updated": "2027-01-01T18:35:36",
       "worktree": "../Xapiand-wt/xapiand/compat-xapiand"
     },
     "completion-cl-2": {
