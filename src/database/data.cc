@@ -25,7 +25,10 @@
 
 #include <atomic>                                 // for std::atomic
 #include <cassert>                                // for assert
+#include <cstdint>                                // for std::uint8_t
+#include <string>                                 // for std::to_string
 
+#include "engine/error.h"                         // for engine::Error, engine::errc
 #include "exception_engine.h"                     // for SerializationError
 #include "length.h"                               // for serialize_length()
 #include "msgpack.h"                              // for MsgPack
@@ -326,7 +329,11 @@ Locator::unserialize(std::string_view locator_str)
 	auto length = unserialize_length_and_check(&p, p_end);
 	Locator locator(ct_type_t(std::string_view(p, length)));
 	p += length;
-	locator.type = static_cast<Type>(*p++);
+	if (p == p_end) {
+		THROW(SerializationError, "Bad encoded data locator: no type");
+	}
+	const auto type = static_cast<std::uint8_t>(*p++);
+	locator.type = static_cast<Type>(type);
 	switch (locator.type) {
 		case Type::inplace:
 		case Type::lz4_compressed_inplace:
@@ -343,7 +350,7 @@ Locator::unserialize(std::string_view locator_str)
 			locator.raw = std::string_view(p, p_end - p);
 			break;
 		default:
-			THROW(SerializationError, "Bad encoded data locator: Unknown type");
+			throw engine::Error(engine::errc::unsupported, "Data record: locator type " + std::to_string(type) + " is not one this build reads (version 1 reads types 0 to 5)");
 	}
 	return locator;
 }
@@ -416,42 +423,45 @@ Data::feed(std::string&& new_serialized, std::string&& new_version)
 }
 
 
+// A Data record (compatibility.md, F4): the header byte, which is the version (0x11 is version 1), each locator's
+// length and bytes, a zero length, then the footer. An empty string is a document with no data. A header or locator
+// type this build lacks is unsupported; anything else that does not parse is corrupt. Neither reads as no locators.
 void
 Data::parse()
 {
 	locators.clear();
-	if (serialized.size() < 6) {
+	if (serialized.empty()) {
 		return;
 	}
 	const char *p = serialized.data();
 	const char *p_end = p + serialized.size();
-	if (*p++ != DATABASE_DATA_HEADER_MAGIC) {
-		return;
+	if (*p != DATABASE_DATA_HEADER_MAGIC) {
+		constexpr char hex[] = "0123456789abcdef";
+		const auto byte = static_cast<std::uint8_t>(*p);
+		throw engine::Error(engine::errc::unsupported, std::string("Data record: header byte 0x") + hex[byte >> 4] + hex[byte & 0xf] + " is not a version this build reads (it reads version 1, header byte 0x11)");
 	}
-	while (p < p_end) {
-		try {
-			auto length = unserialize_length_and_check(&p, p_end);
-			if (!length) {
+	++p;
+	try {
+		while (true) {
+			if (p == p_end) {
+				THROW(SerializationError, "no end of locators");
+			}
+			const auto length = unserialize_length_and_check(&p, p_end);
+			if (length == 0) {
 				break;
 			}
 			locators.emplace_back(Locator::unserialize(std::string_view(p, length)));
 			p += length;
-		} catch (const SerializationError& exc) {
-			locators.clear();
-			return;
 		}
-	}
-	if (p > p_end) {
+		if (p == p_end || *p != DATABASE_DATA_FOOTER_MAGIC) {
+			THROW(SerializationError, "no footer");
+		}
+		if (++p != p_end) {
+			THROW(SerializationError, "{} bytes past the footer", p_end - p);
+		}
+	} catch (const SerializationError& exc) {
 		locators.clear();
-		return;
-	}
-	if (*p++ != DATABASE_DATA_FOOTER_MAGIC) {
-		locators.clear();
-		return;
-	}
-	if (p != p_end) {
-		locators.clear();
-		return;
+		throw engine::Error(engine::errc::corrupt, std::string("Data record: corrupt: ") + exc.get_message());
 	}
 }
 

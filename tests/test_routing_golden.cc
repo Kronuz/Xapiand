@@ -32,11 +32,13 @@
 #include <string>
 #include <string_view>
 
+#include "cast.h"
 #include "database/handler.h"
 #include "database/schema.h"
 #include "database/utils.h"
 #include "msgpack.h"
 #include "serialize.h"
+#include "xapiand_exception.h"
 
 namespace {
 
@@ -56,7 +58,7 @@ using namespace std::string_view_literals;
 constexpr Vector VECTORS[] = {
 	{ "1", "\x4e\xbe"sv, 1, 0, { 0, 0, 0, 0, 0 } },
 	{ "2", "\x4e\xbf"sv, 2, 1, { 0, 1, 1, 1, 1 } },
-	{ "007", "\x4e\xc0\xc0"sv, 7, 6, { 0, 0, 0, 1, 6 } },
+	{ "7", "\x4e\xc0\xc0"sv, 7, 6, { 0, 0, 0, 1, 6 } },
 	{ "1024", "\x4e\xc8"sv, 1024, 1023, { 0, 1, 0, 3, 1023 } },
 	{ "1025", "\x4e\xc8\x00\x40"sv, 1025, 0, { 0, 0, 0, 0, 0 } },
 	{ "123456789", "\x4e\xd8\xd6\xf3\x45\x40"sv, 123456789, 276, { 0, 0, 0, 1, 276 } },
@@ -90,6 +92,11 @@ std::string guessed_key(const MsgPack& id) {
 	return document_key(bytes, required_spc_t::get_ctype(type));
 }
 
+// The key get_prefixed_term_id names for an id in an index whose id type is `type`: the id cast to it first.
+std::string lookup_key(FieldType type, const MsgPack& id) {
+	return document_key(Serialize::id(spc(type), Cast::cast(type, id)), required_spc_t::get_ctype(type));
+}
+
 // The constants the routing names.
 void test_frozen_constants() {
 	CHECK_EQ(ID_BUCKETS, std::size_t{1024});
@@ -105,13 +112,24 @@ void test_raw_ids_name_their_keys() {
 	CHECK_EQ(numeric_key(9223372036854775807ULL), VECTORS[7].key);
 	CHECK_EQ(numeric_key(9223372036854775808ULL), VECTORS[8].key);
 	CHECK_EQ(numeric_key(0), VECTORS[9].key);
-	// An integer or positive id field reads text as the number it spells: "007" is 7.
-	CHECK_EQ(document_key(Serialize::id(spc(FieldType::positive), MsgPack("007")), 'N'), VECTORS[2].key);
+	// An integer or positive id field reads text as the JSON number it spells: "7" is 7, and "007", which spells
+	// none (JSON has no leading zeros), is refused as the client's error, never read as 7 or as text.
+	CHECK_EQ(document_key(Serialize::id(spc(FieldType::positive), MsgPack("7")), 'N'), VECTORS[2].key);
+	CHECK_EQ(document_key(Serialize::id(spc(FieldType::integer), MsgPack("7")), 'N'), VECTORS[2].key);
+	CHECK_THROW(Serialize::id(spc(FieldType::positive), MsgPack("007")), ClientError);
+	CHECK_THROW(Serialize::id(spc(FieldType::integer), MsgPack("007")), ClientError);
 	CHECK_EQ(document_key(Serialize::id(spc(FieldType::integer), MsgPack(-1)), 'N'), VECTORS[10].key);
 	CHECK_EQ(document_key(Serialize::id(spc(FieldType::floating), MsgPack(1.5)), 'N'), VECTORS[11].key);
 	CHECK_EQ(document_key(Serialize::id(spc(FieldType::floating), MsgPack(1.0)), 'N'), VECTORS[0].key);
 	// A keyword id field keeps the text: "007" stays three characters.
 	CHECK_EQ(document_key(Serialize::id(spc(FieldType::keyword), MsgPack("007")), 'K'), VECTORS[15].key);
+	// An index with no id type yet guesses "007" an integer, which spells no JSON number: refused too.
+	CHECK_THROW(guessed_key(MsgPack("007")), ClientError);
+	// A lookup casts the id first, and a cast reads "007" as 7: the key of 7, though a write of "007" is refused.
+	CHECK_EQ(lookup_key(FieldType::positive, MsgPack("007")), VECTORS[2].key);
+	CHECK_EQ(lookup_key(FieldType::integer, MsgPack("007")), VECTORS[2].key);
+	CHECK_EQ(lookup_key(FieldType::positive, MsgPack("7")), VECTORS[2].key);
+	CHECK_EQ(lookup_key(FieldType::keyword, MsgPack("007")), VECTORS[15].key);
 	// An index with no id type yet guesses it.
 	CHECK_EQ(guessed_key(MsgPack(7)), VECTORS[2].key);
 	CHECK_EQ(guessed_key(MsgPack(1024)), VECTORS[3].key);
@@ -154,6 +172,7 @@ void test_automatic_ids_follow_the_buckets() {
 	CHECK_EQ(next_auto_id(9223372036854775806ULL, 1022, 1024), std::uint64_t{9223372036854775807ULL});
 	CHECK_EQ(next_auto_id(9223372036854775807ULL, 0, 1), std::uint64_t{0});
 }
+
 
 }  // namespace
 

@@ -77,6 +77,10 @@ catch_http_errors(Func&& func)
 			case engine::errc::timeout:
 				status(HTTP_STATUS_GATEWAY_TIMEOUT);
 				break;
+			case engine::errc::unsupported:
+				// Sound bytes of a newer format (compatibility.md, N5): the reason names the format, version and window.
+				status(HTTP_STATUS_NOT_IMPLEMENTED);
+				break;
 			case engine::errc::network: {
 				const auto& error_string = exc.detail().empty() ? exc.reason() : exc.detail();
 				constexpr static auto _ = phf::make_phf({

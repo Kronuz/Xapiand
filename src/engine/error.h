@@ -43,6 +43,7 @@ enum class errc {
 	doc_not_found,     // no such document
 	version_conflict,  // an expected document version did not match
 	corrupt,           // the stored data failed its integrity checks
+	unsupported,       // a known format at a version or kind this build does not read: the bytes are sound and newer
 	database,          // any other failure of the shard itself: close it
 	invalid,           // the caller passed something the engine rejects
 	syntax,            // query or serialized input the engine cannot parse: a client error
@@ -62,6 +63,7 @@ constexpr const char* to_string(errc kind) noexcept {
 		case errc::doc_not_found: return "doc_not_found";
 		case errc::version_conflict: return "version_conflict";
 		case errc::corrupt: return "corrupt";
+		case errc::unsupported: return "unsupported";
 		case errc::database: return "database";
 		case errc::invalid: return "invalid";
 		case errc::syntax: return "syntax";
