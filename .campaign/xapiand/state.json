@@ -36533,7 +36533,8 @@
         "CMakeLists.txt",
         "src/database/shard.cc",
         "src/database/shard_group.cc",
-        "src/database/shard_group.h"
+        "src/database/shard_group.h",
+        "harness/async_allowlist.tsv"
       ],
       "landed": [],
       "lenses": [
@@ -36546,7 +36547,7 @@
       "risk": "high",
       "status": "active",
       "title": "A deposed leader's index turn is released: a SIGSTOP never wedges an index",
-      "updated": "2027-01-01T15:05:23",
+      "updated": "2027-01-01T18:57:43",
       "worktree": "../Xapiand-wt/xapiand/deposed-turn-held"
     },
     "dir-shared-lock": {
