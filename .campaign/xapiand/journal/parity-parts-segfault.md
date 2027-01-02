@@ -1,6 +1,6 @@
 # parity-parts-segfault: journal
 
-State: evidence round at bb7c66850
+State: waiting on jobs (evidence round at bb7c66850; ids follow) 270101-215729-4deb66 270101-215735-1f0b43 270101-215753-51dde6 270101-215758-f8c128 270101-215802-3f1721 270101-215817-e2dc81 270101-175303-7131c9
 Quest: .campaign/xapiand/quests/parity-parts-segfault.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -43,9 +43,19 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
      why macOS never crashes this way. Faulting code: the registry (traceback's contract: a thread deregisters before
      it exits) and its five callers in src/; test code is not involved. To be confirmed with a Linux backtrace: VM
      probe below.
-  - Since when: the snapshot at every node start is old; the stale slots came with the std::threads that name
-    themselves (JC/JL/JB with cluster::Groups, CW with cluster::Node, CS with ControlSocket); the test is the first to
-    start two nodes in one process after them (`git log -S set_thread_name -- src/cluster` names the commits).
+  - Since when (`git log -S`): the start snapshot since Xapiand:49d173708 (2019); JC/JL/JB name themselves since
+    Xapiand:2c3a3e71f (2026-12-02), CW and CS since Xapiand:0edd358ee (2026-12-16); this test starts a second node in
+    the process since Xapiand:42c496418 (2026-12-15, case 2).
+  - Other sites of the class (a registry slot naming a thread that exited; invariant: a slot's pthread is alive):
+    the five std::threads above (all through set_thread_name, all fixed by option a); workpool's Thread
+    (deregisters in teardown_thread: fine); MAIN (src/main.cc:774, lives to exit: fine); a thread registered by
+    another (none in Xapiand; option a documents it); a dump's load-then-kill against a thread deregistering and
+    exiting in between (traceback, narrow, open under option a: a per-slot handshake would close it).
+  - Class sweep of the Hold (invariant: a posted lambda reads nothing the poster may free once woken), in
+    test_shard_map.cc: Root::call :138, quiesce posts :435/:469/:575 and the departure posts :984/:1017 (the poster
+    keeps what they read until a later call on the same loop: fine); hold_loop :483 and :646 (copies: fine);
+    Reader::drain, drain_loop, the quiesce_leading hold :457 and Hold's `held` (set_value is the last access: fine);
+    Hold's gate: the bug. cluster_parity_parts: its Hold struct is a global, its threads are joined: fine.
 - 2027-01-01 Hold (msg-1): tests/cluster/test_shard_map.cc:1133-1135 (at a311ce0): the posted lambda captured `this`
   and read `gate.get_future()` after `held.set_value()` woke the poster, who may release and destroy the Hold first
   (CI job 164779651965: heap-use-after-free at :1135, freed by ~Hold :1128). Test code. Fixed: the lambda takes
@@ -105,12 +115,21 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 | pending: diagnosis jobs 270101-175252-10e16d (lldb), 270101-175303-7131c9 (ASan+UBSan) |
-| A2 | <no evidence yet> |
-| A3 | <no evidence yet> |
-| A4 | <no evidence yet> |
+| A1 | journal Doing "placed (A1)": macOS lldb 270101-175252-10e16d (crash-run-55.txt); Linux: CI job 164716262759 log + code; Linux gdb probe 270101-215817-e2dc81 pending; Hold: CI job 164779651965 (ASan) |
+| A2 | parity: 270101-215753-51dde6 (fails-without at the pin), 270101-215758-f8c128 (pass at the prototype); Hold: 270101-215729-4deb66 (fails-without at the mutant), 270101-215735-1f0b43 (pass) |
+| A3 | 270101-215758-f8c128 (100x Release), 270101-215802-3f1721 (20x ASan+UBSan), 270101-215735-1f0b43 (Hold 20x ASan+UBSan); all with the traceback prototype: rerun at the pin bump |
+| A4 | <CI at the head after the pin bump> |
 
-Examined: 270101-164220-a54aba (lead's hunt at Xapiand:778746fd7: 16 passes, run 17 SEGFAULT at 4.07 s).
+Examined: 270101-164220-a54aba (lead's hunt at Xapiand:778746fd7: 16 passes, run 17 SEGFAULT at 4.07 s);
+270101-175303-7131c9 (ASan+UBSan at the base, running: 31 of 50 clean at 21:42); CI run 53191050178 attempt 1 job
+164716262818 (ASan unit: cluster_node_retired failed, not this quest's).
+
+Messages:
+- msg-1 (Hold joins): done in bb7c66850 (lambda takes a shared future; a held-moment hook makes the race
+  deterministic in view_hit_no_post); fails-without 270101-215729-4deb66 at mutant 2836316bc, pass 20x
+  270101-215735-1f0b43.
+- msg-2 (macOS placed; pin after traceback-frame-on-stack; A1 keeps the Linux segfault): agreed and done: the Linux
+  segfault is a second cause (stale traceback slots), needing a traceback change and the pin bump: Blocked on.
 
 ## Result
 
