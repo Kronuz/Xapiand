@@ -1,6 +1,6 @@
 # deposed-turn-held: journal
 
-State: evidence round at 86efc7643 (lead: the async allowlist counts XAPIAND_TURN_HOLD, CI's failure at f2c7b444b; A2 and A4 rerun here)
+State: waiting on jobs (evidence round at 86efc7643; ids follow) 270101-203419-071d76 270101-203420-12e1bd 270101-203420-53bb97 270101-203420-97d1fa 270101-203421-796206 270101-203421-32eaf4 270101-203421-e6f9ea 270101-203422-6fdb34 270101-203422-f3fe17 270101-203422-af1910 270101-203423-12816e (A2, A4) 270101-185528-537b69 270101-185529-87aca8 270101-185530-bf1214 270101-185531-f5b867 270101-185531-35ece5 270101-185532-134aeb 270101-185532-fe7320 270101-185533-ac92fc 270101-185534-84bc3c 270101-185534-0b89a2 270101-185551-c53365 (A3 TSan)
 Quest: .campaign/xapiand/quests/deposed-turn-held.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
