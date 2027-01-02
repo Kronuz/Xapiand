@@ -22877,6 +22877,21 @@
         ]
       },
       "text": "set compat-xapiand: unlocks frees src/cluster/levels.h, src/cluster/tokens.h, src/cluster/tokens.cc, src/cluster/membership_admission.h, src/cluster/membership_admission.cc, src/cluster/membership_root.cc, src/database/data.h, src/database/data.cc, src/database/command.cc, src/database/replica_list.cc, src/database/handler.h, src/database/handler.cc, tests/compat/**, tests/test_routing_golden.cc, src/database/schema/**, src/stopper.*, src/server/http_utils.h for compat-xapiand"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T18:11:22",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T18:11:22",
+      "by": "campaign",
+      "closed": "replica-missing-prefix parked until deposed-turn-held lands (shard files); its round-1 jobs are read at the resume",
+      "id": "msg-1762",
+      "settles": {
+        "todo": "7dfa1b01"
+      },
+      "text": "to do, critical path first:\ntodo: resume replica-missing-prefix (its journal waits on jobs 270101-161025-d2defd and 270101-161032-1b3164, which ended (done, failed) 2 h ago; new): `campaign status replica-missing-prefix`, read them, or park it with a reason"
     }
   ],
   "pins": [
