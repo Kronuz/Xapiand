@@ -22969,6 +22969,21 @@
         "todo": "4e67d961"
       },
       "text": "to do, critical path first:\ntodo: resume snapshot-begin-resend (its journal waits on jobs 270101-164958-e1895b, 270101-165005-7bb185, 270101-165010-2b9594, 270101-165016-75ca55, 270101-165021-7ec331, 270101-165028-f463a4, 270101-165035-1efc81 and 270101-165043-8271d1, which passed 50 min ago; new): `campaign status snapshot-begin-resend`, read them, or park it with a reason"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T19:14:07",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T19:14:07",
+      "by": "campaign",
+      "closed": "landed snapshot-begin-resend at consensus:3ffcd17",
+      "id": "msg-1791",
+      "settles": {
+        "todo": "5da93891"
+      },
+      "text": "to do, critical path first:\ntodo: land snapshot-begin-resend (nothing keeps it from landing; new): `campaign land snapshot-begin-resend`"
     }
   ],
   "pins": [
