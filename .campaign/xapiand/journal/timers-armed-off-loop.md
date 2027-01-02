@@ -1,6 +1,6 @@
 # timers-armed-off-loop: journal
 
-State: evidence round at 432b7f373
+State: waiting on jobs (evidence round at 432b7f373; ids follow) 270101-225154-67980d 270101-225203-67f890 270101-225205-72922b 270101-225215-633f85 270101-225251-ce32b1 270101-225254-40ed8b 270101-225257-c501b1
 Quest: .campaign/xapiand/quests/timers-armed-off-loop.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -20,7 +20,7 @@ round at <sha>, waiting on jobs <ids>, ready for review, fixing <findings>, bloc
 
 ## Next
 
-1. Queue round 1: TSan build + A1/A2/A3 runs at 432b7f373, fails-without at quest/xapiand/timers-armed-off-loop-mutant.
+1. When the jobs end: fill Evidence and Result; then a correctness review (the lead's).
 
 ## Blocked on
 
@@ -55,9 +55,9 @@ after (A3). Count: 12 Host timer rows (22 call sites), 1 unsafe (Expiry's 5 arms
 
 | Criterion | Evidence |
 |---|---|
-| A1 | <jobs> |
-| A2 | <jobs> |
-| A3 | <jobs> |
+| A1 | 270101-225203-67f890 (test_host_timers under TSan 5x, after build 270101-225154-67980d); fails-without 270101-225254-40ed8b (at the mutant, TSan build 270101-225251-ce32b1) |
+| A2 | 270101-225205-72922b (gate tests incl. test_a_gate_deadline_armed_off_the_loop_races_its_fire under TSan 5x); 270101-225215-633f85 (debug: test_index_delete, test_index_delete_node whole) |
+| A3 | 270101-225203-67f890 (TSan debug), 270101-225215-633f85 (debug test_host_timers); fails-without 270101-225257-c501b1 (at the mutant) |
 | A4 [artifact] | this journal's Sweep; docs/mechanisms/host-timers.md |
 | A5 [ci] | CI at the pushed head |
 
