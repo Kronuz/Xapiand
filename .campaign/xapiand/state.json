@@ -67703,18 +67703,62 @@
         "include/consensus/driver_install.h"
       ],
       "journal": "../Xapiand-wt/xapiand/snapshot-begin-resend",
-      "landed": [],
+      "landed": [
+        {
+          "at": "2027-01-01T19:14:06",
+          "ci": {
+            "commit": "3ffcd17739e4c9c5802d9f28083f52d9443f382c",
+            "runs": [
+              53212091623
+            ]
+          },
+          "commit": "3ffcd17739e4c9c5802d9f28083f52d9443f382c",
+          "criteria": {
+            "A1": "270101-164958-e1895b; fails without: 270101-165005-7bb185",
+            "A2": "270101-165010-2b9594; fails without: 270101-165016-75ca55",
+            "A3": "270101-165021-7ec331, 270101-165028-f463a4, 270101-165035-1efc81, 270101-165043-8271d1",
+            "A4": "docs/mechanisms/snapshot-channel.md, \"The Begin resend\": when, how often, until, its cost, and the receiver's answer to a repeat in each state (why it is safe), at consensus:3ffcd17",
+            "A5": "CI green at 3ffcd17739e4"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:CI",
+              "commit": "3ffcd17739e4c9c5802d9f28083f52d9443f382c",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "396cdd2a675d4bf4433f0209f459455ad5d4779e",
+          "reason": "",
+          "tested": "3ffcd17739e4c9c5802d9f28083f52d9443f382c"
+        }
+      ],
       "lenses": [
         "correctness"
+      ],
+      "messages": [
+        {
+          "announced": {
+            "at": "2027-01-01T16:12:34",
+            "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+            "why": ""
+          },
+          "answered": "3ffcd17739e4",
+          "at": "2027-01-01T16:12:34",
+          "by": "lead",
+          "id": "msg-1",
+          "text": "Lead: recommended path taken: include/consensus/driver.h and driver_install.h are in the file set; pass the group's Timing (timing.rpc_timeout) to the channel. Then submit A1-A3's evidence and push."
+        }
       ],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": "../consensus",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "A snapshot flight resends its Begin until Accepted",
-      "updated": "2027-01-01T18:02:54",
+      "updated": "2027-01-01T19:14:11",
       "worktree": "../consensus-wt/xapiand/snapshot-begin-resend"
     },
     "sort-cast-not-wrap": {
