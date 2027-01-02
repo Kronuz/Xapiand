@@ -1,6 +1,6 @@
 # traceback-thread-exit: journal
 
-State: evidence round at eb49f18
+State: waiting on jobs (evidence round at eb49f18; ids follow) 270101-222648-b89e65 270101-222652-d660aa 270101-222656-7035cb 270101-222721-9307ca 270101-222724-e8f49a 270101-222728-e2e030
 Quest: .campaign/xapiand/quests/traceback-thread-exit.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -52,7 +52,9 @@ round at <sha>, waiting on jobs <ids>, ready for review, fixing <findings>, bloc
 
 ## Next
 
-1. Read round 1's jobs (Evidence); on a pass, set ready for review.
+1. Read round 1's jobs (Evidence) and CI runs 53248231142 (eb49f18, Linux A1 rows) and 53248236299
+   (Linux mutant, must fail in traceback_exit); on a pass, set ready for review.
+2. Tell Detent's lead the traceback commit once it lands (quest Contracts); the lead moves Xapiand's pin.
 
 ## Blocked on
 
@@ -69,7 +71,11 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | macOS: 270101-222648-b89e65 (RelWithDebInfo ctest + exit test 200x), 270101-222652-d660aa (ASan+UBSan, 30x), 270101-222656-7035cb (TSan, 30x); fails-without 270101-222721-9307ca (no-drain traceback:7f63377), 270101-222724-e8f49a (no-guard traceback:8c9e82a); Linux (plain, ASan+UBSan, TSan, FreeBSD): CI run 53248231142 at eb49f18; Linux fails-without: CI run 53248236299 on quest/xapiand/traceback-thread-exit-mutant (no-drain traceback:7f63377) |
+| A2 | 270101-222648-b89e65, 270101-222652-d660aa, 270101-222656-7035cb (exit_test.cc test_deregister_then_exit, test_registered_by_another); contract stated in traceback.h register_thread/deregister_thread |
+| A3 | 270101-222648-b89e65, 270101-222652-d660aa, 270101-222656-7035cb (test_registers_twice, test_reused_pthread, test_reused_pthread_stale_slot); fails-without 270101-222728-e2e030 (no-replace traceback:bc6d250) |
+| A4 | [artifact] ARCHITECTURE.md "Slot lifetime" (traceback:eb49f18) |
+| A5 | CI at the landed commit (run 53248231142 at eb49f18 pending) |
 
 ## Result
 
@@ -79,4 +85,15 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- Synchronization is a per-slot pin (dump: pin, load, kill, unpin) and a release that CASes the
+  pthread to 0 and waits for the pins; chosen over an epoch wait because it bounds the exit's wait to
+  the kills in flight, not to whole dumps (whose ack wait can spin on a stuck thread).
+- Only the thread a slot names ever frees it (CAS from pthread_self()): no cross-thread release, so a
+  handler never reads bounds being rewritten. Consequence (N2 residue): a thread registered by another
+  that exits without deregister_thread() (a contract breach) leaves a stale slot until a thread that
+  reuses its pthread_t registers itself; if that reuser is registered by another, both slots stay.
+- register_thread(pthread_self()) replaces the caller's earlier slots (a rename gives one slot, not
+  two), so the exit guard's one release covers every registration of the thread.
+- The test oracle is a before_kill seam inside the pin (TRACEBACK_TEST_SEAMS), checked against a test
+  thread_local marker destroyed after the guard: it catches a signal to a gone thread on macOS too,
+  where pthread_kill answers ESRCH instead of faulting.
