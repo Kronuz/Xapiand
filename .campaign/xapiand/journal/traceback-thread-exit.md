@@ -1,6 +1,6 @@
 # traceback-thread-exit: journal
 
-State: waiting on jobs (evidence round at eb49f18; ids follow) 270101-222648-b89e65 270101-222652-d660aa 270101-222656-7035cb 270101-222721-9307ca 270101-222724-e8f49a 270101-222728-e2e030
+State: evidence round at 8443c5d
 Quest: .campaign/xapiand/quests/traceback-thread-exit.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -49,6 +49,26 @@ round at <sha>, waiting on jobs <ids>, ready for review, fixing <findings>, bloc
   no-drain traceback:7f63377 (the prototype: guard, no pin wait) at exit_test.cc:113 (forced race: 1
   signal to a gone thread); no-guard traceback:8c9e82a at :135 (slot left); no-replace traceback:bc6d250
   at :357 (two slots). Linux mutant for CI: no-drain, pushed as quest/xapiand/traceback-thread-exit-mutant.
+
+- Round 2 (fix round 1, review F1): traceback:8443c5d. Cause of F1: the exit hook was a block-scope
+  thread_local guard, constructed once; a self-registration after its destructor claimed a slot nothing
+  freed. Sweep of the class ("a self-registered thread's slot is freed before its descriptor"), sites =
+  each context a self-registration can run in: normal life; thread_local dtor, again (F1) or first (S4);
+  pthread key dtor, again or first; main thread's pthread_exit; last key round. On glibc a thread_local
+  guard also misses the key-dtor-first site (TLS dtors run before the key rounds and never again) and,
+  per the review's reading, main's pthread_exit (no TLS dtors). Fix: the hook is a pthread key destructor
+  every self-registration arms (re-arms during exit); key create/set failure drops the registration.
+  Last-round registrations are ruled out in traceback.h. Probe (.scratch/probe/order.cc, macOS):
+  thread_local dtors run before the dynamic key rounds; a key set from one re-arms.
+  Test oracle moved to a marker key gone two rounds later (after the hook); new test
+  test_registers_while_exiting (4 sites) and `main-exit` mode (CTest traceback_exit_main). Also fixed a
+  Linux CI failure at eb49f18 (run 53248231142, linux-asan-ubsan, exit_test.cc:399): ASan's fake stack
+  put `&local` off the thread's stack; the reuse check reads __builtin_frame_address(0).
+  Local (quiet light, macOS x86_64): rel 5/5 ctest; ASan (detect_stack_use_after_return=1) and TSan
+  3x each + main-exit, clean. Mutants off 8443c5d (local branches mutant/traceback-thread-exit/*), each
+  fails locally: f1-thread-local-hook bb17e05 (eb49f18's hook, new test) at the F1 case ("thread_local
+  destructor, registered before: 1 slot left"); no-drain-r2 b48893c at :130 (gone kill); no-hook
+  3d935ee at :152 (slot left); no-replace-r2 18605fa at :374 (two slots).
 
 ## Next
 
