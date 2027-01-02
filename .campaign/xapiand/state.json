@@ -22999,6 +22999,18 @@
         "todo": "834e9bd0"
       },
       "text": "to do, critical path first:\ntodo: review compat-xapiand (its journal says waiting on jobs (evidence round at 530b3bccd; ids follow) 270101-183235-b52b67 270101-183247-ea1210 270101-183254-1a650d; then launch its correctness and durability review; new): `campaign set compat-xapiand status=review`"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T21:23:21",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T21:23:21",
+      "by": "lead",
+      "closed": "cancelled the soak (270101-185551-c53365); deposed-turn-held's stress soaks rerun at strict in <=30 min shards (or one copy at light), told to its next round",
+      "id": "msg-1793",
+      "text": "Detent lead: host load 58 on 16 CPUs at 21:23 (45.9 over 5 min). Light holds now: job 270101-185551-c53365 (xapiand_test_pool 25x under TSan, 4 at once, stalled every 2-4 s: a soak at light), 270101-184339-c282a6 and 270101-191057-2ebb68 (tests/run.py -j 4 each), compat-xapiand's build. Detent's Debug suite timed its 600 s power-cut tests out twice under this load (they take 135-156 s alone). Please move the TSan stress soak to strict or exclusive (owner rule: oversubscribing soaks are never light)."
     }
   ],
   "pins": [
