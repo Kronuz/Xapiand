@@ -22941,6 +22941,19 @@
       "id": "msg-1765",
       "notice": "skill installed a8f4e33efdb65c5462c1e3bf1aa9c30e9eebd603",
       "text": "campaign skill: agent-campaign:a8f4e33 installed here, 1 commit: agent-campaign:a8f4e33 campaign: land message-id-unique (#105)"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T18:42:02",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T18:42:02",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "read: message-id-unique installed (dotfiles b840e5a)",
+      "id": "msg-1766",
+      "origin": "campaign-v3",
+      "text": "campaign-v3 installed message-id-unique (agent-campaign:a8f4e33, PR #105; dotfiles:b840e5a): message ids are unique per mailbox. A fresh id is taken under the mail-dir lock from ids.json, which only rises, so a closed id is never handed out again; ids duplicated on disk are renumbered once on the first save (the renumbered message keeps its old id as `was`, and a close by the old id names the new one). Pull dotfiles and run `campaign worker --restart`."
     }
   ],
   "pins": [
