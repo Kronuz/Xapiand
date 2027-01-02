@@ -5,32 +5,44 @@ Risk: high. The lead writes this quest; contributors read it and never edit it. 
 
 ## Outcome
 
-<The behavior that exists when this quest lands, in one paragraph.>
+`engine::AsioHost::arm` (src/engine/host_asio.h:68) builds an `asio::steady_timer` on the loop's executor and calls
+`async_wait` on the calling thread; `Armed`'s destructor sets `cancelled` and calls `timer.cancel()` on whichever thread
+drops it. Both are the loop's thread only (host_asio.h:84), but IndexGates' Expiry (src/database/index_delete.cc:72,
+armed from :175) arms the control loop's timer (pool.cc:965, manager.cc:548) from an HTTP reactor thread. TSan
+reports the race in asio's wait_handler (job 270101-185534-84bc3c at Xapiand:2c992a64; master probe 270101-214529-8afc3c);
+a race on asio's timer queue can corrupt it and crash the server. Separately, `engine::Counted` (host_asio.h:102-207,
+debug builds) forwards posts but not `arm`/`cancel`, so any `task::sleep_for` on a request's task in a debug build
+throws "task::sleep_until on a scheduler without timers" (deposed-turn-held round 3). After this quest a timer may be
+armed and dropped from any thread: the host does the asio work on its loop (one mechanism in the host, not per
+caller), and Counted forwards timers to the host it wraps.
 
 ## Acceptance criteria
 
-Three to five, at outcome level: `- A1 <criterion>: <the test that shows it>`. An untagged one
-needs a job tagged `--for A1` passing at the landed code, often the suite; tag one `[artifact]`
-(a committed `path`), `[decision]` (a PLAN.md Decisions id), `[manual]` (checked by hand) or `[ci]`
-(CI green at the landed commit) when no job can show it.
-
-- A1 <criterion>: <evidence>
+- A1 A test arms and drops AsioHost timers from threads other than the loop's, concurrently with the loop firing and
+  cancelling them (fires, early drops, drops racing the fire), under TSan: no report, each live timer fires once at or
+  after its deadline, a dropped timer never fires after its drop returns (or the documented bound); fails without the
+  fix (TSan report at the base).
+- A2 The index-delete gate's Expiry test (or a new one) arms from a non-loop thread and passes under TSan; the
+  existing tests/test_index_delete* pass.
+- A3 A debug-build test sleeps with `task::sleep_for` on a request's task under Counted and it wakes; fails without
+  the fix.
+- A4 [artifact] a sweep in the journal: every `arm`/Timer creation and drop in src/ with its thread, each with a
+  verdict; a how-it-works note in docs/mechanisms/ names the rule.
+- A5 [ci] branch CI green.
 
 ## Contracts
 
-<What this quest provides or consumes (APIs, formats, protocols), stated precisely enough that a
-quest depending on it can start before it lands.>
+engine::Host's timer API is unchanged for callers. pool.cc and manager.cc stay untouched (deposed-turn-held holds
+pool.cc): the fix is in the host.
 
 ## Decisions
 
-<Decisions made, and by whom; open questions, naming the owner or the lead.>
+- Lead, 2027-01-01 (D247): release-breaking (a data race on the timer queue of the control loop; crash risk).
 
 ## May land early
 
-<Internal code behind tests, unless the quest is a format, wire or public API. "None" when
-everything waits for the review; `land --upto` refuses then.>
+Nothing.
 
 ## Tasks
 
-<The steps that build the feature, one agent each: `T1 <what> (files; assignment, tier, effort;
-after T0)`. Each merges into the quest branch on its own tests.>
+One contributor (implementation; strong tier, high effort).
