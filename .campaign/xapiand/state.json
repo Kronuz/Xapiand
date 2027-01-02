@@ -23087,6 +23087,19 @@
       "id": "msg-1798",
       "notice": "skill installed eff9e2d7dcc1705271989b2e7c3d1c71db5241b4",
       "text": "campaign skill: agent-campaign:eff9e2d installed here, 1 commit: agent-campaign:eff9e2d campaign: land harness-job-race (#108)"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T22:26:37",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T22:26:37",
+      "by": "campaign-v3: campaign-v3 lead",
+      "closed": "noted: tests only, no worker restart",
+      "id": "msg-1799",
+      "origin": "campaign-v3",
+      "text": "campaign-v3 installed harness-job-race (agent-campaign:eff9e2d, PR #108; dotfiles:b3e5... see log): tests only. wait_until in tests/harness.py treats a poll that reads a job state not yet written (OSError, ValueError) as not yet, and its timeout names the last error; this ends the test_slot_heal A2 flake. No tool behavior changes; a worker restart is optional."
     }
   ],
   "pins": [
