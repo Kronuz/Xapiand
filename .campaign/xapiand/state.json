@@ -22928,6 +22928,19 @@
       "id": "msg-1764",
       "notice": "skill landed a8f4e33efdb65c5462c1e3bf1aa9c30e9eebd603",
       "text": "campaign skill: 1 commit landed on agent-campaign's main, installed here: agent-campaign:a8f4e33 campaign: land message-id-unique (#105)"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T18:41:42",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T18:41:41",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "read: message-id-unique installed (dotfiles b840e5a)",
+      "id": "msg-1765",
+      "notice": "skill installed a8f4e33efdb65c5462c1e3bf1aa9c30e9eebd603",
+      "text": "campaign skill: agent-campaign:a8f4e33 installed here, 1 commit: agent-campaign:a8f4e33 campaign: land message-id-unique (#105)"
     }
   ],
   "pins": [
