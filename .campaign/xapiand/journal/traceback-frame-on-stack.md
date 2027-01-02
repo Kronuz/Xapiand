@@ -1,46 +1,67 @@
 # traceback-frame-on-stack: journal
 
-State: working
+State: evidence round at 8a66463
 Quest: .campaign/xapiand/quests/traceback-frame-on-stack.md (the lead's; never edit it)
-
-Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
-status` reads State and the first step under Next. State is one of: working, evidence
-round at <sha>, waiting on jobs <ids>, ready for review, fixing <findings>, blocked on <who>: <what>.
+Code: traceback worktree /Users/kronuz/code/Kronuz/traceback-wt/xapiand/traceback-frame-on-stack,
+branch quest/xapiand/traceback-frame-on-stack.
 
 ## Doing
 
-One entry (a `-` bullet) per step, newest last; the live part of this journal (State, Next, Evidence,
-open findings) stays under about 150 lines: `campaign journal <id> --trim` moves old entries out.
-
-- <The current step, precisely enough for a fresh contributor to continue it.>
+- Round 1 code at traceback:8a66463 (fix traceback:0c803a2, test order traceback:8a66463).
+  register_thread() records the registered thread's [low, high) stack in its slot
+  (pthread_get_stackaddr_np/stacksize_np; pthread_getattr_np; pthread_attr_get_np, then
+  pthread_attr_getstack); claim_slot() stores them before the pthread release; the handler loads
+  pthread with acquire, then reads a frame record only if frame_on_stack(): aligned, both words in
+  [max(low, handler's frame), high) (grows-up: [low, min(high, handler's frame))). mincore gone.
+  The arm64-Linux record walk uses the same check for each next record.
+- Tests (test/hooks_test.cc): test_junk_frame_interrupted (a thread in global asm with rsp-based
+  CFI loads 0xffffffff00000000 into rbp/x29 and spins; dump_callstacks names it);
+  test_junk_frame_register now on macOS too (hand-built ucontext) with 0xffffffff00000000 added;
+  test_registered_by_another_thread (seam test::stack_bounds: the registered worker's frame is in
+  its bounds, the registrant's is not).
+- Mutants (local branches in the traceback repo, not pushed):
+  mutant/traceback-frame-on-stack-mincore traceback:b785721 (frame_on_stack = base's
+  handler-frame + mincore check): locally crashes in test_junk_frame_interrupted with
+  EXC_BAD_ACCESS at 0xffffffff00000008, the production fault, same line.
+  mutant/traceback-frame-on-stack-registrant traceback:619f2cc (bounds of pthread_self()):
+  locally fails CHECK low <= theirs && theirs < high.
+- Local iteration (quiet light, macOS x86_64 RelWithDebInfo): ctest 3/3 pass; hooks test 20x
+  pass.
 
 ## Next
 
-1. <step>
+1. Submit round 1 evidence (macOS Release ctest; ASan; TSan with D251 options; two mutants),
+   push the branch for CI (Linux, arm64), then State "waiting on jobs".
 
 ## Blocked on
 
-<What, and who decides. "Nothing" when nothing.>
+Nothing.
 
 ## Evidence
 
-Jobs prove criteria by their tags (`--for A1`); paste `campaign brief`'s generated table here.
-Write the rows of [artifact], [decision] and [manual] criteria (a `path`, a decision id, who
-checked what). A row cites only what proves its criterion: every job it names passed at the code,
-or is a fails-without result that still holds; a proof job still running stays in its row, where
-`land` waits for it. Name the other jobs you examined, failures included, below the table (`campaign brief`
-lists failed jobs no journal names), and answer each message by its id (msg-N).
-
 | Criterion | Evidence |
 |---|---|
-| <A1> | <from `campaign brief`> |
+| A1 | pending |
+| A2 | pending |
+| A3 | ARCHITECTURE.md "Which frames the handler reads" at traceback:0c803a2 |
+| A4 | CI at the landed commit |
 
 ## Result
 
-<When the round's jobs pass: what changed, its measured effect with numbers and the jobs behind them,
-and what it leaves open. Results and how it works go in the docs of the repository it changed
-(docs/perf/, docs/mechanisms/, a library's own); name them here. `campaign map` shows this.>
+Pending the round's jobs. How it works: traceback ARCHITECTURE.md "Which frames the handler
+reads"; CHANGELOG.md 2027-01-01.
 
 ## Rulings I made
 
-<Decisions inside the quest's scope, so the reviewer can check them.>
+- Lower bound is the handler's own frame when it lies in the registered bounds, else the stack's
+  low end: a handler on a sigaltstack (host's SA_ONSTACK; the library installs none) still checks
+  against the thread's stack. A thread interrupted while itself on an altstack gets no trimmed
+  frame (its frame is outside the bounds): no read, no fault.
+- Unknown bounds (platform without an API, or the call fails) record {0, 0}: the handler reads no
+  frame, so x86 dumps keep the untrimmed backtrace() and arm64 Linux records none.
+- macOS main thread: pthread_get_stacksize_np's answer is taken as is; a main-thread stack deeper
+  than it reports loses trimming, never reads outside.
+- Test seam test::stack_bounds (TRACEBACK_TEST_SEAMS only, like between_loads) checks A2's
+  bounds by value, rather than inferring them from symbol names in a dump.
+- The interrupted-thread test runs before the direct-call junk test, so each fails on its own at
+  the mincore mutant (macOS mincore also calls 0x7ffffffff000 mapped).
