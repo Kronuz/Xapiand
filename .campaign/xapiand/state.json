@@ -77527,6 +77527,41 @@
       "title": "One pool: WorkPool only, ThreadPool family deleted",
       "updated": "2026-11-08T15:40:27"
     },
+    "timers-armed-off-loop": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:Build + unit + smoke",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "src/engine/host_asio.h",
+        "src/engine/host.h",
+        "src/database/index_delete.cc",
+        "src/database/index_delete.h",
+        "tests/test_index_delete.cc",
+        "tests/test_index_delete_node.cc",
+        "tests/test_host_timers*",
+        "docs/mechanisms/*"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": ".",
+      "risk": "high",
+      "status": "planned",
+      "title": "A host timer armed or cancelled off its loop's thread runs on the loop",
+      "updated": "2027-01-01T21:47:36"
+    },
     "tls-watch-cancel": {
       "accepted": {
         "correctness": {
