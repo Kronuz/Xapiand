@@ -1,6 +1,6 @@
 # traceback-thread-exit: journal
 
-State: working (design written; code next)
+State: evidence round at eb49f18
 Quest: .campaign/xapiand/quests/traceback-thread-exit.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -43,10 +43,16 @@ round at <sha>, waiting on jobs <ids>, ready for review, fixing <findings>, bloc
      stress (spawners of joined and detached self-registered threads vs dump and snapshot loops);
      explicit deregister then exit; registered by another, deregisters itself; reuse (one slot, fresh
      bounds).
+- Round 1 code: traceback:eb49f18 (design as above; test/exit_test.cc, CTest traceback_exit). Local
+  iteration (quiet light, macOS x86_64, RelWithDebInfo): 4/4 ctest pass; exit test 0.3 s, churn 2000
+  threads vs ~300 dumps. Mutants (local branches in the traceback repo, off eb49f18), each fails:
+  no-drain traceback:7f63377 (the prototype: guard, no pin wait) at exit_test.cc:113 (forced race: 1
+  signal to a gone thread); no-guard traceback:8c9e82a at :135 (slot left); no-replace traceback:bc6d250
+  at :357 (two slots). Linux mutant for CI: no-drain, pushed as quest/xapiand/traceback-thread-exit-mutant.
 
 ## Next
 
-1. Code the design (traceback.cc/.h, test/exit_test.cc, CMakeLists.txt), iterate under quiet light.
+1. Read round 1's jobs (Evidence); on a pass, set ready for review.
 
 ## Blocked on
 
