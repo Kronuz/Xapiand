@@ -22835,6 +22835,28 @@
         ]
       },
       "text": "propose-wait-bounded landed: unlocks deposed-turn-held (until propose-wait-bounded met: `campaign set deposed-turn-held status=active`); frees CMakeLists.txt for compat-xapiand"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T17:44:37",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T17:44:37",
+      "by": "campaign",
+      "closed": "superseded",
+      "id": "msg-1761",
+      "items": {
+        "compat-xapiand": "frees CMakeLists.txt for compat-xapiand",
+        "parity-parts-segfault": "frees tests/cluster/test_cluster_parity_parts* for parity-parts-segfault"
+      },
+      "settles": {
+        "start": [
+          "compat-xapiand",
+          "parity-parts-segfault"
+        ]
+      },
+      "text": "set parity-parts-segfault: unlocks frees tests/cluster/test_cluster_parity_parts* for parity-parts-segfault; frees CMakeLists.txt for compat-xapiand"
     }
   ],
   "pins": [
@@ -31742,11 +31764,8 @@
         "src/database/handler.cc",
         "tests/compat/**",
         "tests/test_routing_golden.cc",
-        "docs/design/cluster-release.md",
-        "CMakeLists.txt",
         "src/database/schema/**",
         "src/stopper.*",
-        "src/server/search_views.cc",
         "src/server/http_utils.h"
       ],
       "history": [
@@ -31792,7 +31811,7 @@
       "risk": "high",
       "status": "planned",
       "title": "Xapiand's records, cluster level and routing keep one major's window",
-      "updated": "2026-12-16T03:33:43"
+      "updated": "2027-01-01T18:13:10"
     },
     "completion-cl-2": {
       "accepted": {},
