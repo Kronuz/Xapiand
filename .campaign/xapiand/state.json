@@ -56732,7 +56732,8 @@
     "parity-parts-segfault": {
       "accepted": {},
       "after": [
-        "traceback-frame-on-stack"
+        "traceback-thread-exit",
+        "deposed-turn-held"
       ],
       "base": "a311ce0eb33c83ec0d7d3122d0494019c84c0912",
       "branch": "quest/xapiand/parity-parts-segfault",
@@ -56760,7 +56761,7 @@
       "risk": "high",
       "status": "active",
       "title": "cluster_parity_parts never crashes",
-      "updated": "2027-01-01T21:37:20",
+      "updated": "2027-01-01T22:01:39",
       "worktree": "../Xapiand-wt/xapiand/parity-parts-segfault"
     },
     "parity-rows": {
