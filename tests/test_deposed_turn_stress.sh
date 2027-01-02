@@ -23,7 +23,8 @@
 #
 # Runs CMD RUNS times, COPIES at once, each in its own directory under $JOB_OUT (else ./stress.deposed_turn); with
 # STALL=1 (the default) each process is paused 0.3-0.6 s every 2-4 s (a loaded host's descheduling). A run fails on a
-# nonzero exit or any ThreadSanitizer report; its FAIL and ThreadSanitizer lines are printed. Exits 1 if any failed.
+# nonzero exit or any ThreadSanitizer report; its FAIL and ThreadSanitizer lines are printed, and its directory is kept
+# (a passing run's is emptied but for its log). Exits 1 if any failed.
 set -u
 runs=${1:?runs} copies=${2:?copies}
 shift 2
@@ -64,6 +65,7 @@ while [ $done_runs -lt "$runs" ]; do
 		code=$?
 		if [ $code -eq 0 ] && ! grep -q "WARNING: ThreadSanitizer" "$work/$n/out"; then
 			echo "run $n ok"
+			find "$work/$n" -mindepth 1 -maxdepth 1 ! -name out -exec rm -rf {} +   # a passing run keeps only its log
 		else
 			failed=$((failed + 1))
 			echo "run $n FAILED (exit $code)"
