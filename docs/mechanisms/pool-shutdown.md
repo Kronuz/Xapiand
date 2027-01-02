@@ -167,4 +167,5 @@ step-down; a refresh waits on the group's chore lane, which runs on this replica
 - Their switches: `XAPIAND_GROUP_APPLY_DELAY_US` slows each write's apply on the group's chore (shard_group.cc),
   `XAPIAND_CLOSE_COMMIT_HOLD_MS` holds the close chore's commit inside its chore scope (pool.cc, `h.commit`), and
   `XAPIAND_TURN_HOLD` (a file's path) holds the next group write that finds the file, in its turn before its
-  proposal, for `XAPIAND_TURN_HOLD_MS` (2000), and removes the file (shard.cc, `write_document`).
+  proposal, for `XAPIAND_TURN_HOLD_MS` (2000), and removes the file (shard.cc, `write_document`). It sleeps on its
+  host's timer (`engine::sleep_for`): a debug build runs a request on a `Counted` scheduler, which has no task timers.

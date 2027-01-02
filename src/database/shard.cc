@@ -50,6 +50,7 @@
 #include "database/handler.h"     // for committer
 #include "database/utils.h"       // for DB_SLOT_VERSION
 #include "engine/chores.h"          // for engine::Chores
+#include "engine/host.h"            // for engine::Host, engine::sleep_for
 #include "engine/open.h"            // for engine::OpenOptions
 #include "engine/strata/shard.h"    // for engine::strata::borrow
 #include "engine/sync.h"            // for engine::sync_wait
@@ -1393,7 +1394,7 @@ ShardEndpoint::write_document(engine::Shard& eng, engine::WriteOp op, engine::do
 	const auto level = ack_of(at_placement);
 	if (const auto hold = turn_hold(); hold.count() != 0) {
 		L_INFO("The index {} holds a write's turn for {} ms before its proposal (XAPIAND_TURN_HOLD)", repr(to_string()), hold.count());
-		(void)co_await task::sleep_for(hold, task::cancel_token{});
+		co_await engine::sleep_for(hold);   // on the host's timers: a debug build's request scheduler has none
 	}
 	const auto answer = co_await propose_in_turn(command, level, upload);
 	id_high_logged_ = std::max(id_high_logged_, high);
