@@ -39,6 +39,8 @@ pool.cc): the fix is in the host.
 
 - Lead, 2027-01-01 (D247): release-breaking (a data race on the timer queue of the control loop; crash risk).
 
+- Lead, 2027-01-02: branch CI at 4cba5e014 fails async_check: `async_allowlist.tsv:50: src/engine/host.h [wait] covers 3 hit(s), the row allows 2` (the drop that waits out a running fire, off-loop only). harness/async_allowlist.tsv joins the set when deposed-turn-held lands (it holds the file); the row goes to 3 naming that wait.
+
 ## May land early
 
 Nothing.
