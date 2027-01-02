@@ -1,6 +1,6 @@
 # deposed-turn-held: journal
 
-State: waiting on jobs (evidence round at 2e44bd1d3; ids follow) 270102-004712-a54746 270102-004738-3e55d3 270102-004741-e7dc2a 270102-004743-379724 270102-004746-3a4d7e 270102-004750-fc7474 270102-004753-69c315 270102-004756-02531b 270102-004759-cc933e 270102-004802-cc48b7 270102-004805-0a62b5 270102-004808-74f9f8 270102-004811-bcc3f8 270102-004815-899d62 270102-004818-fc10e1 270102-004821-305052 270102-004824-a0ae7a 270102-004827-87124b 270102-004830-80ecc6 270102-004833-c892be (A3 TSan) 270102-004716-f0ad9d 270102-004720-de827d 270102-004837-942b92 270102-004842-363725 (A2)
+State: waiting on jobs (evidence round at 2e44bd1d3; ids follow) 270102-004712-a54746 270102-004738-3e55d3 270102-004741-e7dc2a 270102-004743-379724 270102-004746-3a4d7e 270102-004750-fc7474 270102-004753-69c315 270102-004756-02531b 270102-004759-cc933e 270102-004802-cc48b7 270102-004805-0a62b5 270102-004808-74f9f8 270102-004811-bcc3f8 270102-004815-899d62 270102-004818-fc10e1 270102-004821-305052 270102-004824-a0ae7a 270102-004827-87124b 270102-004830-80ecc6 270102-004833-c892be (A3 TSan) 270102-004716-f0ad9d 270102-004720-de827d 270102-004837-942b92 270102-004842-363725 (A2) 270102-005011-8544cb 270102-005015-62dd7d (A2 fails-without)
 Quest: .campaign/xapiand/quests/deposed-turn-held.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -28,8 +28,11 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   sleep. Local: debug, 13 runs pass (3-5 s each; placed 3, base 5); at the mutant (line 1159 alone -> 503
   not_available) it FAILs the kind, text and status checks ("the held write answers 503: The shard's group lost
   the write's outcome: an install covered its placement").
-- Mutant (never lands): quest/xapiand/deposed-turn-held-mutant-f1-install 79d076346 (2e44bd1d3 with shard_group.cc:1159
-  alone reverted to the 503 not_available).
+- Mutants (never land), each 2e44bd1d3 with one site reverted: -mutant-f1-install 79d076346 (shard_group.cc:1159, the
+  compacted mapping, back to the 503 not_available), -mutant-f1-deadline 8fed9640c (the task::cancelled mapping
+  removed), -mutant-f2b 9cbd91afd (placed_in_turn arms no deadline, as cd107ff30). The host-binary A2 jobs share the
+  slot's build/ with the two --build mutant jobs; the A2 reruns were queued first (FIFO in the slot), so they run at
+  d541b3's fix binary: check their log's binary if one fails like a mutant.
 - CASE install (tests/test_deposed_turn.py) now asserts its own reason only, "its deadline passed" (the node is
   stopped past the write's 8 s bound, so the deadline fires at SIGCONT, rounds before an install); unknown_outcome
   takes one reason. pool-shutdown.md's Tests names the new test; its install row (and this table) say the next
@@ -75,18 +78,21 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 | Criterion | Evidence |
 |---|---|
 | A1 [artifact] | docs/mechanisms/pool-shutdown.md "A deposed turn holder" (the wait's four ends, the stop, the class's other waits with verdicts); this journal's Doing (seed 150 sub-stage proof; the lost-quorum member, F2; round 4's two sweeps) and its lifecycle table |
-| A2 | 270102-004716-f0ad9d (F1: tests/test_deposed_turn_install.cc at the fix, Debug+ASSERTS+TSan build 270102-004712-a54746: the install's 504 "an install covered its placement", no Retry-After); fails-without 270102-004720-de827d (mutant-f1-install 79d076346: shard_group.cc:1159 alone back to 503); 270102-004837-942b92 (CASE install at the fix: 504 "its deadline passed", its own reason); 270102-004842-363725 (CASE lost_quorum at the fix, F2); fails-without 270101-153313-5c6a7f (lost_quorum at mutant-f2 cd107ff30) |
+| A2 | 270102-004716-f0ad9d (F1: tests/test_deposed_turn_install.cc at the fix, Debug+ASSERTS+TSan build 270102-004712-a54746: the install's 504 "an install covered its placement", no Retry-After); fails-without 270102-004720-de827d (mutant-f1-install 79d076346: shard_group.cc:1159 alone back to 503); 270102-004837-942b92 (CASE install at the fix: 504 "its deadline passed", its own reason); 270102-004842-363725 (CASE lost_quorum at the fix, F2); fails-without 270102-005011-8544cb (lost_quorum at mutant-f2b 9cbd91afd: no deadline armed) and 270102-005015-62dd7d (lost_quorum at mutant-f1-deadline 8fed9640c: the cancelled mapping removed) |
 | A3 | TSan (D251 options), build 270102-004712-a54746; units 25x, 4 stalled at once, strict: 270102-004738-3e55d3 270102-004741-e7dc2a (test_deposed_turn_install 13+12x), 270102-004743-379724 (test_pool_name), 270102-004746-3a4d7e (test_pool_size), 270102-004750-fc7474 (test_shard_group), test_pool 4+4+4+4+4+4+1: 270102-004753-69c315 270102-004756-02531b 270102-004759-cc933e 270102-004802-cc48b7 270102-004805-0a62b5 270102-004808-74f9f8 270102-004811-bcc3f8; CASE install 13+12x 270102-004815-899d62 270102-004818-fc10e1; CASE lost_quorum 13+12x 270102-004821-305052 270102-004824-a0ae7a; CASE random 9+8+8x seeds 1-3 270102-004827-87124b 270102-004830-80ecc6 270102-004833-c892be |
 | A4 | gate_faults.py sigstop, --budget 14, host 270101-214354-d541b3: 270101-214407-213959 (146-148), 270101-214411-4e86b4 (149-151), 270101-214416-a8de36 (1-4), 270101-214420-bd9593 (5-8), 270101-214424-dda11b (9-12), 270101-214429-8cde79 (13-16), 270101-214433-d71171 (17-20), 270101-214437-e69002 (21-24) |
 | A5 [ci] | CI at the pushed head |
 
 Per finding, for the lead: F1=270102-004716-f0ad9d (the install's own test at the fix), fails-without 270102-004720-de827d (mutant
 79d076346, line 1159 alone), plus the TSan shards 270102-004738-3e55d3 270102-004741-e7dc2a; F2 = 270102-004842-363725 (CASE lost_quorum) + the
-TSan lost_quorum shards, fails-without 270101-153313-5c6a7f.
+TSan lost_quorum shards, fails-without 270102-005011-8544cb; the deadline's mapping, fails-without 270102-005015-62dd7d.
 
 Superseded by 2e44bd1d3 (its inputs name tests/**, or tests/test_deposed_turn.py, which this round changed): the
 round-4 A3 jobs 270101-214215-2fe5f3 .. -214350-0f58cf and A2's 270101-214359-425fec, -214403-60fe60 (both passed at
-32db2ef85), and mutant-f1's 270101-153307-64e26f (it failed on the cancel site, not the install's: F1). Examined in
+32db2ef85), and the fails-without 270101-153307-64e26f (mutant-f1, both mappings: failed on the cancel site, not the
+install's), 270101-153313-5c6a7f (mutant-f2 cd107ff30) and 270101-104953-7bfee0 (the old strata pin: at today's code
+the deadline ends that wait, so the pin alone is no longer a mutant of the fix), replaced by mutants at 2e44bd1d3's
+code, one site each: 79d076346 (install), 8fed9640c (cancelled), 9cbd91afd (deadline armed). Examined in
 round 4, failed at 2c992a642 (cause 1 or 2, history file): 270101-185531-35ece5, -185532-134aeb, -185532-fe7320,
 -185534-84bc3c, and 270101-185551-c53365 (its 30-minute hold); the master probe 270101-214529-8afc3c.
 
