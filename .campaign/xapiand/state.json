@@ -77939,6 +77939,40 @@
       "updated": "2026-12-06T22:23:38",
       "worktree": ""
     },
+    "traceback-frame-on-stack": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:CI",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "traceback.cc",
+        "traceback.h",
+        "test/**",
+        "CMakeLists.txt",
+        "docs/**",
+        "ARCHITECTURE.md",
+        "CHANGELOG.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": "../traceback",
+      "risk": "high",
+      "status": "planned",
+      "title": "The SIGUSR2 stack walk reads only frames on the interrupted thread's stack",
+      "updated": "2027-01-01T20:03:25"
+    },
     "traceback-name-race": {
       "accepted": {
         "correctness": {
