@@ -78339,7 +78339,38 @@
       "worktree": "../traceback-wt/xapiand/traceback-name-race"
     },
     "traceback-thread-exit": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2027-01-01T23:40:50",
+          "base": "8a66463586315cebb38c9d4507aab7976dd56255",
+          "blobs": {
+            "ARCHITECTURE.md": "100644:003cfe5805f3ee36a9c0a9f0535364d0c4782dd4",
+            "CHANGELOG.md": "100644:97a03979fa34945b3d7045f828eb472edacab258",
+            "CMakeLists.txt": "100644:259b68c2720b052578fff08cac86202d63b156a1",
+            "docs/API.md": "100644:349f2873d10483b1fbef20462ca42cdddfeca9a8",
+            "test/exit_test.cc": "100644:3f00fa55df28f542dd149d85b5f20057f4c84029",
+            "traceback.cc": "100644:37256c279b53b865a67eb21f5ff1dc870c8e4eca",
+            "traceback.h": "100644:d40ee9333fc11006dbd993718b0d88ad8c4b246b"
+          },
+          "by": "review",
+          "commit": "8443c5d14f8a41016c885e28aa383b49fbace6e8",
+          "criteria": "52e3274b071a4832",
+          "diffs": {
+            "ARCHITECTURE.md": "d94a14a6a01b9c54",
+            "CHANGELOG.md": "d135d41a77359e8b",
+            "CMakeLists.txt": "2638d0e80f804c03",
+            "docs/API.md": "58be431474dd0ca6",
+            "test/exit_test.cc": "1034cdc1f62bd900",
+            "traceback.cc": "d561f6f17c065310",
+            "traceback.h": "7416d04d237113e3"
+          },
+          "findings": {},
+          "note": "",
+          "review": "f937e97ee5a1336c444aa45a53a038f62379993e",
+          "reviewed": "8443c5d14f8a41016c885e28aa383b49fbace6e8",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "8a66463586315cebb38c9d4507aab7976dd56255",
       "branch": "quest/xapiand/traceback-thread-exit",
@@ -78373,7 +78404,7 @@
       "risk": "high",
       "status": "review",
       "title": "A registered thread leaves traceback's registry when it exits, never signaled after",
-      "updated": "2027-01-01T22:30:17",
+      "updated": "2027-01-01T23:40:50",
       "worktree": "../traceback-wt/xapiand/traceback-thread-exit"
     },
     "track-c": {
