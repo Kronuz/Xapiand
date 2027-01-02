@@ -56740,7 +56740,7 @@
       "risk": "high",
       "status": "active",
       "title": "cluster_parity_parts never crashes",
-      "updated": "2027-01-01T20:04:14",
+      "updated": "2027-01-01T21:37:20",
       "worktree": "../Xapiand-wt/xapiand/parity-parts-segfault"
     },
     "parity-rows": {
