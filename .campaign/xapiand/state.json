@@ -78259,6 +78259,8 @@
     "traceback-thread-exit": {
       "accepted": {},
       "after": [],
+      "base": "8a66463586315cebb38c9d4507aab7976dd56255",
+      "branch": "quest/xapiand/traceback-thread-exit",
       "checks": [
         {
           "cmd": "ci:CI",
@@ -78277,6 +78279,7 @@
         "ARCHITECTURE.md",
         "CHANGELOG.md"
       ],
+      "journal": "../Xapiand-wt/xapiand/traceback-thread-exit",
       "landed": [],
       "lenses": [
         "correctness"
@@ -78286,9 +78289,10 @@
       "provides": [],
       "repo": "../traceback",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "A registered thread leaves traceback's registry when it exits, never signaled after",
-      "updated": "2027-01-01T22:00:56"
+      "updated": "2027-01-01T22:01:34",
+      "worktree": "../traceback-wt/xapiand/traceback-thread-exit"
     },
     "track-c": {
       "accepted": {},
