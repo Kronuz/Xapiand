@@ -77974,9 +77974,9 @@
       "provides": [],
       "repo": "../traceback",
       "risk": "high",
-      "status": "active",
+      "status": "review",
       "title": "The SIGUSR2 stack walk reads only frames on the interrupted thread's stack",
-      "updated": "2027-01-01T20:03:43",
+      "updated": "2027-01-01T20:19:43",
       "worktree": "../traceback-wt/xapiand/traceback-frame-on-stack"
     },
     "traceback-name-race": {
