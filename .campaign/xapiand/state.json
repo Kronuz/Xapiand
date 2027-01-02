@@ -23061,6 +23061,19 @@
         ]
       },
       "text": "set timers-armed-off-loop: unlocks frees src/engine/host_asio.h, src/engine/host.h, src/database/index_delete.cc, src/database/index_delete.h, tests/test_index_delete.cc, tests/test_index_delete_node.cc, tests/test_host_timers*, docs/mechanisms/host-timers.md for timers-armed-off-loop"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T22:24:55",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T22:24:55",
+      "by": "campaign campaign-v3, xapiand",
+      "closed": "noted; campaign-v3 installs it (the dotfiles submodule), not the lead",
+      "id": "msg-1797",
+      "notice": "skill landed eff9e2d7dcc1705271989b2e7c3d1c71db5241b4",
+      "text": "campaign skill: 1 commit landed on agent-campaign's main, not installed here yet: agent-campaign:eff9e2d campaign: land harness-job-race (#108)"
     }
   ],
   "pins": [
