@@ -49798,6 +49798,8 @@
       "after": [
         "retired-segments-linger"
       ],
+      "base": "0bdcb1ba5ec1ba6f40fe28ed76f77a6c37214810",
+      "branch": "quest/xapiand/loads-settle-merges",
       "checks": [
         {
           "cmd": "cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4",
@@ -49818,11 +49820,13 @@
       "milestone": "first-release",
       "needs": [],
       "provides": [],
+      "reason": "started by force: speed-floor is blocked until cluster-gate and now lands after loads-settle-merges (its gate run needs settled loads); no one edits harness/bench meanwhile",
       "repo": ".",
       "risk": "low",
-      "status": "planned",
+      "status": "active",
       "title": "Speed harness loads settle strata's merges and check the load state",
-      "updated": "2027-01-01T18:13:46"
+      "updated": "2027-01-01T18:13:55",
+      "worktree": "../Xapiand-wt/xapiand/loads-settle-merges"
     },
     "log-full-turn": {
       "accepted": {
