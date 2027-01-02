@@ -77547,7 +77547,7 @@
         "tests/test_index_delete.cc",
         "tests/test_index_delete_node.cc",
         "tests/test_host_timers*",
-        "docs/mechanisms/*"
+        "docs/mechanisms/host-timers.md"
       ],
       "landed": [],
       "lenses": [
@@ -77560,7 +77560,7 @@
       "risk": "high",
       "status": "planned",
       "title": "A host timer armed or cancelled off its loop's thread runs on the loop",
-      "updated": "2027-01-01T21:47:36"
+      "updated": "2027-01-01T21:48:26"
     },
     "tls-watch-cancel": {
       "accepted": {
