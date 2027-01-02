@@ -1,6 +1,6 @@
 # deposed-turn-held: journal
 
-State: evidence round at 07e5092d5 (lead: A3's stress loop keeps only a passing run's log; 16 GB per pool shard before)
+State: waiting on jobs (evidence round at 07e5092d5; ids follow) 270101-185528-537b69 270101-185529-87aca8 270101-185530-bf1214 270101-185531-f5b867 270101-185531-35ece5 270101-185532-134aeb 270101-185532-fe7320 270101-185533-ac92fc 270101-185534-84bc3c 270101-185534-0b89a2 270101-185551-c53365 (A3 TSan, rerun at the stress-loop cleanup; A2's and A4's jobs stand)
 Quest: .campaign/xapiand/quests/deposed-turn-held.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
