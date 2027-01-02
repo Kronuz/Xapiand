@@ -1,6 +1,6 @@
 # compat-xapiand: journal
 
-State: waiting on jobs (evidence round at 530b3bccd; ids follow) 270101-183235-b52b67 270101-183247-ea1210 270101-183254-1a650d
+State: evidence round at 46c65d099
 Quest: .campaign/xapiand/quests/compat-xapiand.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -9,27 +9,28 @@ round at <sha>, waiting on jobs <ids>, ready for review, fixing <findings>, bloc
 
 ## Doing
 
-- Round 1 (530b3bccd): A3. tests/test_routing_golden.cc (auto-registered by the tests/test_*.cc glob) pins
-  ID_BUCKETS, MAX_NUMERIC_ID, the Q prefix, FNV-1a 64 (three full hashes), numeric_id, id_bucket, bucket_shard and
-  id_shard for n = 1, 2, 3, 5, 1024, next_auto_id, and the raw-id to key paths (numeric_key, Serialize::id for
-  positive/integer/floating/keyword, the guessed id type). Literals come from an independent FNV-1a and
-  contrib/python/xapiand-py/xapiand/sortable.py (generator: ~/.scratch/xapiand/compat-xapiand/golden.py), never
-  from the code. tests/compat/routing_golden.sh [MUTANT] builds and runs it; mutants `no-prefix` (utils.cc
-  key_placement_hash drops the prefix) and `max-excluded` (handler.cc numeric_id refuses MAX_NUMERIC_ID).
+- Round 2 (46c65d099): the round 1 A3 job (270101-183235-b52b67) aborted on `"007"` under a positive id field: Serialize::id reads
+  text as the JSON number it spells (serialize_exact.cc json_number_text), and JSON has no leading zeros, so `"007"`
+  is a ClientError (400), never 7 and never a string id. The golden test now asserts that refusal (CHECK_THROW) for
+  positive and integer id fields, reads `"7"` as 7, and keeps the keyword `"007"` vector.
+- N5 (D254): `errc::unsupported` in src/engine/error.h (read_fate stays `fail`), answered 501 with its reason in
+  src/server/http_utils.h.
+- F4: Data::parse (src/database/data.cc) refuses a header byte other than 0x11 and a locator type past the six as
+  unsupported, naming what it found and what it reads; any other parse failure is `errc::corrupt` ("Data record:
+  corrupt: ..."); an empty string stays a document with no data. Parse never answers an empty record for bytes it
+  cannot read. Test tests/compat/records.cc (fixtures byte for byte, today's writer writes them; refusals; damage),
+  run by tests/compat/records.sh [any-header|not-501], which stages it as tests/test_compat_records.cc until
+  CMakeLists.txt adds tests/compat (Blocked on 1).
 
 ## Next
 
-1. F4 Data record (data.h/.cc): header byte 0x11 is version 1; another header byte or a locator type outside the
-   six throws the unsupported error; any other parse failure a named corrupt error; parse never clears the
-   locators. Before the code: audit every `Data{...}`/`Data(...)` site for what a throw does there. Sites outside
-   the set: shard_group.cc:158, :184, :492 (apply path: an unsupported there must fence, F8), shard.cc:299, :475,
-   :1244, :1262. In the set: handler.cc (GET, dump, rebuild, patch paths). Needs the Blocked-on error kind first.
-2. N5: the unsupported error kind and its one HTTP status (Blocked on, item 2), mapped in http_utils.h.
-3. F13: `_ngram: true` answers 400 (schema/feed.cc:183-190), and D203 Q1's markers: a value-encoding version and
-   a version per analyzer (tokenizer, stemmer, stopword list) in the index's schema metadata, generalizing D137's
-   stopword fingerprint (src/stopper.cc:181-194). Tests in tests/compat/ once item 1 of Blocked on lands.
-4. F8 Xapiand side: command.cc's unknown version/kind throw unsupported, not errc::corrupt (N8: version at byte 1,
+1. Submit round 2's evidence: A3 golden at the new head; A1 records.sh plus mutants any-header and not-501.
+2. F13: `_ngram: true` answers 400 (schema/feed.cc:183-190 reads the stored flag; the 400 is for requests), and
+   D203 Q1's markers: a value-encoding version and a version per analyzer (tokenizer, stemmer, stopword list) in the
+   index's schema metadata, generalizing D137's stopword fingerprint (src/stopper.cc:181-194).
+3. F8 Xapiand side: command.cc's unknown version/kind throw unsupported, not errc::corrupt (N8: version at byte 1,
    kind at 0); `corrupt` stays for bad v1 bytes. Test: a v2 shard command fences, applied index unchanged.
+4. F4's T2 half: a future header and a future locator type answer 501 through GET (needs a way to store the bytes).
 5. F7: src/cluster/levels.h (max_level, write_level = 1), cluster record v3 with the level (tokens.{h,cc}, W2),
    admission record format byte plus both levels (membership_admission.{h,cc}), the raise in membership_root.cc,
    seen_level node-state file, refusals on the five paths; unit test that every command writing N writes D;
@@ -40,27 +41,33 @@ round at <sha>, waiting on jobs <ids>, ready for review, fixing <findings>, bloc
 
 ## Blocked on
 
-Lead, file set (nothing here blocks round 1):
+Lead, file set:
 
-1. Test registration for tests/compat/ (needed from Next 1 on). CMakeLists.txt diff, after tests/cluster:
+1. Test registration for tests/compat/. CMakeLists.txt diff, after tests/cluster:
    ```
     		# The cluster's tests (src/cluster) need consensus's transport, hence OpenSSL 3.
     		add_subdirectory(tests/cluster)
    +		# The compatibility fixtures and refusal tests (docs/design/compatibility.md, T1 and T2).
    +		add_subdirectory(tests/compat)
    ```
-   tests/compat/CMakeLists.txt (in the set) then registers its tests as tests/cluster's does.
-2. N5's error kind lives in src/engine/error.h (not in the set). Diff:
+   tests/compat/CMakeLists.txt (in the set) then registers its tests as tests/cluster's does, and records.sh drops
+   its staging line. Until then records.sh stages the test in the job's slot.
+2. F4's write-path sites in src/database/shard.cc (outside the set until deposed-turn-held lands). Audit of every
+   Data site: the handler's (GET, dump, rebuild, patch, info) and search_views.cc's answer the throw through
+   catch_http_errors, 501 or 500, never an empty document; shard_group.cc's apply sites (place_stored, stored_type,
+   the version stamp) throw into the apply loop as command.cc's corrupt throws already do (F8 fences both; today
+   an unknown header there rewrote the record with only the placed locators, emptying it). shard.cc's
+   finalise_write, names_stored, stage_blobs and issue_id parse the caller's new record: a production record is
+   always this build's Data, but engine-level tests write opaque bytes ("a", "d") through ShardEndpoint
+   (test_cheap_reopen, test_aggregation_shards, maybe more), which now answer unsupported. Recommendation: those
+   four treat bytes that are not a Data record as opaque, as today. Diff (shard.cc, plus a helper in data.h):
    ```
-    	corrupt,           // the stored data failed its integrity checks
-   +	unsupported,       // a known format at a version or kind this build does not read; never damage (compatibility.md D1)
+   +// Whether `bytes` are a Data record to read: empty bytes and opaque engine data are not (compatibility.md, F4).
+   +inline bool is_data_record(std::string_view bytes) noexcept { return !bytes.empty() && bytes.front() == DATABASE_DATA_HEADER_MAGIC; }
    ```
-   plus `case errc::unsupported: return "unsupported";` in to_string; read_fate keeps the default `fail` (not
-   close_fail: the shard is sound, the bytes are newer). Recommendation for its one status (user-visible, so
-   yours): 501 Not Implemented, with the format, version found and window read in the body. Alternatives: 500
-   (reads as a server bug), 422 (reads as the client's fault).
-3. F4's throw reaches shard_group.cc and shard.cc (Next 1); those join the set, or their catch sites stay as they
-   are if the audit shows the throw already fences there.
+   and in shard.cc `finalise_write`, `names_stored`, `stage_blobs`, `issue_id`: return their "nothing to do"
+   answer when `!is_data_record(bytes)`. Alternative: the tests write Data records (outside the set too).
+   Branch CI (the full ctest) names the tests this breaks.
 
 ## Evidence
 
@@ -82,3 +89,12 @@ Lead, file set (nothing here blocks round 1):
 - The vectors key both paths an id takes: a typed id field (numeric_key, Serialize::id) and the guessed type of an
   index with no id type yet (get_prefixed_term_id's branch, restated in guessed_key).
 - No full suite this round: it runs once at the end (A4), per targeted-tests-while-iterating.
+- `"007"` under a numeric id field is refused (ClientError, 400), the code's answer today: the golden test freezes it
+  rather than reading it as 7 or as a keyword. Open for the lead (user-visible, not changed here): the typed lookup
+  path (handler.cc get_prefixed_term_id, `Cast::cast` then Serialize::id) reads `"007"` as 7 through strtoull, so a
+  GET of /idx/007 on a positive-id index finds document 7 while a PUT of it is refused. A local probe of both
+  paths also showed `"+7"` and `"07"` cast to 7, and `"0x7"` to 7.0 under a floating id (strtod's hex).
+- Data record damage is `errc::corrupt` (the design's named corrupt error), so note_failure marks the shard stale
+  and a reopen follows; a newer record is `errc::unsupported`, read_fate `fail`, with the shard untouched.
+- Until CMakeLists.txt registers tests/compat, a compat test's runner copies it to tests/test_compat_*.cc in the
+  job's slot, which the tests/test_*.cc glob registers; the copy never lands.
