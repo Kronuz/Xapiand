@@ -1,6 +1,6 @@
 # traceback-thread-exit: journal
 
-State: evidence round at 8443c5d
+State: waiting on jobs (evidence round at 8443c5d; ids follow) 270101-232637-25b924 270101-232641-31efdd 270101-232645-0eddd4 270101-232656-603330 270101-232701-a9ba73 270101-232706-14bfaf 270101-232711-ee3d86
 Quest: .campaign/xapiand/quests/traceback-thread-exit.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -72,30 +72,49 @@ round at <sha>, waiting on jobs <ids>, ready for review, fixing <findings>, bloc
 
 ## Next
 
-1. Read round 1's jobs (Evidence) and CI runs 53248231142 (eb49f18, Linux A1 rows) and 53248236299
-   (Linux mutant, must fail in traceback_exit); on a pass, set ready for review.
+1. Read round 2's jobs (Evidence) and CI: quest branch not pushed (see Blocked on); F1's Linux mutant
+   CI on quest/xapiand/traceback-thread-exit-mutant-f1 (bb17e05) must fail in traceback_exit (key
+   destructor, first registration) and/or traceback_exit_main. On a pass, set ready for review.
 2. Tell Detent's lead the traceback commit once it lands (quest Contracts); the lead moves Xapiand's pin.
 
 ## Blocked on
 
-Nothing.
+- Not pushed (lead): the quest branch (8443c5d) and the Linux mutant branch: their CI runs at the
+  superseded round 1 (53248231142 at eb49f18, 53248236299) are still queued, and a push would cancel
+  them. Both are stale: push quest/xapiand/traceback-thread-exit, and for a Linux no-drain
+  fails-without move quest/xapiand/traceback-thread-exit-mutant to mutant/traceback-thread-exit/no-drain-r2
+  (b48893c, local branch). Round 1's 53248231142 also failed linux-asan-ubsan at exit_test.cc:399 (ASan
+  fake stack; fixed in 8443c5d).
 
 ## Evidence
 
-Jobs prove criteria by their tags (`--for A1`); paste `campaign brief`'s generated table here.
-Write the rows of [artifact], [decision] and [manual] criteria (a `path`, a decision id, who
-checked what). A row cites only what proves its criterion: every job it names passed at the code,
-or is a fails-without result that still holds; a proof job still running stays in its row, where
-`land` waits for it. Name the other jobs you examined, failures included, below the table (`campaign brief`
-lists failed jobs no journal names), and answer each message by its id (msg-N).
+Jobs prove criteria by their tags (`--for A1`). A row cites only what proves its criterion.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | macOS: 270101-222648-b89e65 (RelWithDebInfo ctest + exit test 200x), 270101-222652-d660aa (ASan+UBSan, 30x), 270101-222656-7035cb (TSan, 30x); fails-without 270101-222721-9307ca (no-drain traceback:7f63377), 270101-222724-e8f49a (no-guard traceback:8c9e82a); Linux (plain, ASan+UBSan, TSan, FreeBSD): CI run 53248231142 at eb49f18; Linux fails-without: CI run 53248236299 on quest/xapiand/traceback-thread-exit-mutant (no-drain traceback:7f63377) |
-| A2 | 270101-222648-b89e65, 270101-222652-d660aa, 270101-222656-7035cb (exit_test.cc test_deregister_then_exit, test_registered_by_another); contract stated in traceback.h register_thread/deregister_thread |
-| A3 | 270101-222648-b89e65, 270101-222652-d660aa, 270101-222656-7035cb (test_registers_twice, test_reused_pthread, test_reused_pthread_stale_slot); fails-without 270101-222728-e2e030 (no-replace traceback:bc6d250) |
-| A4 | [artifact] ARCHITECTURE.md "Slot lifetime" (traceback:eb49f18) |
-| A5 | CI at the landed commit (run 53248231142 at eb49f18 pending) |
+| A1 | macOS at 8443c5d: 270101-232637-25b924 (RelWithDebInfo ctest + exit test and main-exit 200x), 270101-232641-31efdd (ASan+UBSan, detect_stack_use_after_return=1, 30x), 270101-232645-0eddd4 (TSan, 30x); fails-without 270101-232656-603330 (F1: f1-thread-local-hook bb17e05), 270101-232701-a9ba73 (no-drain-r2 b48893c), 270101-232706-14bfaf (no-hook 3d935ee); Linux/FreeBSD: CI at 8443c5d (not pushed yet); Linux F1 fails-without: CI on quest/xapiand/traceback-thread-exit-mutant-f1 (bb17e05) |
+| A2 | 270101-232637-25b924, 270101-232641-31efdd, 270101-232645-0eddd4 (test_deregister_then_exit, test_registered_by_another); contract in traceback.h register_thread/deregister_thread |
+| A3 | 270101-232637-25b924, 270101-232641-31efdd, 270101-232645-0eddd4 (test_registers_twice, test_reused_pthread, test_reused_pthread_stale_slot); fails-without 270101-232711-ee3d86 (no-replace-r2 18605fa) |
+| A4 | [artifact] ARCHITECTURE.md "Slot lifetime" (traceback:8443c5d, with the exit-time table) |
+| A5 | CI at the landed commit (8443c5d not pushed yet) |
+
+Examined, not cited: round 1 at eb49f18 (superseded by 8443c5d): 270101-222648-b89e65 passed; 270101-222652-d660aa,
+270101-222656-7035cb queued; fails-without 270101-222721-9307ca, 270101-222724-e8f49a, 270101-222728-e2e030
+passed (failed as mutants). Review probe 270101-225432-cb1a18 failed (S5 = F1, the finding this round fixes).
+
+### Review findings (correctness, CHANGES at eb49f18)
+
+- F1 (blocking) fixed in 8443c5d. Confirming job: F1=270101-232637-25b924 (passes at the fix) with
+  fails-without 270101-232656-603330 (mutant f1-thread-local-hook bb17e05 fails at the F1 case).
+  Class: a self-registered thread's slot is freed before its descriptor. Sites, one value check each in
+  test_registers_while_exiting / main-exit: thread_local dtor again (F1), thread_local dtor first (S4),
+  key dtor again, key dtor first (missed by a thread_local guard on glibc), main's pthread_exit
+  (traceback_exit_main), last key round (ruled out in traceback.h, not testable).
+- N1 (main, workpool/threadpool set_thread_name frees the old name before the slot is replaced): left,
+  outside this file set (workpool/threadpool); the lead's hunt.md row.
+- N2 (sched_yield spin can livelock a SCHED_FIFO exiter): left; no user runs real-time threads, a pin
+  spans one non-blocking syscall, and a test needs RT privileges. Hunt row if wanted.
+- Review "Not run", main pthread_exit on glibc: now tested (traceback_exit_main), freed by the key hook.
 
 ## Result
 
@@ -117,3 +136,12 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 - The test oracle is a before_kill seam inside the pin (TRACEBACK_TEST_SEAMS), checked against a test
   thread_local marker destroyed after the guard: it catches a signal to a gone thread on macOS too,
   where pthread_kill answers ESRCH instead of faulting.
+- F1's fix is a pthread key destructor hook, not the review's "exited" flag on the thread_local guard:
+  the flag fixes F1 but leaves the same class open on glibc (a first registration from a key destructor
+  builds a thread_local nobody destroys; main's pthread_exit runs no TLS destructors). The key re-arms
+  on every self-registration, so no flag or state is added; the lifecycle is round 1's (registered ->
+  freed at exit or deregister), with the exit-time table in ARCHITECTURE.md. Not blocked for a design
+  check: the hook is replaced, no new state. Limit: a registration in the last destructor round or after
+  it (on macOS, a thread_local first built in a key destructor) is ruled out in traceback.h.
+- Key create/set failure drops a self-registration (as past the cap): no slot without a hook.
+- The test oracle is a marker key gone in the third destructor round, after the hook's first.
