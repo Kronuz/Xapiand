@@ -78341,7 +78341,7 @@
     "traceback-thread-exit": {
       "accepted": {
         "correctness": {
-          "at": "2027-01-01T23:40:50",
+          "at": "2027-01-01T23:55:34",
           "base": "8a66463586315cebb38c9d4507aab7976dd56255",
           "blobs": {
             "ARCHITECTURE.md": "100644:003cfe5805f3ee36a9c0a9f0535364d0c4782dd4",
@@ -78366,7 +78366,7 @@
           },
           "findings": {},
           "note": "",
-          "review": "f937e97ee5a1336c444aa45a53a038f62379993e",
+          "review": "f0918e4ddbd92077f870c28a806c9dd2bc198e7f",
           "reviewed": "8443c5d14f8a41016c885e28aa383b49fbace6e8",
           "verdict": "APPROVE"
         }
@@ -78404,7 +78404,7 @@
       "risk": "high",
       "status": "review",
       "title": "A registered thread leaves traceback's registry when it exits, never signaled after",
-      "updated": "2027-01-01T23:40:50",
+      "updated": "2027-01-01T23:55:34",
       "worktree": "../traceback-wt/xapiand/traceback-thread-exit"
     },
     "track-c": {

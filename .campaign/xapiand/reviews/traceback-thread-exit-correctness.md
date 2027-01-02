@@ -235,3 +235,14 @@ Scripts are in `.scratch/xapiand/review-traceback-thread-exit-correctness/`: `ex
     270101-233612-09feb3. The last is the retired round-1 probe; it is expected to fail S1 for the oracle
     reason in item 2 and is not evidence.
 - The TSan run of exit_probe_r2 (job 270101-233608-cf6f67 only).
+
+### Probe jobs (ended after the above was written)
+
+My three probe jobs ended after I wrote the sections above. They leave the verdict as it is.
+
+- 270101-233604-4c7636 (plain r2 probe): done, exit 0. It matches item 1.
+- 270101-233608-cf6f67 (TSan r2 probe): exit 1. Every required scenario passed (0 failed), and main-pthread-exit passed. The exit 1 comes from main-return, and I root-caused it to the probe, not to traceback.
+  - TSan's 3 warnings are all races on the probe's own globals (`live`, `live_mutex`). Static destructors destroy them while the probe's detached main-return dumper is still inside the before_kill seam. traceback appears only as the seam's caller.
+  - The INFO row "thread_local first built in a key dtor" reported 5 signals to gone threads but left no slot. Only the thread a slot names can free it (the CAS from `pthread_self()`), and the release waits out the pins. So each of those signals reached a live thread, and the marker's "gone" was premature under TSan in that case.
+  - That case is informational and outside the header's promise.
+- 270101-233612-09feb3 (retired round-1 probe): failed S1 with 5 gone kills. That is the thread_local-oracle artifact from item 2, as expected.
