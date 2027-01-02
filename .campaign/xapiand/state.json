@@ -23115,6 +23115,21 @@
         "todo": "03b8a10a"
       },
       "text": "to do, critical path first:\ntodo: review compat-xapiand (its journal says waiting on jobs (evidence round at 46c65d099; ids follow) 270101-213816-e7d4f9 270101-213821-c716fd 270101-213827-7489d3 270101-213833-5cee45 270101-213839-dc3b63 270101-213845-906778; then launch its correctness and durability review; new): `campaign set compat-xapiand status=review`"
+    },
+    {
+      "announced": {
+        "at": "2027-01-02T00:06:25",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-02T00:06:25",
+      "by": "campaign",
+      "closed": "landing once the Linux no-drain mutant CI (quest/xapiand/traceback-thread-exit-mutant-r2, queued) fails as A1 requires",
+      "id": "msg-1801",
+      "settles": {
+        "todo": "f0d8eafb"
+      },
+      "text": "to do, critical path first:\ntodo: land traceback-thread-exit (nothing keeps it from landing; new): `campaign land traceback-thread-exit`"
     }
   ],
   "pins": [
