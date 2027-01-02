@@ -68396,8 +68396,7 @@
     "speed-floor": {
       "accepted": {},
       "after": [
-        "cluster",
-        "loads-settle-merges"
+        "cluster"
       ],
       "base": "7cf321b97777112861ddab7ccc9f53a2ce99b04c",
       "branch": "quest/xapiand/speed-floor",
@@ -68431,7 +68430,7 @@
         "cluster-gate",
         "footprint-regression"
       ],
-      "updated": "2027-01-01T18:13:40",
+      "updated": "2027-01-01T18:19:01",
       "worktree": "../Xapiand-wt/xapiand/speed-floor"
     },
     "split-btree": {
