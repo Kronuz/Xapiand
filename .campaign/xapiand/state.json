@@ -56652,7 +56652,8 @@
       ],
       "consumes": [],
       "files": [
-        "tests/cluster/test_cluster_parity_parts*"
+        "tests/cluster/test_cluster_parity_parts*",
+        "tests/cluster/test_shard_map.cc"
       ],
       "landed": [],
       "lenses": [
@@ -56665,7 +56666,7 @@
       "risk": "high",
       "status": "active",
       "title": "cluster_parity_parts never crashes",
-      "updated": "2027-01-01T17:44:48",
+      "updated": "2027-01-01T18:59:56",
       "worktree": "../Xapiand-wt/xapiand/parity-parts-segfault"
     },
     "parity-rows": {
