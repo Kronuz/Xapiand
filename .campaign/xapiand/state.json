@@ -67702,7 +67702,7 @@
         "include/consensus/driver.h",
         "include/consensus/driver_install.h"
       ],
-      "journal": "../Xapiand-wt/xapiand/snapshot-begin-resend",
+      "journal": "",
       "landed": [
         {
           "at": "2027-01-01T19:14:06",
@@ -67758,8 +67758,8 @@
       "risk": "high",
       "status": "landed",
       "title": "A snapshot flight resends its Begin until Accepted",
-      "updated": "2027-01-01T19:14:11",
-      "worktree": "../consensus-wt/xapiand/snapshot-begin-resend"
+      "updated": "2027-01-01T19:15:52",
+      "worktree": ""
     },
     "sort-cast-not-wrap": {
       "accepted": {},
