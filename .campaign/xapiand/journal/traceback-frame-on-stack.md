@@ -1,6 +1,6 @@
 # traceback-frame-on-stack: journal
 
-State: evidence round at 8a66463
+State: waiting on jobs (evidence round at 8a66463; ids follow) 270101-201746-72b164 270101-201749-2e9fbb 270101-201752-14f6b1 270101-201808-256444 270101-201811-d1398a
 Quest: .campaign/xapiand/quests/traceback-frame-on-stack.md (the lead's; never edit it)
 Code: traceback worktree /Users/kronuz/code/Kronuz/traceback-wt/xapiand/traceback-frame-on-stack,
 branch quest/xapiand/traceback-frame-on-stack.
@@ -30,8 +30,8 @@ branch quest/xapiand/traceback-frame-on-stack.
 
 ## Next
 
-1. Submit round 1 evidence (macOS Release ctest; ASan; TSan with D251 options; two mutants),
-   push the branch for CI (Linux, arm64), then State "waiting on jobs".
+1. When the jobs and CI (pushed at traceback:8a66463) end: fill Evidence, then "ready for review"
+   (correctness review). Tell Detent's and strata's leads the landed commit (quest Contracts).
 
 ## Blocked on
 
@@ -41,8 +41,8 @@ Nothing.
 
 | Criterion | Evidence |
 |---|---|
-| A1 | pending |
-| A2 | pending |
+| A1 | 270101-201746-72b164 (macOS Release ctest), 270101-201808-256444 (ASan), 270101-201811-d1398a (TSan); fails without: 270101-201749-2e9fbb (mincore mutant traceback:b785721) |
+| A2 | 270101-201746-72b164, 270101-201808-256444, 270101-201811-d1398a; Linux + ASan/TSan: CI at traceback:8a66463; fails without: 270101-201752-14f6b1 (registrant mutant traceback:619f2cc) |
 | A3 | ARCHITECTURE.md "Which frames the handler reads" at traceback:0c803a2 |
 | A4 | CI at the landed commit |
 
