@@ -451,6 +451,7 @@ A `[decision]` criterion's evidence names a row's ID here.
 | D251 | 2027-01-01 | Owner: TSan evidence jobs on macOS run with TSAN_OPTIONS ignore_interceptors_accesses=0:ignore_noninstrumented_modules=0 (Linux's defaults): Darwin's defaults hid 30 of 30 races in the tsan-unit-races model (hunt.md:889). | owner | tsan-unit-races |
 | D252 | 2027-01-01 | Owner: FreeBSD CI prints failing tests' output. Already so: freebsd.yml:80 runs ctest --output-on-failure, and run 53055724481's log holds cluster_parity_blob's output (the lead's 'no output' read was wrong, hunt.md corrected); no change. | owner | .github/workflows/freebsd.yml:80 |
 | D253 | 2027-01-01 | Owner, on the lead's defaults: Spotlight excludes the build and .deps directories (the owner applies it: a system setting); token-join-multicast's S2 stays in hunt.md (outside the trusted-cluster model); ASan unit-test flakes keep their hunt rows and failed jobs are rerun, no burn-down quest before the release. | owner | this conversation |
+| D254 | 2027-01-01 | Lead (owner may overrule): N5's one named error is `errc::unsupported`, status 501 Not Implemented: an index, record or level this build cannot serve is the server lacking a capability, not a malformed request (400 stays for requests the server refuses: `_ngram: true`, unknown URL parameters, D203 Q3/Q6). Fixed before the release so it never changes. | lead | compat-xapiand; docs/design/compatibility.md N5 |
 
 ## Pending owner
 

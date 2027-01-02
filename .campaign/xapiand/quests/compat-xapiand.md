@@ -20,6 +20,9 @@ Consumes compat-strata's windows and Detent's journal-compat (R1) and consensus-
 
 ## Decisions
 
+- Lead, 2027-01-01 (D254): N5's error is `errc::unsupported`, 501; src/engine/error.h joins the set. src/database/shard*.cc and
+  CMakeLists.txt join when deposed-turn-held lands.
+
 - Lead, 2027-01-01: started with a narrowed set: CMakeLists.txt (held by deposed-turn-held), src/server/search_views.cc
   and docs/design/cluster-release.md (held by replica-missing-prefix) join it when those land; until then, write what
   they need (test registration, the URL-parameter 400 in the views, the docs row) under Blocked on with the diff.
