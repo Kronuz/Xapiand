@@ -22984,6 +22984,21 @@
         "todo": "5da93891"
       },
       "text": "to do, critical path first:\ntodo: land snapshot-begin-resend (nothing keeps it from landing; new): `campaign land snapshot-begin-resend`"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T19:34:55",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T19:34:55",
+      "by": "campaign",
+      "closed": "not ready for review: round 1 covers only A3 (routing golden); A1, A2, A4 and the rest (F4, N5, Q1/F13) are still to build; the next contributor round starts when its jobs end",
+      "id": "msg-1792",
+      "settles": {
+        "todo": "834e9bd0"
+      },
+      "text": "to do, critical path first:\ntodo: review compat-xapiand (its journal says waiting on jobs (evidence round at 530b3bccd; ids follow) 270101-183235-b52b67 270101-183247-ea1210 270101-183254-1a650d; then launch its correctness and durability review; new): `campaign set compat-xapiand status=review`"
     }
   ],
   "pins": [
