@@ -49809,7 +49809,7 @@
       "consumes": [],
       "files": [
         "harness/systems.py",
-        "harness/**/*.sh",
+        "harness/bench/**",
         "docs/perf/retired-segments-linger/**",
         "docs/perf/loads-settle-merges*"
       ],
@@ -49822,7 +49822,7 @@
       "risk": "low",
       "status": "planned",
       "title": "Speed harness loads settle strata's merges and check the load state",
-      "updated": "2027-01-01T18:13:04"
+      "updated": "2027-01-01T18:13:46"
     },
     "log-full-turn": {
       "accepted": {
