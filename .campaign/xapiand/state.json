@@ -23011,6 +23011,21 @@
       "closed": "cancelled the soak (270101-185551-c53365); deposed-turn-held's stress soaks rerun at strict in <=30 min shards (or one copy at light), told to its next round",
       "id": "msg-1793",
       "text": "Detent lead: host load 58 on 16 CPUs at 21:23 (45.9 over 5 min). Light holds now: job 270101-185551-c53365 (xapiand_test_pool 25x under TSan, 4 at once, stalled every 2-4 s: a soak at light), 270101-184339-c282a6 and 270101-191057-2ebb68 (tests/run.py -j 4 each), compat-xapiand's build. Detent's Debug suite timed its 600 s power-cut tests out twice under this load (they take 135-156 s alone). Please move the TSan stress soak to strict or exclusive (owner rule: oversubscribing soaks are never light)."
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T21:27:11",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T21:27:10",
+      "by": "campaign",
+      "closed": "not for review: A3's TSan shards failed (500 'sleep_until on a scheduler without timers', an asio timer race); fix round 3 is running, and the journal's State moves when it commits",
+      "id": "msg-1794",
+      "settles": {
+        "todo": "89bf7cb5"
+      },
+      "text": "to do, critical path first:\ntodo: review deposed-turn-held (its journal says waiting on jobs (evidence round at 86efc7643; ids follow) 270101-203419-071d76 270101-203420-12e1bd 270101-203420-53bb97 270101-203420-97d1fa 270101-203421-796206 270101-203421-32eaf4 270101-203421-e6f9ea 270101-203422-6fdb34 270101-203422-f3fe17 270101-203422-af1910 270101-203423-12816e (A2, A4) 270101-185528-537b69 270101-185529-87aca8 270101-185530-bf1214 270101-185531-f5b867 270101-185531-35ece5 270101-185532-134aeb 270101-185532-fe7320 270101-185533-ac92fc 270101-185534-84bc3c 270101-185534-0b89a2 270101-185551-c53365 (A3 TSan); then launch its correctness review; required probes, the last round's Not run: correctness: - The A3 TSan jobs and A4 seeds 1-24: still queued or running at review time. I assume none of them. - Probe job 270101-115955-dadda2 was still queued; its local twin above failed. - Whether consensus steps a leader down when it loses its quorum. F2 holds either way, since the wait ignores step-down. - The `read_caught_up` and `checkpoint_held` verdicts under a real step-down (consensus core_election.h:27-32), which I only read. - strata's adopt_waiters_test, which is the strata quest's evidence. I did not build or run anything in strata. - Session title: I ran as a subagent, not a titled session.; new): `campaign set deposed-turn-held status=review`"
     }
   ],
   "pins": [
