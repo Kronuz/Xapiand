@@ -1,6 +1,6 @@
 # compat-xapiand: journal
 
-State: evidence round at 530b3bccd
+State: waiting on jobs (evidence round at 530b3bccd; ids follow) 270101-183235-b52b67 270101-183247-ea1210 270101-183254-1a650d
 Quest: .campaign/xapiand/quests/compat-xapiand.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -68,7 +68,7 @@ Lead, file set (nothing here blocks round 1):
 |---|---|
 | A1 | <no evidence yet> |
 | A2 | <no evidence yet> |
-| A3 | pending: ids follow |
+| A3 | 270101-183235-b52b67 (test_routing_golden, pending); fails-without 270101-183247-ea1210 (no-prefix), 270101-183254-1a650d (max-excluded), pending |
 | A4 | <no evidence yet> |
 
 ## Result
