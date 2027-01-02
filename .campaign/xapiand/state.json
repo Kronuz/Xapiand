@@ -77942,6 +77942,8 @@
     "traceback-frame-on-stack": {
       "accepted": {},
       "after": [],
+      "base": "5783f169bea4e26ece8bb72674075cf252438ef3",
+      "branch": "quest/xapiand/traceback-frame-on-stack",
       "checks": [
         {
           "cmd": "ci:CI",
@@ -77960,6 +77962,7 @@
         "ARCHITECTURE.md",
         "CHANGELOG.md"
       ],
+      "journal": "../Xapiand-wt/xapiand/traceback-frame-on-stack",
       "landed": [],
       "lenses": [
         "correctness"
@@ -77969,9 +77972,10 @@
       "provides": [],
       "repo": "../traceback",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "The SIGUSR2 stack walk reads only frames on the interrupted thread's stack",
-      "updated": "2027-01-01T20:03:25"
+      "updated": "2027-01-01T20:03:43",
+      "worktree": "../traceback-wt/xapiand/traceback-frame-on-stack"
     },
     "traceback-name-race": {
       "accepted": {
