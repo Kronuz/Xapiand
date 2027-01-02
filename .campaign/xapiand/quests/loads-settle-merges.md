@@ -25,6 +25,9 @@ None.
 
 ## Decisions
 
+- Lead, 2027-01-01: the set is harness/systems.py, harness/bench/** (the speed drivers) and its docs; speed-floor
+  lands after this quest (its gate run needs settled loads).
+
 - Lead, 2026-12-25: the harness settles merges even after merges-settle-at-stop lands: C7 asks
   every system's merges settled before timing.
 - Lead, 2026-12-26 (architecture review Xapiand:6b77e9b8d, section 4): restored as release scope from

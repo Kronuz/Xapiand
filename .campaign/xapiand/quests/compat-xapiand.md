@@ -20,6 +20,10 @@ Consumes compat-strata's windows and Detent's journal-compat (R1) and consensus-
 
 ## Decisions
 
+- Lead, 2027-01-01: started with a narrowed set: CMakeLists.txt (held by deposed-turn-held), src/server/search_views.cc
+  and docs/design/cluster-release.md (held by replica-missing-prefix) join it when those land; until then, write what
+  they need (test registration, the URL-parameter 400 in the views, the docs row) under Blocked on with the diff.
+
 - Owner (D203, 2026-12-14): Q1, each index records at 1.0 a value-encoding version and a version per
   analyzer (tokenizer, stemmer, stopword list), generalizing D137's fingerprint (F5, test T1); Q3, `_ngram:
   true` answers 400 (F13, T2); Q6, unknown URL parameters answer 400 (N4); N5, every unsupported error maps to
