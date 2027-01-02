@@ -1,6 +1,6 @@
 # compat-xapiand: journal
 
-State: evidence round at 46c65d099
+State: waiting on jobs (evidence round at 46c65d099; ids follow) 270101-213816-e7d4f9 270101-213821-c716fd 270101-213827-7489d3 270101-213833-5cee45 270101-213839-dc3b63 270101-213845-906778
 Quest: .campaign/xapiand/quests/compat-xapiand.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -24,7 +24,7 @@ round at <sha>, waiting on jobs <ids>, ready for review, fixing <findings>, bloc
 
 ## Next
 
-1. Submit round 2's evidence: A3 golden at the new head; A1 records.sh plus mutants any-header and not-501.
+1. Read round 2's jobs and branch CI (the full ctest: which tests Blocked on 2 names break).
 2. F13: `_ngram: true` answers 400 (schema/feed.cc:183-190 reads the stored flag; the 400 is for requests), and
    D203 Q1's markers: a value-encoding version and a version per analyzer (tokenizer, stemmer, stopword list) in the
    index's schema metadata, generalizing D137's stopword fingerprint (src/stopper.cc:181-194).
@@ -73,9 +73,9 @@ Lead, file set:
 
 | Criterion | Evidence |
 |---|---|
-| A1 | <no evidence yet> |
+| A1 | partial (Data record, N5): 270101-213833-5cee45 (records.sh, pending); fails-without 270101-213839-dc3b63 (any-header), 270101-213845-906778 (not-501), pending |
 | A2 | <no evidence yet> |
-| A3 | 270101-183235-b52b67 (test_routing_golden, pending); fails-without 270101-183247-ea1210 (no-prefix), 270101-183254-1a650d (max-excluded), pending |
+| A3 | 270101-213816-e7d4f9 (test_routing_golden at 46c65d099, pending; round 1's 270101-183235-b52b67 failed on "007", fixed); fails-without 270101-213821-c716fd (no-prefix), 270101-213827-7489d3 (max-excluded), pending |
 | A4 | <no evidence yet> |
 
 ## Result
