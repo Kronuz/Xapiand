@@ -43,6 +43,7 @@ src/database/shard.cc	sync_wait	entry\.do_replace	allow	3	a RESTORE's apply slic
 src/database/shard.cc	sync_wait	engine_->metadata\(std::string\(ID_HIGH_METADATA\)\)	allow	1	the open chore reads the id counter on a WorkPool worker before the group catches up: strata's metadata() finds the key in the open view's map and never suspends, no I/O (one-id)
 src/database/shard.cc	sync_wait	do_commit\(\*engine_\)	allow	1	the catalog's commit chore commits on a WorkPool worker with no pin held and the engine's chores inline (x-pool D7): chore code, never a request thread
 src/database/shard.cc	sync_wait	eng\.written_key	allow	1	a RESTORE slice's prepare looks a placed key up in a flush chore on a WorkPool worker, in the index's turn with the engine's chores inline (D17)
+src/database/shard.cc	file	::unlink\(path\)	allow	1	XAPIAND_TURN_HOLD's test switch (deposed-turn-held): one unlink of the named file per group write only while the variable is set; unset (every production run), no syscall
 src/database/shard.cc	sleep	co_await task::sleep_for	allow	3	three test switches' coroutine timers (XAPIAND_SKIPPED_FLIGHT_HOLD_MS, XAPIAND_AUTOCOMMIT_DELAY_MS, XAPIAND_TURN_HOLD): the task suspends on the control loop's timers and holds no thread; unset, none sleeps (log-full-turn, deposed-turn-held)
 src/engine/census.cc	file	.	compiled_out	4	ENGINE_CENSUS is OFF in gate builds (D1)
 src/engine/census.cc	mutex	.	compiled_out	9	ENGINE_CENSUS is OFF in gate builds (D1)
