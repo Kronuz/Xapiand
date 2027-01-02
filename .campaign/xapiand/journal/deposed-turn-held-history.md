@@ -58,3 +58,20 @@ Doing entries trimmed from the journal, oldest first.
   closing at a checkpoint (node3 cut at 4..7), so any leader installs: run14 shows `installs=1 applied=7` at node1 and
   the held write answers 503 "lost the write's outcome"; run15 (final shape, uninstrumented test) passes, 25 s. The
   commit writes retry a transient 503 (tcp.landed): one right after the election answered 503 in 4 s.
+
+- Round 3 (fix round 2, review CHANGES at 40b25917b): merged master (clean, 0b2f4594b). strata pin 3fc4fb58 ->
+  e848381a (propose-wait-bounded; strata's own pins unchanged between them: only a test registration in its
+  CMakeLists). F2: `placed_in_turn` (shard.cc) links the holder's token to a deadline at `turn_bound_` (take_turn
+  stores the bound), and `in_turn_proposer` passes it to ack::quorum entries only (an ack=none placement needs no
+  peer, so a chunked command's abort still proposes). F1: propose_entry maps `compacted` and `task::cancelled` to
+  errc::timeout (504, no Retry-After) "The write's outcome is unknown: ..."; placed_in_turn sets `unapplied_` on
+  either. Test: CASE install asserts 504/no Retry-After/the unknown text (its deadline passes while the node is
+  stopped, or the install comes first: either text); new CASE lost_quorum (the reviewer's probe). Doc:
+  pool-shutdown.md "A deposed turn holder" (the four ends of the wait, the stop, the other waits).
+- Local, at 7c186c90d (quiet light, not evidence; .scratch/xapiand/deposed-turn-held/lq1.txt, in1.txt): CASE
+  lost_quorum OK (the held write 504 "its deadline passed" at 8.0 s, the node serves in 7.0 s, stops in 1.2 s);
+  CASE install OK (504 "its deadline passed" at 26.6 s: the deadline fires at the resume, before the install).
+  So no test reaches the `compacted` answer now: it needs an install within a request's 8 s; strata's
+  adopt_waiters test proves the answer, and propose_entry maps it with the same errc and text prefix.
+- A4 round-2 jobs 5778b1 and 5a3ef5 "failed" on the harness budget only (seeds 6 and 12 not run: "66 s / 20 s left
+  of the 14-minute budget"); seeds 1-5 and 7-11 all ok. This round splits 1-24 into fours.

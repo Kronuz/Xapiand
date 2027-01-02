@@ -1,6 +1,6 @@
 # deposed-turn-held: journal
 
-State: evidence round at 32db2ef85
+State: waiting on jobs (evidence round at 32db2ef85; ids follow) 270101-214215-2fe5f3 270101-214233-5b585d 270101-214238-c99ec1 270101-214243-3693f0 270101-214247-e6fdad 270101-214452-17c322 270101-214456-808f44 270101-214501-c553dc 270101-214505-3e1f78 270101-214509-61df38 270101-214317-25e44e 270101-214321-bebe8c 270101-214326-332b77 270101-214331-b8ea4c 270101-214336-339f2e 270101-214341-989468 270101-214346-e7aa30 270101-214350-0f58cf (A3 TSan) 270101-214354-d541b3 270101-214359-425fec 270101-214403-60fe60 (A2) 270101-214407-213959 270101-214411-4e86b4 270101-214416-a8de36 270101-214420-bd9593 270101-214424-dda11b 270101-214429-8cde79 270101-214433-d71171 270101-214437-e69002 (A4) 270101-214529-8afc3c (probe at master)
 Quest: .campaign/xapiand/quests/deposed-turn-held.md (the lead's; never edit it)
 
 Keep this current and commit it with the work, so a fresh contributor can continue. `campaign
@@ -16,24 +16,11 @@ open findings) stays under about 150 lines: `campaign journal <id> --trim` moves
   propose_entry (shard_group.cc:1077), an install-covered quorum waiter nobody answered (seed 150, placed=650/2,
   ~/.scratch/xapiand/deposed-turn-held/seed150-run2); strata adopt-answers-waiters answers it `compacted`.
 
-- Round 3 (fix round 2, review CHANGES at 40b25917b): merged master (clean, 0b2f4594b). strata pin 3fc4fb58 ->
-  e848381a (propose-wait-bounded; strata's own pins unchanged between them: only a test registration in its
-  CMakeLists). F2: `placed_in_turn` (shard.cc) links the holder's token to a deadline at `turn_bound_` (take_turn
-  stores the bound), and `in_turn_proposer` passes it to ack::quorum entries only (an ack=none placement needs no
-  peer, so a chunked command's abort still proposes). F1: propose_entry maps `compacted` and `task::cancelled` to
-  errc::timeout (504, no Retry-After) "The write's outcome is unknown: ..."; placed_in_turn sets `unapplied_` on
-  either. Test: CASE install asserts 504/no Retry-After/the unknown text (its deadline passes while the node is
-  stopped, or the install comes first: either text); new CASE lost_quorum (the reviewer's probe). Doc:
-  pool-shutdown.md "A deposed turn holder" (the four ends of the wait, the stop, the other waits).
-- Local, at 7c186c90d (quiet light, not evidence; .scratch/xapiand/deposed-turn-held/lq1.txt, in1.txt): CASE
-  lost_quorum OK (the held write 504 "its deadline passed" at 8.0 s, the node serves in 7.0 s, stops in 1.2 s);
-  CASE install OK (504 "its deadline passed" at 26.6 s: the deadline fires at the resume, before the install).
-  So no test reaches the `compacted` answer now: it needs an install within a request's 8 s; strata's
-  adopt_waiters test proves the answer, and propose_entry maps it with the same errc and text prefix.
+- Round 3 (history file): F2, placed_in_turn links the holder's token to a Host deadline at turn_bound_
+  (ack::quorum only); F1, compacted and cancelled answer 504 errc::timeout "The write's outcome is unknown: ...";
+  CASE install asserts it, CASE lost_quorum added. Locally no test reaches `compacted` (the deadline comes first).
 - Mutants (never land): quest/xapiand/deposed-turn-held-mutant-f1 90687bdef (propose_entry's two mappings back to
   master's: compacted a 503, cancelled raw), -mutant-f2 cd107ff30 (placed_in_turn arms no deadline).
-- A4 round-2 jobs 5778b1 and 5a3ef5 "failed" on the harness budget only (seeds 6 and 12 not run: "66 s / 20 s left
-  of the 14-minute budget"); seeds 1-5 and 7-11 all ok. This round splits 1-24 into fours.
 
 - Round 4 (fix round 3; A3 TSan at 2c992a642 failed). Cause 1, "task::sleep_until on a scheduler without timers"
   (500 at 0.0 s in 13/13 install, 12/12, 25/25 lost_quorum runs): XAPIAND_TURN_HOLD's `task::sleep_for` in
@@ -108,17 +95,24 @@ lists failed jobs no journal names), and answer each message by its id (msg-N).
 
 | Criterion | Evidence |
 |---|---|
-| A1 [artifact] | docs/mechanisms/pool-shutdown.md "A deposed turn holder" (the wait's four ends, the stop, the class's other waits with verdicts); this journal's Doing (seed 150 sub-stage proof, file:line; the lost-quorum member, F2) |
-| A2 | 270101-153248-c714a8 (CASE install at the fix, F1's exact 504); 270101-153252-b1475a (CASE lost_quorum at the fix, F2); fails-without 270101-153307-64e26f (install at mutant-f1 90687bdef), 270101-153313-5c6a7f (lost_quorum at mutant-f2 cd107ff30) |
-| A3 | TSan 25x, 4 at once with stalls: 270101-153419-e92569 (test_pool), 270101-153424-fe1a5b (test_pool_name), 270101-153430-2d7477 (test_pool_size), 270101-153436-f45111 (test_shard_group); CASE install 270101-153502-ef899c + 270101-153506-cd741c (13+12x), CASE lost_quorum 270101-153511-11f205 (25x), CASE random 270101-153515-1c5fbb + 270101-153518-f3cd42 + 270101-153522-bf62e9 (9+8+8x, seeds 1-3) |
-| A4 | gate_faults.py sigstop, --budget 14: 270101-153326-944acb (146-148), 270101-153331-d61c1f (149-151), 270101-153336-87edca (1-4), 270101-153340-1f298e (5-8), 270101-153345-81d826 (9-12), 270101-153350-febbf4 (13-16), 270101-153355-528628 (17-20), 270101-153400-c0cc22 (21-24) |
+| A1 [artifact] | docs/mechanisms/pool-shutdown.md "A deposed turn holder" (the wait's four ends, the stop, the class's other waits with verdicts); this journal's Doing (seed 150 sub-stage proof; the lost-quorum member, F2; round 4's two sweeps) and its lifecycle table |
+| A2 | 270101-214359-425fec (CASE install at the fix, F1's exact 504); 270101-214403-60fe60 (CASE lost_quorum at the fix, F2); fails-without 270101-153307-64e26f (install at mutant-f1 90687bdef), 270101-153313-5c6a7f (lost_quorum at mutant-f2 cd107ff30) |
+| A3 | TSan (D251 options), build 270101-214215-2fe5f3; units 25x, 4 stalled at once, strict: 270101-214233-5b585d (test_pool_name), 270101-214238-c99ec1 (test_pool_size), 270101-214243-3693f0 (test_shard_group), test_pool 4+4+4+4+4+4+1: 270101-214247-e6fdad 270101-214452-17c322 270101-214456-808f44 270101-214501-c553dc 270101-214505-3e1f78 270101-214509-61df38 270101-214317-25e44e; CASE install 13+12x 270101-214321-bebe8c 270101-214326-332b77; CASE lost_quorum 13+12x 270101-214331-b8ea4c 270101-214336-339f2e; CASE random 9+8+8x seeds 1-3 270101-214341-989468 270101-214346-e7aa30 270101-214350-0f58cf |
+| A4 | gate_faults.py sigstop, --budget 14, host 270101-214354-d541b3: 270101-214407-213959 (146-148), 270101-214411-4e86b4 (149-151), 270101-214416-a8de36 (1-4), 270101-214420-bd9593 (5-8), 270101-214424-dda11b (9-12), 270101-214429-8cde79 (13-16), 270101-214433-d71171 (17-20), 270101-214437-e69002 (21-24) |
 | A5 [ci] | CI at the pushed head |
 
-Passed so far: 270101-153248-c714a8 (install: 504, no Retry-After, "its deadline passed", 26.4 s) and 270101-153252-b1475a
-(lost_quorum: 504 at 8.0 s, serves in 7.0 s, stops in 1.4 s, exit 0). Builds the jobs wait on: 270101-153242-6d90e1 (gate.sh host), 270101-153414-82b604 (TSan). Examined, superseded:
-round 2's 270101-104948-02f439, 270101-104953-7bfee0, 270101-104958-b0ed33 (passed at the old code), 270101-105002-5778b1
-and 270101-105007-5a3ef5 (harness budget only, seeds 6 and 12 not run; every seed run was ok), the rest cancelled by
-the lead; the review's probe 270101-115955-dadda2 (failed at 40b25917b, as F2 says).
+Per finding, for the lead: F1 = 270101-214359-425fec (CASE install, the exact 504) + the TSan install shards,
+fails-without 270101-153307-64e26f; F2 = 270101-214403-60fe60 (CASE lost_quorum) + the TSan lost_quorum shards,
+fails-without 270101-153313-5c6a7f (and the review's probe 270101-115955-dadda2 at 40b25917b).
+
+Examined, failed at 2c992a642 (the code before 32db2ef85; each shows cause 1 or 2): 270101-185531-35ece5,
+270101-185532-134aeb (install, 500 "sleep_until on a scheduler without timers" in every run), 270101-185532-fe7320
+(lost_quorum, the same), 270101-185534-84bc3c (random seed 2: master's gate-timer race, Blocked on);
+270101-185551-c53365 (test_pool at light, stopped at its 30-minute hold with 24 of 25 runs ok: now strict shards).
+Passed there, superseded by the code change: 270101-185529-87aca8, -185530-bf1214, -185531-f5b867, -185533-ac92fc,
+-185534-0b89a2. Round-3 A2/A4 jobs at a442e0765 (270101-203419-071d76 .. -203423-12816e): superseded by this
+round's. Probe at master for cause 2: 270101-214529-8afc3c (CASE random seed 2 16x under TSan at df5fe73d8 with
+this branch's test; a report there places the race on master; none is inconclusive, the empty diff stands).
 
 ## Result
 
@@ -143,6 +137,10 @@ and what it leaves open. Results and how it works go in the docs of the reposito
   the staging waits for the next term's first entry. The turn holder's deadline no longer reaches aborts
   (in_turn_proposer), so this round adds no such case.
 
+- F-counted-no-timers (outside the set: src/engine/host_asio.h): `engine::Counted` (debug builds) declares no
+  `arm`/`cancel`, so a task timer on task::current() in a request works in release and throws in debug. Recommend
+  Counted forward both to its loop's asio_scheduler (it runs on that thread), so both builds run one scheduler shape.
+
 ## Rulings I made
 
 - The held turn's deadline is the request's (`bound.deadline()`, 8 s from the body's end), or `unrequested`'s 30 s
@@ -160,3 +158,5 @@ and what it leaves open. Results and how it works go in the docs of the reposito
 - A2's fails-without mutant is the old strata pin (b0e267e7) with everything else of the fix: the answer removed.
 - tests/test_deposed_turn.py is a direct-run probe (not in CMake: the root CMakeLists is blob-read-at-catchup's).
 - (superseded by F2) the placed wait is bounded by the holder's deadline through strata's token (e848381a).
+- Round 4: request-path test switches sleep on the host's timer (`engine::sleep_for`), never the current
+  scheduler's wheel; the control loop's two `task::sleep_for` stay (their scheduler has a wheel, and one needs a token).
