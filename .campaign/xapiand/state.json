@@ -22857,6 +22857,26 @@
         ]
       },
       "text": "set parity-parts-segfault: unlocks frees tests/cluster/test_cluster_parity_parts* for parity-parts-segfault; frees CMakeLists.txt for compat-xapiand"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T18:13:11",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T18:13:11",
+      "by": "campaign",
+      "closed": "its quests started",
+      "id": "msg-1763",
+      "items": {
+        "compat-xapiand": "frees src/cluster/levels.h, src/cluster/tokens.h, src/cluster/tokens.cc, src/cluster/membership_admission.h, src/cluster/membership_admission.cc, src/cluster/membership_root.cc, src/database/data.h, src/database/data.cc, src/database/command.cc, src/database/replica_list.cc, src/database/handler.h, src/database/handler.cc, tests/compat/**, tests/test_routing_golden.cc, src/database/schema/**, src/stopper.*, src/server/http_utils.h for compat-xapiand"
+      },
+      "settles": {
+        "start": [
+          "compat-xapiand"
+        ]
+      },
+      "text": "set compat-xapiand: unlocks frees src/cluster/levels.h, src/cluster/tokens.h, src/cluster/tokens.cc, src/cluster/membership_admission.h, src/cluster/membership_admission.cc, src/cluster/membership_root.cc, src/database/data.h, src/database/data.cc, src/database/command.cc, src/database/replica_list.cc, src/database/handler.h, src/database/handler.cc, tests/compat/**, tests/test_routing_golden.cc, src/database/schema/**, src/stopper.*, src/server/http_utils.h for compat-xapiand"
     }
   ],
   "pins": [
@@ -31740,6 +31760,8 @@
       "after": [
         "compat-strata"
       ],
+      "base": "2f76dd87ff53af77bf8df8ff446e7bc1b2843687",
+      "branch": "quest/xapiand/compat-xapiand",
       "checks": [
         {
           "cmd": "cmake -G Ninja -S . -B build -DFETCHCONTENT_BASE_DIR=\"$PWD/.deps\" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=ON -DASSERTS=ON -DLTO=OFF && cmake --build build -j4 && ctest --test-dir build --output-on-failure --no-tests=error",
@@ -31809,9 +31831,10 @@
       "provides": [],
       "repo": ".",
       "risk": "high",
-      "status": "planned",
+      "status": "active",
       "title": "Xapiand's records, cluster level and routing keep one major's window",
-      "updated": "2027-01-01T18:13:10"
+      "updated": "2027-01-01T18:13:21",
+      "worktree": "../Xapiand-wt/xapiand/compat-xapiand"
     },
     "completion-cl-2": {
       "accepted": {},
