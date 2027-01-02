@@ -78410,18 +78410,49 @@
         "CHANGELOG.md"
       ],
       "journal": "../Xapiand-wt/xapiand/traceback-thread-exit",
-      "landed": [],
+      "landed": [
+        {
+          "at": "2027-01-02T00:12:32",
+          "ci": {
+            "commit": "8443c5d14f8a41016c885e28aa383b49fbace6e8",
+            "runs": [
+              53254323605
+            ]
+          },
+          "commit": "8443c5d14f8a41016c885e28aa383b49fbace6e8",
+          "criteria": {
+            "A1": "270101-232637-25b924, 270101-232641-31efdd, 270101-232645-0eddd4; fails without: 270101-222721-9307ca, 270101-232656-603330, 270101-232701-a9ba73, 270101-232706-14bfaf",
+            "A2": "270101-232637-25b924, 270101-232641-31efdd, 270101-232645-0eddd4",
+            "A3": "270101-232637-25b924, 270101-232641-31efdd, 270101-232645-0eddd4; fails without: 270101-222728-e2e030, 270101-232711-ee3d86",
+            "A4": "[artifact] ARCHITECTURE.md \"Slot lifetime\" (traceback:8443c5d, with the exit-time table)",
+            "A5": "CI green at 8443c5d14f8a"
+          },
+          "evidence": [
+            {
+              "check": "build-test",
+              "ci": "ci:CI",
+              "commit": "8443c5d14f8a41016c885e28aa383b49fbace6e8",
+              "state": "done"
+            }
+          ],
+          "final": true,
+          "from": "8a66463586315cebb38c9d4507aab7976dd56255",
+          "reason": "",
+          "tested": "8443c5d14f8a41016c885e28aa383b49fbace6e8"
+        }
+      ],
       "lenses": [
         "correctness"
       ],
+      "messages": [],
       "milestone": "first-release",
       "needs": [],
       "provides": [],
       "repo": "../traceback",
       "risk": "high",
-      "status": "review",
+      "status": "landed",
       "title": "A registered thread leaves traceback's registry when it exits, never signaled after",
-      "updated": "2027-01-01T23:55:34",
+      "updated": "2027-01-02T00:12:34",
       "worktree": "../traceback-wt/xapiand/traceback-thread-exit"
     },
     "track-c": {
