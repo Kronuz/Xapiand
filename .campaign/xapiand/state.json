@@ -67495,7 +67495,7 @@
     "snapshot-begin-resend": {
       "accepted": {
         "correctness": {
-          "at": "2027-01-01T17:03:13",
+          "at": "2027-01-01T18:02:54",
           "base": "396cdd2a675d4bf4433f0209f459455ad5d4779e",
           "blobs": {
             "CMakeLists.txt": "100644:9165c27f948727f9177836a08acb2bb766149337",
@@ -67520,7 +67520,7 @@
           },
           "findings": {},
           "note": "",
-          "review": "200cefffc80673f2f9aceb0d2500a68cb525b1c1",
+          "review": "4bb316716ea68eb9ad0469cf4dc126e444fce930",
           "reviewed": "3ffcd17739e4c9c5802d9f28083f52d9443f382c",
           "verdict": "APPROVE"
         }
@@ -67566,7 +67566,7 @@
       "risk": "high",
       "status": "review",
       "title": "A snapshot flight resends its Begin until Accepted",
-      "updated": "2027-01-01T17:03:13",
+      "updated": "2027-01-01T18:02:54",
       "worktree": "../consensus-wt/xapiand/snapshot-begin-resend"
     },
     "sort-cast-not-wrap": {

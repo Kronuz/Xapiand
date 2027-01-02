@@ -6,9 +6,11 @@ Date: 2027-01-01
 
 ## Evidence I relied on
 
-None terminal at review time. The evidence round (270101-164958-e1895b, 270101-165005-7bb185,
-270101-165010-2b9594, 270101-165016-75ca55, 270101-165021-7ec331, 270101-165028-f463a4,
-270101-165035-1efc81, 270101-165043-8271d1) and CI were all queued; landing waits on them. The
+The evidence round, all ended at 3ffcd17: 270101-164958-e1895b (`lost`, 85 ms) and
+270101-165010-2b9594 (`unanswered` + begin_repeat) pass; 270101-165005-7bb185 and
+270101-165016-75ca55 fail at the mutant as required (`lost` at 30000 ms, 8 FAIL lines);
+270101-165021-7ec331 (plain set) and the TSan shards 270101-165028-f463a4,
+270101-165035-1efc81, 270101-165043-8271d1 pass. CI was not terminal when I read it. The
 mutant consensus:d9fa12b differs from the head only in the resend's `if` (`false && ...`,
 snapshot_channel.h:171), so the A1/A2 fails-without jobs test exactly the resend.
 
@@ -50,7 +52,7 @@ Code reading of `git log main..3ffcd17` (2a07db0, 3ffcd17) against the four name
    Accepted-per-Begin before the last Credit, one Result, Installed release, the image and
    state by value, the replayed Begin's second Result).
 
-Probe job 270101-170038-1e12a5 (queued when this was written), from
+Probe job 270101-170038-1e12a5 (exit 0; every expectation met), from
 `.scratch/xapiand/review-snapshot-begin-resend-correctness/probe.sh` and
 `snapshot_first_flight_probe.cc` (the test plus two cases), in its own slot:
 
@@ -64,7 +66,10 @@ Probe job 270101-170038-1e12a5 (queued when this was written), from
   `lost` must FAIL, a job-level fails-without for 3ffcd17's Timing plumbing (the journal's
   545 ms is a local run).
 
-A FAIL line in that job is a blocking probe by the rules; this APPROVE then no longer stands.
+Results: P1 the first flight released after 60000 ms with 1500 Begins dropped (= flight / 40 ms),
+the second installed; P2 1500 Accepted dropped, 1501 Begins taken, one Result, first flight
+released after 60000 ms, one validation and activation; P3 `lost` FAILs at 545 ms on the
+default resend (the Timing plumbing has a job-level fails-without).
 
 ## Findings
 
@@ -77,8 +82,7 @@ A FAIL line in that job is a blocking probe by the rules; this APPROVE then no l
 
 ## Not run
 
-- Probe 270101-170038-1e12a5 had not started (25 jobs ahead); its result is the next check.
-- The evidence round and CI were queued; I relied on none of them.
+- CI at 3ffcd17: not terminal when read (A5 is the tool's gate).
 - No TSan run of my own: the quest's three shards cover it.
 - Host-transport (real sockets, real clock) behavior of the resend under load: no test there
   counts Begins (grep of test/ for TransferKind::Begin), so extra repeats cannot fail one.
