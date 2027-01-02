@@ -27,6 +27,7 @@
 // and counts the heavy lane's handles for admission (docs/design/loop-scheduling.md D2). The reactor's owner tears the
 // scheduler down in task's phases (HttpAsioService, or the manager for the control loop).
 
+#include <atomic>                  // for std::atomic
 #include <coroutine>               // for std::coroutine_handle
 #include <exception>               // for std::exception_ptr
 #include <memory>                  // for std::shared_ptr, std::unique_ptr
@@ -36,6 +37,7 @@
 #include <utility>                 // for std::move
 #include <vector>                  // for std::vector
 
+#include <asio/post.hpp>
 #include <asio/steady_timer.hpp>
 
 #include "engine/host.h"           // for Host
@@ -66,33 +68,74 @@ public:
 
 
 protected:
+	// Any thread (docs/mechanisms/host-timers.md): the Asio timer is set, cancelled and destroyed on the loop. The
+	// loop's own thread sets it at once; another thread posts the setting there.
 	std::unique_ptr<Timer> arm(std::chrono::steady_clock::time_point at, std::unique_ptr<TimerNode> node) override {
-		auto state = std::make_shared<State>(scheduler_.executor(), at, std::move(node));
-		state->timer.async_wait([state](const asio::error_code& ec) {
-			if (!ec && !state->cancelled) {
-				state->node->fire();
-			}
-		});
-		return std::make_unique<Armed>(std::move(state));
+		auto state = std::make_shared<State>(scheduler_.executor(), std::move(node));
+		if (scheduler_.runs_here()) {
+			wait(state, at);
+		} else {
+			asio::post(scheduler_.executor(), [state, at] {
+				if (state->phase.load(std::memory_order_acquire) == State::armed) {
+					wait(state, at);
+				}
+			});
+		}
+		return std::make_unique<Armed>(scheduler_, std::move(state));
 	}
 
 private:
+	// A timer's phase settles who runs its node: the fire that moves it from armed to firing, or the drop that moves it
+	// to dropped first. The node is then the winner's alone, so it runs at most once and is destroyed by whoever won.
 	struct State {
-		State(const asio::any_io_executor& ex, std::chrono::steady_clock::time_point at, std::unique_ptr<TimerNode> n) : timer(ex, at), node(std::move(n)) { }
-		asio::steady_timer timer;
+		enum : unsigned char { armed, firing, fired, dropped };
+		State(const asio::any_io_executor& ex, std::unique_ptr<TimerNode> n) : timer(ex), node(std::move(n)) { }
+		asio::steady_timer timer;   // set, cancelled and destroyed on the loop's thread
 		std::unique_ptr<TimerNode> node;
-		bool cancelled = false;  // the loop's thread only: a timer is armed and cancelled there
+		std::atomic<unsigned char> phase{armed};
 	};
 
+	// On the loop's thread.
+	static void wait(const std::shared_ptr<State>& state, std::chrono::steady_clock::time_point at) {
+		state->timer.expires_at(at);
+		state->timer.async_wait([state](const asio::error_code& ec) {
+			unsigned char expected = State::armed;
+			if (ec || !state->phase.compare_exchange_strong(expected, State::firing, std::memory_order_acq_rel)) {
+				return;   // cancelled, or dropped first
+			}
+			state->node->fire();
+			state->node.reset();
+			state->phase.store(State::fired, std::memory_order_release);
+			state->phase.notify_all();
+		});
+	}
+
+	// Its destructor returns once the node can no longer run: dropped unrun, or fired. A drop off the loop that finds
+	// the node firing waits for the fire, which only posts or settles; on the loop that fire is the caller's own.
 	class Armed final : public Timer {
 	public:
-		explicit Armed(std::shared_ptr<State> state) : state_(std::move(state)) { }
+		Armed(task::asio_scheduler& scheduler, std::shared_ptr<State> state) : scheduler_(scheduler), state_(std::move(state)) { }
 		~Armed() override {
-			state_->cancelled = true;
-			state_->timer.cancel();
+			const bool here = scheduler_.runs_here();
+			unsigned char phase = State::armed;
+			if (state_->phase.compare_exchange_strong(phase, State::dropped, std::memory_order_acq_rel)) {
+				state_->node.reset();
+			} else if (!here) {
+				while (phase == State::firing) {
+					state_->phase.wait(State::firing, std::memory_order_acquire);
+					phase = state_->phase.load(std::memory_order_acquire);
+				}
+			}
+			if (here) {
+				state_->timer.cancel();
+			} else {
+				const auto loop = state_->timer.get_executor();
+				asio::post(loop, [state = std::move(state_)] { state->timer.cancel(); });
+			}
 		}
 
 	private:
+		task::asio_scheduler& scheduler_;
 		std::shared_ptr<State> state_;
 	};
 
@@ -124,6 +167,9 @@ public:
 	bool runs_here() const noexcept { return false; }
 	task::root_list* roots() noexcept { return host_.scheduler().roots(); }
 	std::uint64_t now() const noexcept { return host_.scheduler().now(); }
+	// The loop's timers (task::sleep_until's wheel entries); its resumes run on the loop's thread, where they file.
+	void arm(wheel::timer_entry& e, std::uint64_t at) { host_.scheduler().arm(e, at); }
+	bool cancel(wheel::timer_entry& e) noexcept { return host_.scheduler().cancel(e); }
 
 	TaskCounters counters;
 
@@ -218,14 +264,15 @@ task::task<T> counted([[maybe_unused]] AsioHost& host, task::task<T> work) {
 #else
 	return [](AsioHost& host, task::task<T> work) -> task::task<T> {
 		Counted run(host);
+		task::task<T> body = std::move(work);   // destroyed before `run`: a frame torn down asleep unfiles through it
 		co_await task::schedule_on{task::scheduler_ref::of(run).with_heavy(task::current().heavy())};
 		std::exception_ptr error;
 		std::optional<std::conditional_t<std::is_void_v<T>, bool, T>> value;
 		try {
 			if constexpr (std::is_void_v<T>) {
-				co_await std::move(work);
+				co_await std::move(body);
 			} else {
-				value.emplace(co_await std::move(work));
+				value.emplace(co_await std::move(body));
 			}
 		} catch (...) {
 			error = std::current_exception();

@@ -69,7 +69,8 @@ public:
 		virtual void fire() noexcept = 0;
 	};
 
-	// A timer that has been armed; destroying it cancels it (the node is then destroyed unrun).
+	// A timer that has been armed. Destroying it, on any thread, cancels it: once the destructor returns the node never
+	// runs (a fire already running on another thread ends first), and a node that did not run is destroyed unrun.
 	class Timer {
 	public:
 		virtual ~Timer() = default;
@@ -107,7 +108,8 @@ public:
 		return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
 	}
 
-	// Runs f() once at `at` on this host, unless the returned timer is destroyed first.
+	// Runs f() once at `at` on this host, unless the returned timer is destroyed first. Any thread arms and drops it
+	// (docs/mechanisms/host-timers.md).
 	template <typename F>
 	std::unique_ptr<Timer> start_timer(std::chrono::steady_clock::time_point at, F&& f) {
 		struct Node final : TimerNode {
@@ -301,17 +303,20 @@ private:
 		std::unique_ptr<TimerNode> node;
 	};
 
-	// Cancels on destruction. It lives in the frame of the task that armed it, which ends before run() does.
+	// Cancels on destruction. It lives in the frame of the task that armed it, which ends before run() does. A drop on
+	// another thread than the one firing it waits for that fire, which only posts or settles.
 	class Armed final : public Timer {
 	public:
 		Armed(BlockingScheduler& owner, std::uint64_t id) : owner_(owner), id_(id) { }
 		~Armed() override {
 			std::unique_ptr<TimerNode> dropped;  // destroyed outside the lock
-			std::lock_guard<std::mutex> lk(owner_.m_);
+			std::unique_lock<std::mutex> lk(owner_.m_);
 			const auto it = std::find_if(owner_.timers_.begin(), owner_.timers_.end(), [this](const Entry& e) { return e.id == id_; });
 			if (it != owner_.timers_.end()) {
 				dropped = std::move(it->node);
 				owner_.timers_.erase(it);
+			} else if (owner_.firing_ == id_ && owner_.firing_thread_ != std::this_thread::get_id()) {
+				owner_.fired_.wait(lk, [this] { return owner_.firing_ != id_; });
 			}
 		}
 
@@ -343,11 +348,15 @@ private:
 				const auto next = std::min_element(timers_.begin(), timers_.end(), [](const Entry& a, const Entry& b) { return a.at < b.at; });
 				if (next->at <= std::chrono::steady_clock::now()) {
 					auto node = std::move(next->node);
+					firing_ = next->id;
+					firing_thread_ = std::this_thread::get_id();
 					timers_.erase(next);
 					lk.unlock();
 					node->fire();  // posts or settles; the node dies here, outside the lock
 					node.reset();
 					lk.lock();
+					firing_ = 0;
+					fired_.notify_all();
 					continue;
 				}
 				cv_.wait_until(lk, next->at);
@@ -362,6 +371,9 @@ private:
 	std::deque<Ready> ready_;
 	std::vector<Entry> timers_;
 	std::uint64_t last_id_ = 0;
+	std::uint64_t firing_ = 0;                // the timer whose node drive() runs now, 0 for none
+	std::thread::id firing_thread_;
+	std::condition_variable fired_;           // a drop waiting for that fire
 	TaskCounters counters_;
 };
 

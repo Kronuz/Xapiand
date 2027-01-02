@@ -1318,6 +1318,39 @@ void test_a_gate_wait_of_a_pass_ends_by_its_deadline() {
 	CHECK_EQ(gates.size(), 0u);
 }
 
+// A request's deadline at a gate (Expiry) is armed on the control loop's timers from the request's own thread, and its
+// wait ends about when that deadline fires, so the deadline's drop races its fire on the loop: each wait ends once,
+// busy or past the gate, and the gate is left as it was (timers-armed-off-loop A2; the TSan build checks the race).
+void test_a_gate_deadline_armed_off_the_loop_races_its_fire() {
+	ControlLoop loop;
+	IndexGates gates{loop.host};
+	constexpr int rounds = 240;
+	int answered = 0;
+	int passed = 0;
+	for (int i = 0; i < rounds; ++i) {
+		auto removal = gates.claim("t");
+		const auto in = std::chrono::microseconds(400 + (i % 8) * 200);
+		std::thread releaser([&removal, in] {
+			std::this_thread::sleep_for(in);
+			removal.release();
+		});
+		IndexGates::hold later;
+		const bool answered_busy = busy([&] {
+			if (i % 2 == 0) {
+				later = engine::sync_wait(gates.write("t", until(in), {}));
+			} else {
+				engine::sync_wait(gates.pass("t", until(in), {}));
+			}
+		});
+		(answered_busy ? answered : passed) += 1;
+		releaser.join();
+		later.release();
+		CHECK_EQ(gates.size(), 0u);
+	}
+	std::fprintf(stderr, "  gate waits: %d busy at the deadline, %d past the gate\n", answered, passed);
+	CHECK_EQ(answered + passed, rounds);
+}
+
 // ---- the intent ----
 
 // A sync call the intent's IO issued: the file it reached, the call (0: fsync; else the fcntl command), and
@@ -2076,6 +2109,7 @@ int main(int argc, char** argv) {
 		{"test_a_gate_wait_behind_a_delete_that_wakes_past_its_deadline_runs_at_once", test_a_gate_wait_behind_a_delete_that_wakes_past_its_deadline_runs_at_once},
 		{"test_a_gate_wait_of_a_write_ends_by_its_deadline", test_a_gate_wait_of_a_write_ends_by_its_deadline},
 		{"test_a_gate_wait_of_a_pass_ends_by_its_deadline", test_a_gate_wait_of_a_pass_ends_by_its_deadline},
+		{"test_a_gate_deadline_armed_off_the_loop_races_its_fire", test_a_gate_deadline_armed_off_the_loop_races_its_fire},
 		{"test_the_intent_syncs_under_the_flush_mode", test_the_intent_syncs_under_the_flush_mode},
 		{"test_a_torn_intent_is_refused", test_a_torn_intent_is_refused},
 		{"test_an_intent_needs_its_groups", test_an_intent_needs_its_groups},
