@@ -32,6 +32,13 @@ None.
 
 ## Decisions
 
+- Lead, 2027-01-01: a second crashing cluster test joins (same class, test code): cluster_shard_map_view_hit_no_post's
+  heap-use-after-free under ASan on master (run 53191050178 attempt 2, job 164779651965): `Hold`'s posted lambda
+  calls `gate.get_future()` on the loop thread (tests/cluster/test_shard_map.cc:1133-1134) after the main thread may
+  have called release() and destroyed the Hold (freed at ~Hold, :1128). Fix: take the future before posting
+  (`g = gate.get_future().share()` captured by value). tests/cluster/test_shard_map.cc joins the set; A1 lists it
+  as a site, A3 adds its test 20x under ASan.
+
 - Lead, 2027-01-01 (D247): release-breaking (a crash).
 - Lead: the file set starts at the test (docs/dev/flakes.md is replica-missing-prefix's); when A1 names src/ files, write them under Blocked
   on with the planned diff and the lead widens the set (src/database/shard*.cc and pool* are held by
