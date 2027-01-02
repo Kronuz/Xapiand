@@ -77942,7 +77942,32 @@
       "worktree": ""
     },
     "traceback-frame-on-stack": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2027-01-01T20:24:55",
+          "base": "5783f169bea4e26ece8bb72674075cf252438ef3",
+          "blobs": {
+            "ARCHITECTURE.md": "100644:462522bebcd14a074688da52e5420436f519b895",
+            "CHANGELOG.md": "100644:f080def2471157b617e33d18dae5f56033f89ca8",
+            "test/hooks_test.cc": "100644:317e3189c252913a20859cdb388e9c36be6ba56b",
+            "traceback.cc": "100644:a18e4669379829445d9562917ba509dfff608a1f"
+          },
+          "by": "review",
+          "commit": "8a66463586315cebb38c9d4507aab7976dd56255",
+          "criteria": "1667ba36b1de1834",
+          "diffs": {
+            "ARCHITECTURE.md": "a42f7b8d734fe30f",
+            "CHANGELOG.md": "459ba5fd8579e8f9",
+            "test/hooks_test.cc": "44be004a602a7cb1",
+            "traceback.cc": "ac358aabbef7c7fc"
+          },
+          "findings": {},
+          "note": "",
+          "review": "cd96c7ce7caa08b17ff21c55eec1eee35884dec7",
+          "reviewed": "8a66463586315cebb38c9d4507aab7976dd56255",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "5783f169bea4e26ece8bb72674075cf252438ef3",
       "branch": "quest/xapiand/traceback-frame-on-stack",
@@ -77976,7 +78001,7 @@
       "risk": "high",
       "status": "review",
       "title": "The SIGUSR2 stack walk reads only frames on the interrupted thread's stack",
-      "updated": "2027-01-01T20:19:43",
+      "updated": "2027-01-01T20:24:55",
       "worktree": "../traceback-wt/xapiand/traceback-frame-on-stack"
     },
     "traceback-name-race": {
