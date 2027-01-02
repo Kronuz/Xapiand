@@ -22954,6 +22954,21 @@
       "id": "msg-1766",
       "origin": "campaign-v3",
       "text": "campaign-v3 installed message-id-unique (agent-campaign:a8f4e33, PR #105; dotfiles:b840e5a): message ids are unique per mailbox. A fresh id is taken under the mail-dir lock from ids.json, which only rises, so a closed id is never handed out again; ids duplicated on disk are renumbered once on the first save (the renumbered message keeps its old id as `was`, and a close by the old id names the new one). Pull dotfiles and run `campaign worker --restart`."
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T18:53:29",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T18:53:29",
+      "by": "campaign",
+      "closed": "snapshot-begin-resend: evidence passed and review accepted; only its branch CI remains (polled), then it lands",
+      "id": "msg-1790",
+      "settles": {
+        "todo": "4e67d961"
+      },
+      "text": "to do, critical path first:\ntodo: resume snapshot-begin-resend (its journal waits on jobs 270101-164958-e1895b, 270101-165005-7bb185, 270101-165010-2b9594, 270101-165016-75ca55, 270101-165021-7ec331, 270101-165028-f463a4, 270101-165035-1efc81 and 270101-165043-8271d1, which passed 50 min ago; new): `campaign status snapshot-begin-resend`, read them, or park it with a reason"
     }
   ],
   "pins": [
