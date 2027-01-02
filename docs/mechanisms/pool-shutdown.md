@@ -129,7 +129,7 @@ The wait has four ends, and each passes the turn on:
 |---|---|---|---|
 | this replica applies the placement | the verdict | 2xx, or the verdict's refusal | runs at once |
 | another term's entry takes the index (truncation) | `superseded` | the refusal (quest superseded-write-503) | runs at once |
-| an install's image covers the index unapplied | `compacted` | 504, "The write's outcome is unknown: an install covered its placement" | runs at once: applied is past it |
+| an install's image covers the index unapplied | `compacted` | 504, "The write's outcome is unknown: an install covered its placement" | catches up first (`unapplied_`) |
 | the token fires: the deadline, or the request's cancel | `task::cancelled` | 504, "The write's outcome is unknown: its deadline passed" (or "was cancelled") | catches up first (`unapplied_`) |
 
 An unknown outcome is a 504 with no Retry-After (`errc::timeout`; docs/mechanisms/shard-rpc.md): the entry may
@@ -161,9 +161,13 @@ step-down; a refresh waits on the group's chore lane, which runs on this replica
   load; CASE install holds the leader's turn on a write past its schema record read while both followers are killed,
   so the write places in the leader's log alone; they restart, elect, commit past it and restart again, each
   closing at a checkpoint that cuts its log, so the deposed node catches up only by an install; the held write
-  answers 504 with no Retry-After, its outcome unknown (its deadline passed while the node was stopped, or the
-  install came first). CASE lost_quorum holds the write while both followers are killed for good: the write answers
-  504 "its deadline passed" within its bound, and the stranded node serves and stops.
+  answers 504 with no Retry-After, "its deadline passed": the node stays stopped past the write's bound, so the
+  deadline fires at its resume, before the install. CASE lost_quorum holds the write while both followers are killed
+  for good: the write answers 504 "its deadline passed" within its bound, and the stranded node serves and stops.
+- `tests/test_deposed_turn_install.cc`: the install's end. Three shard groups in one process over a test network
+  that cuts one member off: the cut-off leader places a quorum write, the others elect, commit and checkpoint past
+  it, and once healed the cut-off replica installs their image. Its waiter answers `compacted`, and the write answers
+  504 "The write's outcome is unknown: an install covered its placement", which carries no Retry-After.
 - Their switches: `XAPIAND_GROUP_APPLY_DELAY_US` slows each write's apply on the group's chore (shard_group.cc),
   `XAPIAND_CLOSE_COMMIT_HOLD_MS` holds the close chore's commit inside its chore scope (pool.cc, `h.commit`), and
   `XAPIAND_TURN_HOLD` (a file's path) holds the next group write that finds the file, in its turn before its

@@ -102,8 +102,9 @@ def deposed_while_placed(nodes: dict[str, tcp.Process], start: Callable[[str], t
     leader, commit past the placement and restart again, each closing at a checkpoint that cuts its log (a follower
     that kept its log could lead and append the write's index instead), and it resumes behind the cut, so an install
     covers the write's placement.
-    The write's deadline (strata e848381a), or the install first (strata 3fc4fb58), answers its waiter with the
-    unknown outcome, so its turn passes on and the deposed node serves."""
+    The node stays stopped past the write's bound, so at its resume the deadline (strata e848381a) answers the waiter
+    with the unknown outcome before any install reaches it, its turn passes on and the deposed node serves. The install's
+    own answer is tests/test_deposed_turn_install.cc's."""
     name = leader(nodes)
     if not tcp.check(name is not None, "some node logs that it leads dt"):
         return
@@ -161,9 +162,8 @@ def deposed_while_placed(nodes: dict[str, tcp.Process], start: Callable[[str], t
         if not serves(old, f"the deposed leader, after write {i}", f"after{i}"):
             break
     writer.join(SERVE_BOUND)
-    # Its deadline passed while the node was stopped, or the install covered its placement first: either way the
-    # write's outcome is unknown there.
-    unknown_outcome(answered, ("its deadline passed", "an install covered its placement"))
+    # Its deadline passed while the node was stopped: it fires at the resume, rounds before the install's activation.
+    unknown_outcome(answered, "its deadline passed")
 
 
 def held_write(old: tcp.Process) -> tuple[threading.Thread, list[tuple[int, str, str, float]]]:
@@ -188,14 +188,13 @@ def held_write(old: tcp.Process) -> tuple[threading.Thread, list[tuple[int, str,
     return writer, answered
 
 
-def unknown_outcome(answered: list[tuple[int, str, str, float]], reasons: tuple[str, ...]) -> None:
+def unknown_outcome(answered: list[tuple[int, str, str, float]], reason: str) -> None:
     """The held write answered 504 with no Retry-After (never sent again: docs/mechanisms/shard-rpc.md), its text the
-    unknown outcome for one of `reasons`."""
+    unknown outcome for `reason`."""
     status, retry, body, took = answered[0] if answered else (0, "", "unanswered", 0.0)
-    why = next((r for r in reasons if UNKNOWN + r in body), None)
     tcp.check(
-        status == 504 and retry == "" and why is not None,
-        f"the held write answers 504, no Retry-After, {UNKNOWN!r} + one of {reasons} "
+        status == 504 and retry == "" and UNKNOWN + reason in body,
+        f"the held write answers 504, no Retry-After, {UNKNOWN + reason!r} "
         f"({status}, Retry-After {retry!r}, {took:.1f} s, {body[:200]!r})",
     )
 
@@ -217,7 +216,7 @@ def lost_quorum(nodes: dict[str, tcp.Process], killed: set[str]) -> None:
         killed.add(n)
     # The request's bound, and the slack of a loaded host's answer.
     writer.join(REQUEST_BOUND + 4.0)
-    unknown_outcome(answered, ("its deadline passed",))
+    unknown_outcome(answered, "its deadline passed")
     if answered:
         took = answered[0][3]
         tcp.check(took < REQUEST_BOUND + 4.0, f"the held write answers within its bound ({took:.1f} s)")
