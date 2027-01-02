@@ -63960,12 +63960,17 @@
       ],
       "milestone": "first-release",
       "needs": [],
+      "parked": "2027-01-01T18:14:11",
       "provides": [],
+      "reason": "round 1 done (A2 test and the views' default barrier, fails-without 270101-161025-d2defd); the shard side (pool.cc/.h, shard.cc) waits for deposed-turn-held to land, then the set widens",
       "repo": ".",
       "risk": "high",
-      "status": "active",
+      "status": "blocked",
       "title": "A replica never serves later writes while missing earlier acknowledged ones",
-      "updated": "2027-01-01T16:12:06",
+      "until": [
+        "deposed-turn-held"
+      ],
+      "updated": "2027-01-01T18:14:11",
       "worktree": "../Xapiand-wt/xapiand/replica-missing-prefix"
     },
     "repo-split": {
