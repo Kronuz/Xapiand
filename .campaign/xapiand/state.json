@@ -23026,6 +23026,21 @@
         "todo": "89bf7cb5"
       },
       "text": "to do, critical path first:\ntodo: review deposed-turn-held (its journal says waiting on jobs (evidence round at 86efc7643; ids follow) 270101-203419-071d76 270101-203420-12e1bd 270101-203420-53bb97 270101-203420-97d1fa 270101-203421-796206 270101-203421-32eaf4 270101-203421-e6f9ea 270101-203422-6fdb34 270101-203422-f3fe17 270101-203422-af1910 270101-203423-12816e (A2, A4) 270101-185528-537b69 270101-185529-87aca8 270101-185530-bf1214 270101-185531-f5b867 270101-185531-35ece5 270101-185532-134aeb 270101-185532-fe7320 270101-185533-ac92fc 270101-185534-84bc3c 270101-185534-0b89a2 270101-185551-c53365 (A3 TSan); then launch its correctness review; required probes, the last round's Not run: correctness: - The A3 TSan jobs and A4 seeds 1-24: still queued or running at review time. I assume none of them. - Probe job 270101-115955-dadda2 was still queued; its local twin above failed. - Whether consensus steps a leader down when it loses its quorum. F2 holds either way, since the wait ignores step-down. - The `read_caught_up` and `checkpoint_held` verdicts under a real step-down (consensus core_election.h:27-32), which I only read. - strata's adopt_waiters_test, which is the strata quest's evidence. I did not build or run anything in strata. - Session title: I ran as a subagent, not a titled session.; new): `campaign set deposed-turn-held status=review`"
+    },
+    {
+      "announced": {
+        "at": "2027-01-01T21:32:22",
+        "surface": "1444E90B-7860-49C6-9C3B-192656914F27",
+        "why": ""
+      },
+      "at": "2027-01-01T21:32:21",
+      "by": "campaign",
+      "closed": "holding the landing for the reviewer's fix-side probe 270101-202319-210a8b (50 passes at the fix), queued; lands when it passes",
+      "id": "msg-1795",
+      "settles": {
+        "todo": "7fc4dd17"
+      },
+      "text": "to do, critical path first:\ntodo: land traceback-frame-on-stack (nothing keeps it from landing; new): `campaign land traceback-frame-on-stack`"
     }
   ],
   "pins": [
