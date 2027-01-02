@@ -77588,7 +77588,34 @@
       "updated": "2026-11-08T15:40:27"
     },
     "timers-armed-off-loop": {
-      "accepted": {},
+      "accepted": {
+        "correctness": {
+          "at": "2027-01-01T23:06:46",
+          "base": "4691256770447b9f9f899cb1cb006ede13c7d7a7",
+          "blobs": {
+            "docs/mechanisms/host-timers.md": "100644:96057b839e46ff918274640eec67e3914df89c42",
+            "src/engine/host.h": "100644:39f1561635955189874d932a444bfe5cacd6f8d0",
+            "src/engine/host_asio.h": "100644:adcac6949774228c47b42348f174a8c8a4ec31ef",
+            "tests/test_host_timers.cc": "100644:a28f8da9db26de342dece172c70c1467a2b47a34",
+            "tests/test_index_delete.cc": "100644:1ecab03419bf801efac98cbad6a161f9bf08ffea"
+          },
+          "by": "review",
+          "commit": "4cba5e01446a08f117e55042a211340b6eab6b3b",
+          "criteria": "11ce8176636d398d",
+          "diffs": {
+            "docs/mechanisms/host-timers.md": "c8bba042b0093cb6",
+            "src/engine/host.h": "41722cf2ea10a8a6",
+            "src/engine/host_asio.h": "f8100871fc5a7c9f",
+            "tests/test_host_timers.cc": "c4f20662930e40fc",
+            "tests/test_index_delete.cc": "6235bc37f7d54971"
+          },
+          "findings": {},
+          "note": "",
+          "review": "0875d7ab79805e31f44f56f9ad7fc1bedafd793e",
+          "reviewed": "432b7f3731dd1e00d6adec3b2f0f941940fc5517",
+          "verdict": "APPROVE"
+        }
+      },
       "after": [],
       "base": "4691256770447b9f9f899cb1cb006ede13c7d7a7",
       "branch": "quest/xapiand/timers-armed-off-loop",
@@ -77622,7 +77649,7 @@
       "risk": "high",
       "status": "review",
       "title": "A host timer armed or cancelled off its loop's thread runs on the loop",
-      "updated": "2027-01-01T22:54:28",
+      "updated": "2027-01-01T23:06:46",
       "worktree": "../Xapiand-wt/xapiand/timers-armed-off-loop"
     },
     "tls-watch-cancel": {
