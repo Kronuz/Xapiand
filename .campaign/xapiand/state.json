@@ -78256,6 +78256,40 @@
       "updated": "2026-12-01T18:39:31",
       "worktree": "../traceback-wt/xapiand/traceback-name-race"
     },
+    "traceback-thread-exit": {
+      "accepted": {},
+      "after": [],
+      "checks": [
+        {
+          "cmd": "ci:CI",
+          "level": "light",
+          "minutes": 30,
+          "name": "build-test"
+        }
+      ],
+      "consumes": [],
+      "files": [
+        "traceback.cc",
+        "traceback.h",
+        "test/**",
+        "CMakeLists.txt",
+        "docs/**",
+        "ARCHITECTURE.md",
+        "CHANGELOG.md"
+      ],
+      "landed": [],
+      "lenses": [
+        "correctness"
+      ],
+      "milestone": "first-release",
+      "needs": [],
+      "provides": [],
+      "repo": "../traceback",
+      "risk": "high",
+      "status": "planned",
+      "title": "A registered thread leaves traceback's registry when it exits, never signaled after",
+      "updated": "2027-01-01T22:00:56"
+    },
     "track-c": {
       "accepted": {},
       "after": [
