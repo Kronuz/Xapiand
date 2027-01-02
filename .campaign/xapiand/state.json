@@ -49841,8 +49841,8 @@
       "risk": "low",
       "status": "dropped",
       "title": "Speed harness loads settle strata's merges and check the load state",
-      "updated": "2027-01-01T18:19:13",
-      "worktree": "../Xapiand-wt/xapiand/loads-settle-merges"
+      "updated": "2027-01-01T18:19:39",
+      "worktree": ""
     },
     "log-full-turn": {
       "accepted": {
